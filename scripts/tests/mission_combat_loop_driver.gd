@@ -259,6 +259,8 @@ var _recent_fire_events: Array = []
 var _remote_contact_snapshot: Array = []
 var _combat_outcome_by_fire_event_id: Dictionary = {}
 var _next_fire_event_sequence: int = 1
+## Tick des letzten abgegebenen Schusses (Normalschuss, Ueberwachung, Bodenfeuer auf Luft); -1 = noch keiner. Feuerpausen-Regel des Einsatzstands.
+var _last_shot_tick: int = -1
 var _combat_tick_budget_debug_snapshot: Dictionary = {}
 var _combat_hotspot_profile: Dictionary = {"counts": {}, "usec": {}}
 var _combat_fire_decision_debug_scopes_usec: Dictionary = {}
@@ -1547,6 +1549,7 @@ func _append_fire_event(event: Dictionary) -> String:
 		return ""
 	_recent_fire_events.append(event.duplicate(true))
 	_next_fire_event_sequence += 1
+	_last_shot_tick = maxi(_last_shot_tick, _current_tick)
 	_prune_recent_fire_events()
 	return event_id
 
@@ -2505,6 +2508,7 @@ func _ammo_note_shot(unit) -> void:
 	if unit == null or not is_instance_valid(unit) or not unit.has_method("get_unit_id"):
 		return
 	var unit_id: String = String(unit.call("get_unit_id"))
+	_last_shot_tick = maxi(_last_shot_tick, _current_tick)
 	var weapon_id: String = _ammo_weapon_id(unit)
 	var note_result: String = String(_ammo_tracker().note_shot(unit_id, weapon_id, _current_tick, _ammo_unit_unlimited(unit)))
 	if note_result == "empty":
@@ -7337,7 +7341,8 @@ func get_suppression_slot_count(unit_id: String) -> int:
 
 
 # ---- Einsatzstand: Kampfgedaechtnis (GEFECHTS_SAVE_FORTSETZEN_2026_12_04) --------------------------------------------
-## Felder, die nur durch Erkennung, Sicht, Kontakt, Schuss, Treffer, Ausweichen oder Ausfall gefuellt werden. Nicht darunter:
+## Felder, die nur durch Erkennung, Sicht, Kontakt, Schuss, Treffer, Ausweichen oder Ausfall gefuellt werden; beim Fortsetzen verworfen
+## (reset_checkpoint_combat_memory), bevor der Kampfgedaechtnis-Block den gespeicherten Stand setzt. Nicht darunter:
 ## Taktschritt-Merker (_attack_warmed_ids, _suppression_slot_count_by_unit_id, _attack_follow_by_id): Sie laufen ab Einsatzbeginn
 ## auch ohne Kontakt mit und bestimmen nur, in welchem Schritt eine Einheit Ziele sucht.
 const CHECKPOINT_COMBAT_MEMORY_FIELDS := [
@@ -7350,30 +7355,10 @@ const CHECKPOINT_COMBAT_MEMORY_FIELDS := [
 ]
 
 
-## Lesend: "" wenn das Kampfgedaechtnis im Anfangszustand ist (wie in einer frisch aufgebauten Einsatzszene), sonst der erste
-## belegte Teil. Die Vor-Kontakt-Pruefung des Einsatzstands (mission_enemy_precontact_checkpoint.gd) fragt nur hier.
-func get_checkpoint_combat_memory_blocker() -> String:
-	if _next_fire_event_sequence != 1:
-		return "_next_fire_event_sequence"
-	for field in CHECKPOINT_COMBAT_MEMORY_FIELDS:
-		var value: Variant = get(field)
-		if not (value is Dictionary or value is Array) or not value.is_empty():
-			return field
-	if _contact_tracker != null and not bool(_contact_tracker.call("is_empty")):
-		return "_contact_tracker"
-	if _overwatch_controller != null and bool(_overwatch_controller.call("has_fire_locks")):
-		return "_overwatch_controller"
-	if _suppression_tracker != null and bool(_suppression_tracker.call("any_active")):
-		return "_suppression_tracker"
-	if _ammo_state != null and bool(_ammo_state.call("has_shots")):
-		return "_ammo_state"
-	return ""
-
-
 ## Beim Veroeffentlichen eines Einsatzstands: Kampfgedaechtnis, das die frisch aufgebaute Szene im verdeckten Aufbau gebildet hat
-## (z. B. Sicht vom Startpunkt auf einen Gegner), wird verworfen. Gespeichert wird nur ein Stand ohne Kampfgedaechtnis, also gilt
-## danach wieder der Anfangszustand. Munition, Waffenwechsel und Unterdrueckung leert der Aufrufer ueber reset_suppression; die
-## Ausfallmerker stellt er danach aus dem Stand wieder her (restore_casualty_state).
+## (z. B. Sicht vom Startpunkt auf einen Gegner), wird verworfen. Munition, Waffenwechsel und Unterdrueckung leert der Aufrufer ueber
+## reset_suppression; die Ausfallmerker stellt er danach aus dem Stand wieder her (restore_casualty_state). Was in einer Feuerpause
+## besteht, setzt danach der Kampfgedaechtnis-Block (publish_checkpoint_combat_memory); ohne Gegner bleibt der Anfangszustand.
 func reset_checkpoint_combat_memory() -> void:
 	for field in CHECKPOINT_COMBAT_MEMORY_FIELDS:
 		if String(field).begins_with("_ammo_"):
@@ -7384,10 +7369,269 @@ func reset_checkpoint_combat_memory() -> void:
 	_attack_contact_next.clear()
 	_attack_warmed_ids.clear()
 	_next_fire_event_sequence = 1
+	_last_shot_tick = -1
 	if _contact_tracker != null:
 		_contact_tracker.call("reset_all")
 	if _overwatch_controller != null:
 		_overwatch_controller.call("reset_all")
+
+
+# ---- Einsatzstand in einer Feuerpause (GEFECHTS_SAVE_FEUERPAUSE_2026_12_05) ------------------------------------------------
+## Dauer der Feuerpause in Simulationsticks (10 s bei 60 Ticks/s). Gemessen am Takt des Drivers (= SimulationRoot.tick_counter);
+## die Weltpause haelt den Takt an und zaehlt also nicht mit.
+const CHECKPOINT_FIRE_PAUSE_TICKS: int = 600
+## Belegt nur waehrend eines Schusswechsels: Schussereignisse, Schussbeziehung, frische Treffer-/Schussmerker, Alarmierung.
+## In einer Feuerpause sind sie leer (Aufraeumen nach 72 bzw. 400 Ticks, Alarm nach 600 Ticks). Die Erkennung (_detection_progress)
+## prueft get_checkpoint_fire_pause_blocker je Paar: Sie bleibt stehen, solange Sichtlinie besteht (_advance_detection_timers).
+const CHECKPOINT_FIRE_EXCHANGE_FIELDS := [
+	"_recent_fire_events", "_combat_outcome_by_fire_event_id", "_attack_contact_ids",
+	"_recent_hit_tick_by_shooter_and_group", "_recent_shot_tick_by_shooter_and_group", "_recent_incoming_fire_tick_by_fireteam", "_facing_alert_until",
+]
+
+
+## Lesend: {"reason": "", "detail": ""}, wenn der Einsatz mit diesem Kampfgedaechtnis gespeichert werden darf. Sonst der Grund und
+## detail = erster belegter Teil:
+## - mission_enemy_contact_unsupported: Streife mit gesetzter Kontaktsperre (_enemy_patrol_contact_locked fuehrt jede Streife ab
+##   Einsatzbeginn mit false; gesperrt ist nur ein Eintrag true). Streifen sperrt ohnehin der Lebenszyklus-Block (Streifenwege).
+## - mission_bleedout_pending: eingereihtes Verbluten, das noch nicht gewirkt hat (laufender Vorgang, endet im naechsten Takt).
+## - mission_fire_pause_required: Schusswechsel oder Gegner in Sicht; Feuerpause abwarten.
+## Ohne jeden Schuss und Kontakt (Anfangszustand) ist nichts belegt.
+func get_checkpoint_fire_pause_blocker() -> Dictionary:
+	for locked in _enemy_patrol_contact_locked.values():
+		if bool(locked):
+			return {"reason": "mission_enemy_contact_unsupported", "detail": "_enemy_patrol_contact_locked"}
+	if not _queued_bleedout_by_unit_id.is_empty():
+		return {"reason": "mission_bleedout_pending", "detail": "_queued_bleedout_by_unit_id"}
+	if _last_shot_tick >= 0 and _current_tick - _last_shot_tick < CHECKPOINT_FIRE_PAUSE_TICKS:
+		return {"reason": "mission_fire_pause_required", "detail": "_last_shot_tick"}
+	for field in CHECKPOINT_FIRE_EXCHANGE_FIELDS:
+		var value: Variant = get(field)
+		if not (value is Dictionary or value is Array) or not value.is_empty():
+			return {"reason": "mission_fire_pause_required", "detail": field}
+	# Erkennung zwischen zwei kampffaehigen Einheiten = Gegner in Sicht. Paare mit einer liegenden oder verbluteten Seite sind
+	# wirkungslos (kein Ziel, kein Schuetze) und stehen im Block (detection), bis die Sichtlinie bricht.
+	if not _checkpoint_live_detection_key().is_empty():
+		return {"reason": "mission_fire_pause_required", "detail": "_detection_progress"}
+	if _ammo_state != null and bool(_ammo_state.call("has_reload_in_progress", _current_tick)):
+		return {"reason": "mission_fire_pause_required", "detail": "_ammo_state"}
+	for ready_tick in _ammo_switch_ready_tick.values():
+		if int(ready_tick) > _current_tick:
+			return {"reason": "mission_fire_pause_required", "detail": "_ammo_switch_ready_tick"}
+	if _suppression_tracker != null and bool(_suppression_tracker.call("any_active")):
+		return {"reason": "mission_fire_pause_required", "detail": "_suppression_tracker"}
+	if _contact_tracker != null and bool(_contact_tracker.call("has_pending_relays")):
+		return {"reason": "mission_fire_pause_required", "detail": "_contact_tracker"}
+	if _overwatch_controller != null and bool(_overwatch_controller.call("has_active_fire_locks", _current_tick)):
+		return {"reason": "mission_fire_pause_required", "detail": "_overwatch_controller"}
+	for unit_id in _enemy_reposition_ready_at_tick:
+		if _enemy_reposition_on_cooldown(String(unit_id)):
+			return {"reason": "mission_fire_pause_required", "detail": "_enemy_reposition_ready_at_tick"}
+	for unit_id in _enemy_limbo_cover_ready_at_tick:
+		if _enemy_limbo_cover_on_cooldown(String(unit_id)):
+			return {"reason": "mission_fire_pause_required", "detail": "_enemy_limbo_cover_ready_at_tick"}
+	for unit_id in _friendly_cover_ready_at_tick:
+		if _friendly_cover_on_cooldown(String(unit_id)):
+			return {"reason": "mission_fire_pause_required", "detail": "_friendly_cover_ready_at_tick"}
+	return {"reason": "", "detail": ""}
+
+
+## Erstes Erkennungspaar, dessen beide Seiten kampffaehig sind ("" wenn keines).
+func _checkpoint_live_detection_key() -> String:
+	for key in _detection_progress:
+		var parts: PackedStringArray = String(key).split(":")
+		if parts.size() != 2:
+			return String(key)
+		if _checkpoint_unit_fit(_resolve_unit_by_id(parts[0])) and _checkpoint_unit_fit(_resolve_unit_by_id(parts[1])):
+			return String(key)
+	return ""
+
+
+func _checkpoint_unit_fit(unit) -> bool:
+	return unit != null and is_instance_valid(unit) and (not unit.has_method("get_vital_state") or String(unit.call("get_vital_state")) == "fit")
+
+
+## Kampfgedaechtnis-Block (mission_combat_memory_checkpoint.gd): was in einer Feuerpause besteht und der Spieler nach dem Laden merken
+## wuerde. Alles andere ist in der Pause nachweislich leer (get_checkpoint_fire_pause_blocker) oder Projektion bzw. Taktschritt-Merker.
+func export_checkpoint_combat_memory() -> Dictionary:
+	var blocker: Dictionary = get_checkpoint_fire_pause_blocker()
+	if not String(blocker.reason).is_empty():
+		return {"ok": false, "reason": String(blocker.reason)}
+	var simulation_root = get_node_or_null(simulation_root_path)
+	if simulation_root == null or not simulation_root.has_method("get_mission_ammo_snapshot") or _contact_tracker == null or _overwatch_controller == null or _suppression_tracker == null:
+		return {"ok": false, "reason": "mission_combat_unsupported"}
+	var pair_ids: Dictionary = {}
+	if not _last_contact_pair.is_empty():
+		pair_ids = {"attacker_id": String(_last_contact_pair.get("attacker_id", "")), "target_id": String(_last_contact_pair.get("target_id", ""))}
+	var magazines: Dictionary = _ammo_state.call("export_checkpoint") if _ammo_state != null else {"entries": {}, "shots": {}}
+	return {"ok": true, "memory": {
+		"fire_sequence": _next_fire_event_sequence,
+		"last_shot_tick": _last_shot_tick,
+		"last_contact": _last_contact.duplicate(true),
+		"last_contact_pair": pair_ids,
+		"contacts": _contact_tracker.call("export_checkpoint"),
+		"overwatch": _overwatch_controller.call("export_checkpoint"),
+		"suppression": {"groups": _suppression_tracker.call("export_checkpoint"), "slots": _suppression_slot_count_by_unit_id.duplicate(), "overwatch_slots": _suppression_overwatch_slot_by_unit_id.duplicate(), "ignored": _suppression_ignored_by_key.duplicate()},
+		"ammo": {"magazines": magazines, "reserve": simulation_root.call("get_mission_ammo_snapshot"), "switch_ready": _ammo_switch_ready_tick.duplicate(), "fully_empty": _ammo_fully_empty_ids.duplicate(), "empty_enemy": _ammo_empty_enemy_state.duplicate(true)},
+		"cooldowns": {"enemy_reposition": _enemy_reposition_ready_at_tick.duplicate(), "enemy_limbo_cover": _enemy_limbo_cover_ready_at_tick.duplicate()},
+		"enemy_decisions": _enemy_limbo_behavior_decisions.duplicate(true),
+		"funk_last_attacker": _funk_last_attacker.duplicate(),
+		# Gefechtsausgang: ausgeschaltete Gegner (Kopfgeld, je Gegner einmal), schon gemeldete Abschuesse (kein zweiter Funkspruch beim
+		# Fortsetzen), Gruppen der Auftragsziele, Zweitwaffe in der Hand, wirkungslose Erkennung liegender Einheiten. Wer im Einsatz am
+		# Boden lag (_was_downed_unit_ids) und die Ausfall-Uhren traegt der Lebenszyklus-Block (casualty_flags).
+		"outcome": {
+			"bounty_seen_fit": _bounty_seen_fit.duplicate(), "bounty_out": _bounty_out.duplicate(), "bounty_settled": _bounty_settled,
+			"gate_groups": _known_enemy_gate_groups.duplicate(), "kill_reported": _funk_enemy_kill_reported.duplicate(),
+			"slot2": _ammo_slot2_ids.duplicate(), "detection": _detection_progress.duplicate(),
+		},
+	}}
+
+
+const CHECKPOINT_COMBAT_MEMORY_KEYS := ["fire_sequence", "last_shot_tick", "last_contact", "last_contact_pair", "contacts", "overwatch", "suppression", "ammo", "cooldowns", "enemy_decisions", "funk_last_attacker", "outcome"]
+
+
+## Prueft einen gespeicherten Block ohne Wirkung gegen die wiederhergestellten Akteure (unit_ids).
+func validate_checkpoint_combat_memory(memory: Variant, unit_ids: Array) -> Dictionary:
+	var bad := {"ok": false, "reason": "invalid_combat_memory"}
+	if not memory is Dictionary or memory.size() != CHECKPOINT_COMBAT_MEMORY_KEYS.size() or not memory.has_all(CHECKPOINT_COMBAT_MEMORY_KEYS):
+		return bad
+	if typeof(memory.fire_sequence) != TYPE_INT or int(memory.fire_sequence) < 1 or typeof(memory.last_shot_tick) != TYPE_INT or int(memory.last_shot_tick) < -1:
+		return bad
+	for pair_field in ["last_contact", "last_contact_pair"]:
+		var pair: Variant = memory[pair_field]
+		if not pair is Dictionary or not (pair.is_empty() or (pair.size() == 2 and pair.get("attacker_id") is String and pair.get("target_id") is String)):
+			return bad
+	if not bool(CONTACT_TRACKER_SCRIPT.call("validate_checkpoint", memory.contacts)) or not bool(OVERWATCH_CONTROLLER_SCRIPT.call("validate_checkpoint", memory.overwatch)):
+		return bad
+	for entry in Dictionary(memory.contacts.entries).values():
+		if not unit_ids.has(String(entry.unit_id)):
+			return bad
+	var suppression: Variant = memory.suppression
+	if not suppression is Dictionary or suppression.size() != 4 or not bool(SUPPRESSION_TRACKER_SCRIPT.call("validate_checkpoint", suppression.get("groups"))):
+		return bad
+	for active_group in Dictionary(suppression.groups.groups).values():
+		if int(active_group.level) > 0:
+			return bad
+	if not _checkpoint_int_map(suppression.get("slots"), []) or not _checkpoint_int_map(suppression.get("overwatch_slots"), []) or not suppression.get("ignored") is Dictionary:
+		return bad
+	for key in suppression.ignored:
+		if not key is String or typeof(suppression.ignored[key]) != TYPE_BOOL:
+			return bad
+	var ammo: Variant = memory.ammo
+	if not ammo is Dictionary or ammo.size() != 5 or not bool(COMBAT_AMMO_SCRIPT.call("validate_checkpoint", ammo.get("magazines"))):
+		return bad
+	for ammo_unit_id in Dictionary(ammo.magazines.entries).keys() + Dictionary(ammo.magazines.shots).keys():
+		if not unit_ids.has(ammo_unit_id):
+			return bad
+	if not _checkpoint_reserve_valid(ammo.get("reserve"), unit_ids) or not _checkpoint_int_map(ammo.get("switch_ready"), []) or not _checkpoint_bool_map(ammo.get("fully_empty"), []) or not ammo.get("empty_enemy") is Dictionary:
+		return bad
+	for empty_id in ammo.empty_enemy:
+		var state: Variant = ammo.empty_enemy[empty_id]
+		if not unit_ids.has(empty_id) or not state is Dictionary or (state.has("target") and not state.target is Vector2):
+			return bad
+	var cooldowns: Variant = memory.cooldowns
+	if not cooldowns is Dictionary or cooldowns.size() != 2 or not _checkpoint_int_map(cooldowns.get("enemy_reposition"), unit_ids) or not _checkpoint_int_map(cooldowns.get("enemy_limbo_cover"), unit_ids):
+		return bad
+	if not memory.enemy_decisions is Dictionary or not memory.funk_last_attacker is Dictionary:
+		return bad
+	for decision_id in memory.enemy_decisions:
+		if not unit_ids.has(decision_id) or not memory.enemy_decisions[decision_id] is Dictionary:
+			return bad
+	for target_id in memory.funk_last_attacker:
+		if not target_id is String or not memory.funk_last_attacker[target_id] is String:
+			return bad
+	var outcome: Variant = memory.outcome
+	if not outcome is Dictionary or outcome.size() != 7 or typeof(outcome.get("bounty_settled")) != TYPE_INT or int(outcome.bounty_settled) < 0:
+		return bad
+	for unit_map in ["bounty_seen_fit", "bounty_out", "kill_reported", "slot2"]:
+		if not _checkpoint_bool_map(outcome.get(unit_map), unit_ids):
+			return bad
+	if int(outcome.bounty_settled) > Dictionary(outcome.bounty_out).size() or not _checkpoint_bool_map(outcome.get("gate_groups"), []):
+		return bad
+	var detection: Variant = outcome.get("detection")
+	if not detection is Dictionary or detection.size() > 256:
+		return bad
+	for key in detection:
+		var parts: PackedStringArray = String(key).split(":") if key is String else PackedStringArray()
+		if parts.size() != 2 or not unit_ids.has(parts[0]) or not unit_ids.has(parts[1]) or typeof(detection[key]) != TYPE_INT:
+			return bad
+	return {"ok": true}
+
+
+func _checkpoint_int_map(value: Variant, unit_ids: Array) -> bool:
+	if not value is Dictionary or value.size() > 256:
+		return false
+	for key in value:
+		if not key is String or String(key).is_empty() or (not unit_ids.is_empty() and not unit_ids.has(key)) or typeof(value[key]) != TYPE_INT or int(value[key]) < 0:
+			return false
+	return true
+
+
+func _checkpoint_bool_map(value: Variant, unit_ids: Array) -> bool:
+	if not value is Dictionary or value.size() > 256:
+		return false
+	for key in value:
+		if not key is String or String(key).is_empty() or (not unit_ids.is_empty() and not unit_ids.has(key)) or typeof(value[key]) != TYPE_BOOL:
+			return false
+	return true
+
+
+func _checkpoint_reserve_valid(value: Variant, unit_ids: Array) -> bool:
+	if not value is Dictionary or value.size() != 1 or not value.get("units") is Dictionary:
+		return false
+	for key in value.units:
+		var stock: Variant = value.units[key]
+		if not unit_ids.has(key) or not stock is Dictionary:
+			return false
+		for ammo_class in stock:
+			if not ammo_class is String or typeof(stock[ammo_class]) != TYPE_INT or int(stock[ammo_class]) < 0:
+				return false
+	return true
+
+
+## Nur nach validate_checkpoint_combat_memory und nach dem Veroeffentlichen des Lebenszyklus-Blocks (der hat Aufbau-Gedaechtnis,
+## Munition, Unterdrueckung und Abkuehlzeiten der frischen Szene schon geleert).
+func publish_checkpoint_combat_memory(memory: Dictionary) -> void:
+	_next_fire_event_sequence = int(memory.fire_sequence)
+	_last_shot_tick = int(memory.last_shot_tick)
+	_last_contact = Dictionary(memory.last_contact).duplicate(true)
+	_last_contact_pair = {}
+	var pair_ids: Dictionary = memory.last_contact_pair
+	if not pair_ids.is_empty():
+		var attacker = _resolve_unit_by_id(String(pair_ids.attacker_id))
+		var target = _resolve_unit_by_id(String(pair_ids.target_id))
+		if attacker != null and target != null:
+			_last_contact_pair = {"attacker": attacker, "target": target, "attacker_id": String(pair_ids.attacker_id), "target_id": String(pair_ids.target_id)}
+	_contact_tracker.call("restore_checkpoint", memory.contacts)
+	_overwatch_controller.call("restore_checkpoint", memory.overwatch)
+	_suppression_tracker.call("restore_checkpoint", memory.suppression.groups)
+	_suppression_slot_count_by_unit_id = Dictionary(memory.suppression.slots).duplicate()
+	_suppression_overwatch_slot_by_unit_id = Dictionary(memory.suppression.overwatch_slots).duplicate()
+	_suppression_ignored_by_key = Dictionary(memory.suppression.ignored).duplicate()
+	_ammo_tracker().call("restore_checkpoint", memory.ammo.magazines)
+	var simulation_root = get_node_or_null(simulation_root_path)
+	if simulation_root != null and simulation_root.has_method("restore_mission_ammo"):
+		simulation_root.call("restore_mission_ammo", memory.ammo.reserve)
+	_ammo_switch_ready_tick = Dictionary(memory.ammo.switch_ready).duplicate()
+	_ammo_fully_empty_ids = Dictionary(memory.ammo.fully_empty).duplicate()
+	_ammo_empty_enemy_state = Dictionary(memory.ammo.empty_enemy).duplicate(true)
+	_enemy_reposition_ready_at_tick = Dictionary(memory.cooldowns.enemy_reposition).duplicate()
+	_enemy_limbo_cover_ready_at_tick = Dictionary(memory.cooldowns.enemy_limbo_cover).duplicate()
+	_enemy_limbo_behavior_decisions = Dictionary(memory.enemy_decisions).duplicate(true)
+	_funk_last_attacker = Dictionary(memory.funk_last_attacker).duplicate()
+	var outcome: Dictionary = memory.outcome
+	_bounty_seen_fit = Dictionary(outcome.bounty_seen_fit).duplicate()
+	_bounty_out = Dictionary(outcome.bounty_out).duplicate()
+	_bounty_settled = int(outcome.bounty_settled)
+	_known_enemy_gate_groups = Dictionary(outcome.gate_groups).duplicate()
+	# Vor dem Abschluss des Akteur-Aufbaus gesetzt: finalize_mission_vital_restore meldet den Lebenszustand erneut, der Merker haelt
+	# dann den zweiten "Gegner erledigt"-Funkspruch zurueck.
+	_funk_enemy_kill_reported = Dictionary(outcome.kill_reported).duplicate()
+	_detection_progress = Dictionary(outcome.detection).duplicate()
+	_ammo_slot2_ids = Dictionary(outcome.slot2).duplicate()
+	for switched_id in _ammo_slot2_ids:
+		var switched = _resolve_unit_by_id(String(switched_id))
+		if switched != null and is_instance_valid(switched) and switched.has_method("set_combat_weapon_slot"):
+			switched.call("set_combat_weapon_slot", 2)
 
 
 ## Nichts davon steht im Speicherstand: beim Laden eines Zwischenstands und beim Missionsneustart leeren.

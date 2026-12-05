@@ -6,9 +6,9 @@ extends RefCounted
 ## - Wellen: genau eine Welle ohne Startverzoegerung, bereits gestartet. Der EnemyWaveController startet sie dann schon
 ##   beim Aufbau (initialize_enemy_units), also auch in der verdeckten Szene des Fortsetzens. Vorlagen-Gegner der Szene
 ##   jenseits dieser Welle (z. B. enemy_echo bei units_per_wave 1) aktiviert wave_count nie; sie bleiben unregistriert.
-## - Kampfgedaechtnis im Anfangszustand: Der CombatLoopDriver besitzt es und beantwortet die Frage selbst
-##   (get_checkpoint_combat_memory_blocker: Erkennung, Kontaktspeicher mit "zuletzt gesehen", Schussbelege, Munition,
-##   Ueberwachungssperren, Unterdrueckung, Ausweich- und Ausfallmerker). Dazu kein Akteur mit Kontaktmarke.
+## - Feuerpause (GEFECHTS_SAVE_FEUERPAUSE_2026_12_05): Der CombatLoopDriver besitzt das Kampfgedaechtnis und beantwortet die
+##   Frage selbst (get_checkpoint_fire_pause_blocker). Was in der Pause besteht (Kontaktspeicher, Munition, Sperren, Ausweichmerker),
+##   traegt der Kampfgedaechtnis-Block (mission_combat_memory_checkpoint.gd); Kontaktmarken der Akteure traegt der Akteurblock.
 ## - Lage, Gesundheit, Zustand und Befehl der Gegner kommen wie bei der Crew aus Akteur- und Bodenblock.
 ## Sicherheits- und Taktiklagen der Gegnergruppen (_enemy_security_states_by_group_id,
 ## _enemy_team_tactics_states_by_group_id) sind Projektionen aus Lage, Taktik und Gelaende und werden im naechsten
@@ -18,9 +18,11 @@ const SCHEMA := "mission_enemy_precontact.v1"
 ## Ergebnis {"ok":true,"enemy_ids":[...],"team_id":...}; ohne fremde Akteure sind enemy_ids leer und es wird nichts
 ## weiter geprueft (der bisherige gegnerfreie Einsatz bleibt unveraendert). Ablehnungsgruende:
 ## mission_combat_unsupported (Akteur ohne Szenariobindung), mission_enemy_unsupported (Wellen nicht beim Aufbau
-## reproduzierbar), mission_enemy_contact_unsupported (Kontakt, Erkennung oder Schuss hat stattgefunden).
+## reproduzierbar), mission_fire_pause_required (Schusswechsel laeuft oder Gegner in Sicht), mission_bleedout_pending (eingereihtes
+## Verbluten) und mission_enemy_contact_unsupported (alarmierte Streife), die letzten drei vom Driver.
 ## require_initial_memory = false nur fuer die frisch aufgebaute Szene beim Fortsetzen: Dort zaehlen Identitaet, Team und Wellen;
-## Kampfgedaechtnis aus dem verdeckten Aufbau verwirft der Lebenszyklus-Block beim Veroeffentlichen (reset_checkpoint_combat_memory).
+## Kampfgedaechtnis aus dem verdeckten Aufbau verwirft der Lebenszyklus-Block beim Veroeffentlichen (reset_checkpoint_combat_memory),
+## danach setzt der Kampfgedaechtnis-Block den gespeicherten Stand.
 static func classify(sim: Node, driver: Node, require_initial_memory: bool = true) -> Dictionary:
 	if not is_instance_valid(sim) or not is_instance_valid(driver) or not sim.has_method("get_unit_registry"): return _reject("mission_combat_unsupported")
 	var registry: Node = sim.get_unit_registry()
@@ -60,11 +62,11 @@ static func classify(sim: Node, driver: Node, require_initial_memory: bool = tru
 		if registry.get_unit(id) != enemy or String(enemy.call("get_team_id")) != team: return _reject("mission_enemy_unsupported")
 		ids.append(id)
 	if ids.size() != extra.size(): return _reject("mission_enemy_unsupported")
-	if not driver.has_method("get_checkpoint_combat_memory_blocker") or not driver.has_method("reset_checkpoint_combat_memory"): return _reject("mission_combat_unsupported")
+	if not driver.has_method("get_checkpoint_fire_pause_blocker") or not driver.has_method("reset_checkpoint_combat_memory") or not driver.has_method("export_checkpoint_combat_memory"): return _reject("mission_combat_unsupported")
 	if require_initial_memory:
-		if not String(driver.call("get_checkpoint_combat_memory_blocker")).is_empty(): return _reject("mission_enemy_contact_unsupported")
-		for actor in registry.get_all_units():
-			if bool(actor.get("_contact_active")) or not String(actor.get("_contact_target_id")).is_empty(): return _reject("mission_enemy_contact_unsupported")
+		var blocker: Variant = driver.call("get_checkpoint_fire_pause_blocker")
+		if not blocker is Dictionary or not blocker.get("reason") is String: return _reject("mission_combat_unsupported")
+		if not String(blocker.reason).is_empty(): return {"ok":false, "reason":String(blocker.reason), "detail":String(blocker.get("detail", ""))}
 	ids.sort()
 	return {"ok":true, "enemy_ids":ids, "team_id":team}
 
