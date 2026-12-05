@@ -12757,3 +12757,12 @@ Task `docs/tasks/HAUPTMENUE_LESBARKEIT_GEFECHT_FELD_2026_12_05.md`, Zweig `claud
 - Pruefer `main_menu_readability_probe` 25/0 (ohne Verlauf rot), `skirmish_map_preview_probe` 62/0,
   `skirmish_prepared_starts_test` 209/0, `main_menu_background_rotation_verifier` 23/0, `task_199_main_menu_shell_background_image_verifier` 52/0.
 - Bilder: `docs/qa/hauptmenue_lesbarkeit_gefecht_feld_20261205/` (vorher/nachher, 1280x720 und 1920x1080).
+
+## Sternkarte: Warp-Effekt nach Vorlage mit Bewegung (05.12.2026)
+- Der Warp am Schiff ist eine kleine, eng anliegende Energiehülle aus der Zielvorlage `docs/art/warp_20261202/warp_ziel.png`: knapper Bug direkt vor der Nase, kurzer Schweif (120 px) mit Cyan- und Goldbändern, Triebwerksglut und Funken.
+- Bewegung über UV-Fluss und Modulation in `scripts/ui/star_map_canvas.gd`, in der bestehenden Zeichenreihenfolge unter Schiffsmarken und Schildern. Kein eigener Shader-Knoten, weil ein Material für die ganze Leinwand gälte; keine Nodes pro Frame.
+- Phasen aus dem Reisebesitzer: Aufladen baut den Schweif auf und pulsiert, Sprung zeigt volle Länge und schnellen Fluss, Ankunft einen kurzen Blitz in den E5-Farben. Reduzierte Bewegung: stehendes Vollbild ohne Blitz.
+- Schiffsmarke unterwegs: Draufsicht des Entermessers (`cutlass_01`, Blender-Render, `art/starmap_ships_20261205/`), in Flugrichtung gedreht; Zuordnung Typ → Bild über `SHIP_TOP_SPRITES`, Rückfall auf das Entermesser.
+- Grafik in `art/starmap_warp_20261205/` aus `tools/build_starmap_warp_textures.py`. Tripo: eine Bildtrennung, 0 Credits, als Ebenenquelle unbrauchbar.
+- Belege: `docs/art/warp_20261205/` (3×-Zoom je Phase, Vergleichsblatt, drei GIFs). Abweichungen: bewusst kleiner, gerade statt kursgekrümmt.
+- Prüfer: `review_warp_wake_verifier` 28/0, `star_map_o9_verifier` 222/0.

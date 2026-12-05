@@ -144,7 +144,7 @@ func set_travel_snapshot(travel: Dictionary) -> void:
 		return
 	if String(_travel.get("phase", "")) == "quantum" and String(travel.get("phase", "")) == "orbit":
 		_warp_arrival = GRID.pair(travel.get("position", []))
-		_warp_afterglow = 0.35
+		_warp_afterglow = WARP_FLASH_SECONDS
 		set_process(true)
 	_travel = travel.duplicate(true)
 	_snapshot_applied = true
@@ -946,6 +946,35 @@ func ship_sprite() -> Texture2D:
 		if ResourceLoader.exists(SHIP_SPRITE_PATH): _ship_sprite = load(SHIP_SPRITE_PATH) as Texture2D
 	return _ship_sprite
 
+## Schiffsmarke unterwegs als kleine Draufsicht des echten Modells (Blender-Render, tools/render_starmap_ship_topview.py), Nase oben.
+## Zuordnung Schiffstyp (model_id) -> Bild; weitere Typen hier eintragen. Unbekannter oder fehlender Typ: Entermesser.
+const SHIP_TOP_SPRITES := {"cutlass": "res://art/starmap_ships_20261205/cutlass_01_draufsicht.png"}
+const SHIP_DEFAULT_MODEL := "cutlass"
+var _ship_models: Dictionary = {}
+var _ship_top_sprites: Dictionary = {}
+
+## craft_id -> model_id der Spielerschiffe (nur Darstellung; kommt aus dem Laufzeitstand der Schiffe).
+func set_ship_models(models: Dictionary) -> void:
+	if models == _ship_models: return
+	_ship_models = models.duplicate()
+	queue_redraw()
+
+func ship_model_id(craft_id: String) -> String:
+	var model := String(_ship_models.get(craft_id, ""))
+	return model if SHIP_TOP_SPRITES.has(model) else SHIP_DEFAULT_MODEL
+
+func ship_top_sprite(model_id: String) -> Texture2D:
+	if _ship_top_sprites.has(model_id): return _ship_top_sprites[model_id]
+	var path := String(SHIP_TOP_SPRITES.get(model_id, ""))
+	var texture: Texture2D = null
+	if not path.is_empty() and ResourceLoader.exists(path):
+		texture = load(path) as Texture2D
+	elif not path.is_empty() and FileAccess.file_exists(path):
+		var image := Image.load_from_file(ProjectSettings.globalize_path(path))
+		if image != null and not image.is_empty(): texture = ImageTexture.create_from_image(image)
+	_ship_top_sprites[model_id] = texture
+	return texture
+
 ## Ziele der wandernden Schiffsmarken: craft_id -> gemeldete Kartenposition (nur Schiffe unterwegs).
 func _route_targets() -> Dictionary:
 	var targets := {}
@@ -983,14 +1012,24 @@ func _draw_ship_marks() -> void:
 		var color := UiTokens.AMBER if String(mark.craft_id) == _selected_ship_id else UiTokens.TEAL
 		# Schiffsmarke (O9 Korrektur 3): helles Strichzeichen "schiff" (TEXT, 32 px) auf SURFACE_1-Kreis mit Teal-Rand
 		# (gewaehlt: Amber-Rand), Namensschild als Kapsel mit Teal-Rand.
+		var top := ship_top_sprite(ship_model_id(String(mark.craft_id)))
 		var sprite := ship_sprite()
-		if sprite != null and not bool(mark.at_site):
-			# Mini-Modell der Cutlass (Entermesser, Draufsicht, Nase oben): dreht sich in Flugrichtung.
+		if top != null and not bool(mark.at_site):
+			# Draufsicht des echten Modells (Nase oben), in Flugrichtung gedreht, mit duenner dunkler Kontur; Auswahl zeigt der Amber-Ring.
+			var forward := (Vector2.from_angle(float(mark.heading)) * Vector2(1.0, WORLD.TILT)).normalized()
+			var factor := SHIP_SPRITE_HEIGHT / float(top.get_height())
+			draw_set_transform(center, forward.angle() + PI * 0.5, Vector2(factor, factor))
+			var corner := -Vector2(top.get_width(), top.get_height()) * 0.5
+			for shift in [Vector2(-1.0, 0), Vector2(1.0, 0), Vector2(0, -1.0), Vector2(0, 1.0)]:
+				draw_texture(top, corner + shift / factor, Color(0, 0, 0, 0.85))
+			draw_texture(top, corner)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		elif sprite != null and not bool(mark.at_site):
+			# Rueckfall: gebackener Cutlass-Umriss, eingefaerbt.
 			var forward := (Vector2.from_angle(float(mark.heading)) * Vector2(1.0, WORLD.TILT)).normalized()
 			var factor := SHIP_SPRITE_HEIGHT / float(sprite.get_height())
 			draw_set_transform(center, forward.angle() + PI * 0.5, Vector2(factor, factor))
 			var corner := -Vector2(sprite.get_width(), sprite.get_height()) * 0.5
-			# Duenne dunkle Kontur (vier Versaetze in INK), darueber die Silhouette in Teal (eigenes Schiff) bzw. Amber (gewaehlt).
 			for shift in [Vector2(-1.5, 0), Vector2(1.5, 0), Vector2(0, -1.5), Vector2(0, 1.5)]:
 				draw_texture(sprite, corner + shift / factor, UiTokens.INK)
 			draw_texture(sprite, corner, UiTokens.AMBER if color == UiTokens.AMBER else UiTokens.TEAL)
@@ -1223,6 +1262,7 @@ func _draw() -> void:
 	_draw_cutlass_exhaust()
 	draw_texture_rect(_world.get_texture(), Rect2(Vector2.ZERO, size), false)
 	_draw_orbit_markers()
+	_draw_warp_arrival_flash()
 	_draw_warp_bubbles()
 	# O9 Korrektur 1: eine einzige Schiffsmarke (Strichzeichen "schiff" mit Namen, _draw_ship_marks); der fruehere Dreieck-Zeiger entfaellt.
 	var routes: Dictionary = _travel.get("routes", {String(_travel.get("craft_id", "")): _travel})
@@ -2188,7 +2228,7 @@ func _process(delta: float) -> void:
 
 func _draw_warp_effect() -> void:
 	if _warp_afterglow > 0.0:
-		var fade := _warp_afterglow / 0.35
+		var fade := _warp_afterglow / WARP_FLASH_SECONDS
 		_draw_warp_gate(_warp_arrival, fade, fade)
 	if String(_travel.get("phase", "")) != "quantum":
 		return
@@ -2200,6 +2240,36 @@ func _draw_warp_effect() -> void:
 	elif progress > 0.77:
 		var opening := smoothstep(0.77, 0.98, progress)
 		_draw_warp_gate(GRID.pair(_travel.get("route_destination", [])), opening, opening)
+
+
+## Ankunftsblitz ueber dem Weltbild, unter Schiffsmarken und Schildern.
+func _draw_warp_arrival_flash() -> void:
+	var flash := get_warp_flash()
+	var glow_texture := _warp_texture("warp_glut.png")
+	if not bool(flash.active) or glow_texture == null:
+		return
+	# Ankunft: kurzer heller Blitz (Cyan-Hof, Sandsaum, knochenweisser Kern) in den Farben des Vollbild-Warpblitzes (transition_warp.gd).
+	var center: Vector2 = flash.center
+	var diameter := float(flash.diameter)
+	var strength := float(flash.strength)
+	for layer: Array in [[1.0, Color(UiTokens.TEAL, 0.9)], [0.62, Color(UiTokens.TEAL, 1.0)], [0.42, Color(WARP_FLASH_SAND, 0.75)], [0.40, Color(WARP_FLASH_BONE, 1.0)], [0.24, Color(1.0, 1.0, 1.0, 1.0)]]:
+		var extent := diameter * float(layer[0])
+		var tint: Color = layer[1]
+		tint.a *= strength
+		draw_texture_rect(glow_texture, Rect2(center - Vector2.ONE * extent * 0.5, Vector2.ONE * extent), false, tint)
+	# Druckwelle: duenner Ring, der sich mit dem Abklingen nach aussen schiebt.
+	var wave := diameter * lerpf(0.42, 0.22, strength)
+	draw_arc(center, wave, 0.0, TAU, 64, Color(UiTokens.TEAL, 0.9 * strength), 3.0, true)
+	draw_arc(center, wave * 0.8, 0.0, TAU, 64, Color(1.0, 0.97, 0.9, 0.7 * strength), 1.5, true)
+
+
+## Ankunftsblitz nach dem Quantumsprung (Pruefer und Zeichnen). Reduzierte Bewegung: kein Blitz.
+func get_warp_flash() -> Dictionary:
+	if _warp_afterglow <= 0.0 or UiMotion.is_reduced():
+		return {"active": false}
+	var fade := clampf(_warp_afterglow / WARP_FLASH_SECONDS, 0.0, 1.0)
+	var diameter := clampf(_pixels_per_unit() * 7.0, 70.0, 114.0) * lerpf(4.2, 2.2, fade)
+	return {"active": true, "center": map_to_screen(_warp_arrival), "strength": sqrt(fade), "diameter": diameter}
 
 
 ## I5: Warpblase vor dem Schiff, solange das Sprungziel geladen wird (Quantumflug) bzw. die Ortskarte vorbereitet wird. Die Blase baut sich
@@ -2227,6 +2297,9 @@ func get_warp_bubbles() -> Array:
 	var result: Array = []
 	var routes: Dictionary = _travel.get("routes", {String(_travel.get("craft_id", "")): _travel})
 	var active_craft := String(_travel.get("craft_id", ""))
+	# Der Warp sitzt am selben Punkt wie die gezeichnete Schiffsmarke (inklusive ihres Versatzes neben der Route).
+	var mark_centers := {}
+	for base: Dictionary in _ship_mark_centers(): mark_centers[String(base.craft_id)] = base.center
 	for id in routes:
 		var route: Dictionary = routes[id]
 		if String(id).is_empty(): continue
@@ -2245,7 +2318,7 @@ func get_warp_bubbles() -> Array:
 		var tangent := (Vector2.from_angle(float(route.get("heading", 0.0))) * Vector2(1.0, WORLD.TILT)).normalized()
 		var radius := clampf(_pixels_per_unit() * 6.0, 44.0, 90.0)
 		var build := 1.0 if UiMotion.is_reduced() else smoothstep(0.0, 0.2, progress)
-		var ship_point := map_to_screen(ship_display_point(String(id), GRID.pair(position)))
+		var ship_point: Vector2 = mark_centers.get(String(id), map_to_screen(ship_display_point(String(id), GRID.pair(position))))
 		var center := ship_point + tangent * (radius * 1.1)
 		var shown_radius := radius * lerpf(0.35, 1.0, build)
 		var text := "%s · %d %%" % [label, roundi(progress * 100.0)]
@@ -2253,65 +2326,188 @@ func get_warp_bubbles() -> Array:
 		# Text auf eigener Kapsel ausserhalb des Rings, auf der dem Schiff abgewandten Seite (das Schiff deckt ihn nie ab).
 		var below: bool = ship_point.y <= center.y
 		var plate := Rect2(Vector2(center.x - (text_size.x + 20.0) * 0.5, center.y + (shown_radius + 12.0 if below else -shown_radius - 12.0 - 26.0)), Vector2(text_size.x + 20.0, 26.0))
-		result.append({"craft_id": String(id), "ship": ship_point, "center": center, "radius": shown_radius, "full_radius": radius, "progress": progress, "label": label, "animated": not UiMotion.is_reduced(), "text": text, "plate": plate})
+		var look := warp_visual_state(phase, progress, UiMotion.is_reduced())
+		result.append({"craft_id": String(id), "ship": ship_point, "center": center, "radius": shown_radius, "full_radius": radius, "progress": progress, "label": label, "animated": not UiMotion.is_reduced(), "text": text, "plate": plate,
+			"length": WARP_TAIL_PX, "stage": look.stage, "reveal": look.reveal, "flow": look.flow, "pulse": look.pulse, "intensity": look.intensity})
 	return result
 
-## The same tapered silhouette rotates with the ship; no extra scene or asset
-## is created while the map redraws. Coordinates remain presentation-only.
-func _warp_wake_polygon(ship: Vector2, forward: Vector2, size: float) -> PackedVector2Array:
+## Warp-Effekt nach der Zielvorlage docs/art/warp_20261202/warp_ziel.png: Huellentextur, zwei Stroemungsbaender und Funken,
+## gedreht in Flugrichtung. Alles wird in diesem _draw zwischen Weltbild und Schiffsmarken gezeichnet, damit Marken, Schilder und
+## Klicks oben bleiben (ein eigener Shader-Knoten laege ueber oder hinter der ganzen Leinwand). Bewegung entsteht nur durch
+## UV-Verschiebung und Modulation; pro Frame werden keine Nodes gebaut. Phase, Fortschritt und Richtung kommen aus _travel.
+const WARP_TEXTURE_DIR := "res://art/starmap_warp_20261205/"
+const WARP_SHIP_U := 0.7674 # Schiffsmitte in warp_huelle.png (warp_anker.json)
+const WARP_V_BAND := Vector2(0.1, 0.9) # genutzter Hoehenbereich der Huellentextur (Linse samt Kontur, ohne aeussere Schweiflinien)
+## Groessen in Bildpunkten, an der Schiffsmarke (SHIP_SPRITE_HEIGHT) ausgerichtet: klein und eng ums Schiff.
+const WARP_FRONT_PX := SHIP_SPRITE_HEIGHT * 0.5 + 8.0 # Bug knapp vor der Schiffsnase
+const WARP_HALF_WIDTH_PX := 25.0
+const WARP_NOSE_V_SHIFT := -0.13 # Linsenspitze der Vorlage (v 0,37) auf die Mitte (v 0,5) ziehen
+const WARP_TAIL_PX := 120.0
+const WARP_ENGINE_BACK_PX := SHIP_SPRITE_HEIGHT * 0.5 - 2.0
+const WARP_CHARGE_END := 0.18 # Quantumfortschritt, bis zu dem sich die Huelle aufbaut
+const WARP_FLASH_SECONDS := 0.5
+const WARP_FLASH_BONE := Color("#DBCAAA")
+const WARP_FLASH_SAND := Color("#E5B77D")
+const WARP_STRIP_SEGMENTS := 14
+const WARP_SPARKS := 9
+var _warp_textures: Dictionary = {}
+
+## Darstellungszustand des Warps (rein, fuer Pruefer): stage charge/jump/load, reveal 0..1 (sichtbarer Huellenanteil hinter dem
+## Schiff), flow (UV-Geschwindigkeit), pulse (Amplitude), intensity. Reduzierte Bewegung: volles, stehendes Bild.
+static func warp_visual_state(phase: String, progress: float, reduced: bool) -> Dictionary:
+	var p := clampf(progress, 0.0, 1.0)
+	var state := {"stage": "jump", "reveal": 1.0, "flow": 1.6, "pulse": 0.06, "intensity": 1.0}
+	if phase == "quantum" and p < WARP_CHARGE_END:
+		var build := smoothstep(0.0, WARP_CHARGE_END, p)
+		state = {"stage": "charge", "reveal": lerpf(0.22, 1.0, build), "flow": lerpf(0.25, 1.1, build), "pulse": 0.28, "intensity": lerpf(0.55, 0.95, build)}
+	elif phase != "quantum":
+		state = {"stage": "load", "reveal": 0.55, "flow": 0.45, "pulse": 0.18, "intensity": 0.7}
+	if reduced:
+		state.reveal = 1.0
+		state.flow = 0.0
+		state.pulse = 0.0
+	return state
+
+func _warp_texture(file: String, repeat: bool = false) -> Texture2D:
+	if _warp_textures.has(file): return _warp_textures[file]
+	var path := WARP_TEXTURE_DIR + file
+	var texture: Texture2D = null
+	if ResourceLoader.exists(path):
+		texture = load(path) as Texture2D
+	elif FileAccess.file_exists(path):
+		var image := Image.load_from_file(ProjectSettings.globalize_path(path))
+		if image != null and not image.is_empty():
+			texture = ImageTexture.create_from_image(image)
+	if texture != null and repeat:
+		var wrapped := CanvasTexture.new()
+		wrapped.diffuse_texture = texture
+		wrapped.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+		wrapped.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		texture = wrapped
+	_warp_textures[file] = texture
+	return texture
+
+## Huelle in drei Vierecken entlang der Flugrichtung: weich einblendendes Schweifende, Schweif bis zum Schiff, knapper Bug.
+## Der Bug der Vorlage (ab Schiffsmitte bis zur Spitze) wird auf WARP_FRONT_PX gestaucht, damit die Blase das Schiff vorn nur
+## knapp umschliesst; reveal kuerzt nur den Schweif. [{points, uvs, colors}] fuer draw_primitive; Reihenfolge je Viereck:
+## hinten-links, vorn-links, vorn-rechts, hinten-rechts (links = v0 der Textur).
+func _warp_hull_pieces(ship: Vector2, forward: Vector2, tail: float, reveal: float) -> Array:
+	var direction := forward.normalized() if forward.length_squared() > 0.000001 else Vector2.RIGHT
+	var side := Vector2(-direction.y, direction.x) * WARP_HALF_WIDTH_PX
+	var shown := clampf(reveal, 0.0, 1.0)
+	var back := ship - direction * tail * shown
+	var soft := ship - direction * tail * shown * 0.85
+	var front := ship + direction * WARP_FRONT_PX
+	var u_back := WARP_SHIP_U * (1.0 - shown)
+	var u_soft := lerpf(u_back, WARP_SHIP_U, 0.15)
+	var edge := Color(1, 1, 1, 0.0 if shown < 0.999 else 0.35)
+	# Die Linsenspitze liegt in der Vorlage nicht auf Schiffshoehe: am Bugende wird der Ausschnitt um WARP_NOSE_V_SHIFT
+	# verschoben, damit die Spitze mittig vor der Schiffsnase sitzt statt seitlich ueberzustehen.
+	var spans := [[back, soft, u_back, u_soft, edge, Color.WHITE, 0.0, 0.0], [soft, ship, u_soft, WARP_SHIP_U, Color.WHITE, Color.WHITE, 0.0, 0.0],
+		[ship, front, WARP_SHIP_U, 1.0, Color.WHITE, Color.WHITE, 0.0, WARP_NOSE_V_SHIFT]]
+	var pieces: Array = []
+	for span: Array in spans:
+		var a: Vector2 = span[0]
+		var b: Vector2 = span[1]
+		var ua: float = span[2]
+		var ub: float = span[3]
+		var ca: Color = span[4]
+		var cb: Color = span[5]
+		var va: float = span[6]
+		var vb: float = span[7]
+		pieces.append({"points": PackedVector2Array([a - side, b - side, b + side, a + side]),
+			"uvs": PackedVector2Array([Vector2(ua, WARP_V_BAND.x + va), Vector2(ub, WARP_V_BAND.x + vb), Vector2(ub, WARP_V_BAND.y + vb), Vector2(ua, WARP_V_BAND.y + va)]),
+			"colors": PackedColorArray([ca, cb, cb, ca])})
+	return pieces
+
+## Stroemungsband hinter dem Schiff als ein Polygon: Breite folgt der Huelle, Alpha laeuft zum Schweifende aus.
+## flow_offset verschiebt nur die UVs (Textur wiederholt sich), die Punkte bleiben gleich.
+func _warp_strip(ship: Vector2, forward: Vector2, tail: float, reveal: float, width_scale: float, flow_offset: float) -> Dictionary:
 	var direction := forward.normalized() if forward.length_squared() > 0.000001 else Vector2.RIGHT
 	var side := Vector2(-direction.y, direction.x)
-	var nose := ship + direction * size * 1.35
-	var tail := ship - direction * size * 1.8
-	var control := ship - direction * size * 0.15
-	var points := PackedVector2Array([nose])
-	for index in range(1, 13):
-		var t := float(index) / 12.0
-		points.append(nose * (1.0 - t) * (1.0 - t) + (control + side * size * 0.85) * 2.0 * t * (1.0 - t) + tail * t * t)
-	for index in range(11, -1, -1):
-		var t := float(index) / 12.0
-		points.append(nose * (1.0 - t) * (1.0 - t) + (control - side * size * 0.85) * 2.0 * t * (1.0 - t) + tail * t * t)
-	return points
+	var back := tail * 0.95 * clampf(reveal, 0.0, 1.0)
+	var head := WARP_FRONT_PX * 0.2
+	var top := PackedVector2Array()
+	var bottom := PackedVector2Array()
+	var top_uv := PackedVector2Array()
+	var bottom_uv := PackedVector2Array()
+	var alphas: Array[float] = []
+	var tile := maxf(tail * 0.6, 1.0)
+	for index in WARP_STRIP_SEGMENTS + 1:
+		var t := float(index) / float(WARP_STRIP_SEGMENTS)
+		var along := lerpf(head, -back, t)
+		var half := WARP_HALF_WIDTH_PX * width_scale * lerpf(0.62, 0.16, t) * (0.6 + 0.4 * smoothstep(0.0, 0.18, t))
+		var center := ship + direction * along
+		top.append(center + side * half)
+		bottom.append(center - side * half)
+		var u := along / tile + flow_offset
+		top_uv.append(Vector2(u, 0.0))
+		bottom_uv.append(Vector2(u, 1.0))
+		alphas.append(smoothstep(0.0, 0.12, t) * (1.0 - smoothstep(0.5, 1.0, t)))
+	var points := top.duplicate()
+	var uvs := top_uv.duplicate()
+	var colors := PackedColorArray()
+	for a in alphas: colors.append(Color(1, 1, 1, a))
+	for index in range(WARP_STRIP_SEGMENTS, -1, -1):
+		points.append(bottom[index])
+		uvs.append(bottom_uv[index])
+		colors.append(Color(1, 1, 1, alphas[index]))
+	return {"points": points, "uvs": uvs, "colors": colors}
 
-
-func _warp_stream_segment(ship: Vector2, direction: Vector2, size: float, index: int, phase: float, animated: bool) -> PackedVector2Array:
+## Funken treiben vom Triebwerk nach hinten; reduziert: feste Lage (time 0).
+func _warp_sparks(ship: Vector2, forward: Vector2, tail: float, reveal: float, time: float, speed: float) -> PackedVector2Array:
+	var direction := forward.normalized() if forward.length_squared() > 0.000001 else Vector2.RIGHT
 	var side := Vector2(-direction.y, direction.x)
-	var offset := (float(index) - 1.5) * size * 0.19
-	var travel := fposmod(phase * 0.65 + float(index) * 0.24, 1.0) if animated else 0.5
-	var start := ship - direction * size * (0.25 + travel * 1.15) + side * offset
-	return PackedVector2Array([start, start - direction * size * (0.20 + 0.12 * (1.0 - travel))])
-
+	var span := tail * 0.85 * clampf(reveal, 0.0, 1.0)
+	var result := PackedVector2Array()
+	for index in WARP_SPARKS:
+		var travel := fposmod(time * speed * 0.35 + float(index) * 0.618, 1.0)
+		var spread := sin(float(index) * 12.9898) * WARP_HALF_WIDTH_PX * 0.5 * (0.35 + travel)
+		result.append(ship - direction * (WARP_ENGINE_BACK_PX + span * travel) + side * spread)
+	return result
 
 func _draw_warp_bubbles() -> void:
+	var hull_texture := _warp_texture("warp_huelle.png")
+	var cyan_texture := _warp_texture("warp_schweif_cyan.png", true)
+	var gold_texture := _warp_texture("warp_schweif_gold.png", true)
+	var glow_texture := _warp_texture("warp_glut.png")
 	for bubble: Dictionary in get_warp_bubbles():
 		var ship: Vector2 = bubble.ship
 		var direction: Vector2 = (Vector2(bubble.center) - ship).normalized()
 		if direction.length_squared() < 0.000001: direction = Vector2.RIGHT
-		var size := minf(float(bubble.radius), 62.0)
-		var progress := float(bubble.progress)
-		var phase := float(Time.get_ticks_msec()) / 1000.0 if bool(bubble.animated) else 0.0
-		var outline := _warp_wake_polygon(ship, direction, size)
-		draw_colored_polygon(outline, Color(UiTokens.TEAL, 0.12))
-		var inner := _warp_wake_polygon(ship, direction, size * 0.65)
-		draw_colored_polygon(inner, Color(UiTokens.TEAL, 0.16))
-		var closed := outline.duplicate()
-		closed.append(outline[0])
-		draw_polyline(closed, Color(UiTokens.TEAL, 0.75), 1.5, true)
-		var inner_edge := inner.duplicate()
-		inner_edge.append(inner[0])
-		draw_polyline(inner_edge, Color(UiTokens.TEAL, 0.34), 1.0, true)
-		# Fine streams travel toward the wake; reduced motion uses one still frame.
-		for index in 4:
-			var travel := fposmod(phase * 0.65 + float(index) * 0.24, 1.0) if bool(bubble.animated) else 0.5
-			var segment := _warp_stream_segment(ship, direction, size, index, phase, bool(bubble.animated))
-			var stream_color := UiTokens.AMBER if index == 1 else UiTokens.TEAL
-			draw_line(segment[0], segment[1], Color(stream_color, 0.12), 4.0, true)
-			draw_line(segment[0], segment[1], Color(stream_color, 0.65 * (1.0 - travel * 0.45)), 1.3, true)
+		var tail := float(bubble.length)
+		var reveal := float(bubble.reveal)
+		var animated := bool(bubble.animated)
+		var time := float(Time.get_ticks_msec()) / 1000.0 if animated else 0.0
+		var flow := float(bubble.flow)
+		var pulse := 1.0 + float(bubble.pulse) * sin(time * TAU * (2.4 if String(bubble.stage) == "charge" else 1.1))
+		var intensity := float(bubble.intensity)
+		var hull_alpha := clampf(0.9 * intensity * pulse, 0.0, 1.0)
+		if hull_texture != null:
+			# Zweiter Durchgang verdichtet das Leuchten im Kern (normale Mischung statt additiv).
+			for pass_alpha: float in [1.0, 0.5]:
+				for piece: Dictionary in _warp_hull_pieces(ship, direction, tail, reveal):
+					var colors: PackedColorArray = piece.colors
+					for index in colors.size(): colors[index].a *= hull_alpha * pass_alpha
+					draw_primitive(piece.points, colors, piece.uvs, hull_texture)
+		for layer: Dictionary in [{"texture": cyan_texture, "width": 1.0, "speed": 1.0, "alpha": 0.7}, {"texture": gold_texture, "width": 0.7, "speed": 1.55, "alpha": 0.85}]:
+			if layer.texture == null: continue
+			var strip := _warp_strip(ship, direction, tail, reveal, float(layer.width), time * flow * float(layer.speed))
+			var colors: PackedColorArray = strip.colors
+			for index in colors.size(): colors[index].a *= float(layer.alpha) * intensity
+			draw_polygon(strip.points, colors, strip.uvs, layer.texture)
+		if glow_texture != null:
+			var engine := ship - direction * WARP_ENGINE_BACK_PX
+			var engine_size := 22.0 * (0.85 + 0.15 * pulse) * intensity
+			draw_texture_rect(glow_texture, Rect2(engine - Vector2.ONE * engine_size * 0.5, Vector2.ONE * engine_size), false, Color(UiTokens.AMBER, 0.85))
+			draw_texture_rect(glow_texture, Rect2(engine - Vector2.ONE * engine_size * 0.22, Vector2.ONE * engine_size * 0.44), false, Color(1.0, 0.95, 0.82, 0.9))
+			for spark in _warp_sparks(ship, direction, tail, reveal, time, flow):
+				draw_texture_rect(glow_texture, Rect2(spark - Vector2.ONE * 2.0, Vector2.ONE * 4.0), false, Color(0.75, 0.97, 1.0, 0.8 * intensity))
 		var text := String(bubble.text)
 		var plate: Rect2 = bubble.plate
 		draw_style_box(_plate_box(UiTokens.TEAL), plate)
 		draw_string(ThemeDB.fallback_font, plate.position + Vector2(10.0, 19.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, BUBBLE_FONT_SIZE, UiTokens.TEXT)
-		draw_line(plate.position + Vector2(9.0, plate.size.y - 3.0), plate.position + Vector2(9.0 + maxf(0.0, plate.size.x - 18.0) * progress, plate.size.y - 3.0), Color(UiTokens.TEAL, 0.85), 2.0, true)
+		draw_line(plate.position + Vector2(9.0, plate.size.y - 3.0), plate.position + Vector2(9.0 + maxf(0.0, plate.size.x - 18.0) * float(bubble.progress), plate.size.y - 3.0), Color(UiTokens.TEAL, 0.85), 2.0, true)
 
 func _draw_warp_gate(point: Vector2, opening: float, opacity: float) -> void:
 	var center := map_to_screen(point)

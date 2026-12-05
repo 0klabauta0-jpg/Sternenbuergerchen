@@ -1,0 +1,57 @@
+{
+  "stand": "2026-12-05",
+  "ziel": {
+    "pfad": "docs/art/warp_20261202/warp_ziel.png",
+    "sha256": "ed00dff1bbe24a162a4f0296ef8d500ccc2ccb29712005ea1d8de66028f2faf4",
+    "art": "eigene 2D-Zielvorlage (OpenAI-Bildgenerierung, 02.12.2026), Konzept"
+  },
+  "tripo": {
+    "werkzeug": "Tripo Studio MCP tripo_split_image (Standardmodell)",
+    "task_id": "01a2476c-7ef8-7622-b17a-45fa7ec344c6",
+    "eingabe": "tripo_eingabe_vorlage_gedreht.jpg (JPG-Abbild der hochgeladenen PNG, SHA-256 der PNG 58b8f7837cd9543151dd47b8ed0b2a33ad402d338e219579b607e7d06eda35bf; Vorlage um -26,26 Grad gedreht, Schweif waagrecht, Ausschnitt 1539x300)",
+    "ausgabe": "tripo_split_ausgabe_0.webp (1024x192, image_id 01a2476c-a065-729a-855f-2867e3ca23c6)",
+    "credits": "0 laut Tripo-Kreditregeln (Bildtrennung ist Mitgliedsfunktion ohne Credits)",
+    "ergebnis": "Die Trennung lieferte nur eine Ebene mit fast vollstaendigem Hintergrund; als Ebenenquelle nicht verwendbar. Tripo bietet ueber MCP keine Bild-aus-Text-Erzeugung."
+  },
+  "texturen": {
+    "werkzeug": "tools/build_starmap_warp_textures.py",
+    "quelle": "docs/art/warp_20261202/warp_ziel.png",
+    "verfahren": "Huelle: Vorlage gedreht, Schiff per normierter Faltung entfernt, Hintergrund #00101F abgezogen, gerade Alpha. Schweifbaender und Glut prozedural in Auswahlcyan #55DBDC und Signalocker #E9A43C."
+  },
+  "schiffsmarke": {
+    "bild": "art/starmap_ships_20261205/cutlass_01_draufsicht.png",
+    "modell": "Assets/curated/frontier_illustrated_20261101/ships_pass05_astra_ultra/refinement_03/cutlass_01.glb",
+    "modell_sha256": "21484195affa66a1bc503f34b20ae561312057e46e077250e8a772b6881e6daf",
+    "werkzeug": "Blender 5.1, tools/render_starmap_ship_topview.py (Eevee, orthografisch von oben, transparent, warmes Tageslicht von links oben, kuehles Umgebungslicht; zugeschnitten auf 49x64 px)",
+    "status": "integrierte Variante (Schiffsmarke unterwegs), Zuordnung Typ->Bild in star_map_canvas.gd SHIP_TOP_SPRITES"
+  },
+  "native_aufnahmen": {
+    "renderer": "Forward+ D3D12, 1280x720, scripts/tests/review_warp_visual_probe.gd",
+    "bemerkung": "zoom3x = WARP_ZOOM=1 der Probe (zoom_at 3.0 auf das Schiff); im Repo je Phase ein 3x-Bild als JPG (Qualitaet 85); Vergleichsblatt mit Gesamtansicht und 140-px-Ausschnitten um das Schiff; GIFs als 140-px-Ausschnitt. Die PNG-Originale sind nicht eingecheckt und lassen sich mit der Probe neu erzeugen."
+  },
+  "dateien": {
+    "docs/art/warp_20261205/tripo_eingabe_vorlage_gedreht.jpg": "8623a99b068b5e9305bd3753e45d96312bc4fb1f14789899505c59ffb95164f3",
+    "docs/art/warp_20261205/tripo_split_ausgabe_0.webp": "248426532fae09af748273c1b010323a3339229fe074807a15f305e5eeb757eb",
+    "docs/art/warp_20261205/warp_ankunft_zoom3x.jpg": "4d1f6f2b042d03767cd250feb6e420a74b914d521d7873b903b88a00bb55ea9b",
+    "docs/art/warp_20261205/warp_aufladen_04_zoom3x.jpg": "1221606aa83b70fcc6afbba49f3bd7ac0860e5e99fd3ef706b991431fc704d7b",
+    "docs/art/warp_20261205/warp_aufladen_12_zoom3x.jpg": "821cbedca18fd4a71a5c88fdebb91e6ff4ef6da26e3c18ee1a9baf2cfda350ea",
+    "docs/art/warp_20261205/warp_bewegung_ankunft.gif": "87cf33ba6bec51d9fe33ee11557341dc868bda0c33e613d2265ebe8196514fa5",
+    "docs/art/warp_20261205/warp_bewegung_aufladen.gif": "24b537cc188280bceea9e21793c280a8e827a578f9891959995dd26004ae3019",
+    "docs/art/warp_20261205/warp_bewegung_sprung.gif": "37ce43b5128c9b6fbaff4ab1f3932cc79c96f36fe4c4b8babf53ca58ae98a79c",
+    "docs/art/warp_20261205/warp_reduziert_04_zoom3x.jpg": "3c5f48adc5b075dd56c8fa5b2fc2da055f0c772f9333380190f7aca13484ea02",
+    "docs/art/warp_20261205/warp_reduziert_50_zoom3x.jpg": "eba8d481281c5d6aa2b67633c35e09b28a04d289e98e409a6e5bafe208ed5f3d",
+    "docs/art/warp_20261205/warp_sprung_50_zoom3x.jpg": "bf2a70c7a753af3f7aeea3f5e7d953c1eccf68a098d52013a81490b93d862ccb",
+    "docs/art/warp_20261205/warp_vergleich_vorlage_nativ.jpg": "1c6a20a2c880af54c0111688c7a4ebaaef11b61789583a63a63c89d3a71d92ae",
+    "art/starmap_warp_20261205/warp_anker.json": "9c578f0362f6de3a6d90105966dbc7c904dd620ca20b1a97e9df5d776ab2d639",
+    "art/starmap_warp_20261205/warp_glut.png": "382eedf9c449190ea348562dfb903ebc25899bab558582c327a544ff400a46e2",
+    "art/starmap_warp_20261205/warp_glut.png.import": "000651f89ff888543c30c39e7fcac5bfd5e46244e33851f8e11a013ce6931502",
+    "art/starmap_warp_20261205/warp_huelle.png": "e4714b02bdeed1797730302631130aaae345d072b2bb64f55b581955422265e9",
+    "art/starmap_warp_20261205/warp_huelle.png.import": "d5177190d0c48fba46a038914c2d9f18f8d595252130b5d04886fb161b0b8f88",
+    "art/starmap_warp_20261205/warp_schweif_cyan.png": "c3d424d58ea0f56275557bcd51f7afb4637b883664bab40838dd8097b1435bd0",
+    "art/starmap_warp_20261205/warp_schweif_cyan.png.import": "1c897b9f97d4c54f76a59de47649834717900b5146949dc49a56f439bd50fd5c",
+    "art/starmap_warp_20261205/warp_schweif_gold.png": "fc5740878ba2cd83223d41ab3f509ac87b02320a7e73e9d75c1675fac0b2a8b1",
+    "art/starmap_warp_20261205/warp_schweif_gold.png.import": "3bf97d67351da4e6705cd7662a68da180abd53cb0321d14c0aaf61bc15a23f2f",
+    "art/starmap_ships_20261205/cutlass_01_draufsicht.png": "48eb56c369d0006d03e99b5c3440d32a40420bf43dc971e0092ff5a650995c24",
+    "art/starmap_ships_20261205/cutlass_01_draufsicht.png.import": "77e7fe09160e1800aa6c5ea043e56504b7028159a64ce66a2b553c1bcafd733a"
+  }
+}

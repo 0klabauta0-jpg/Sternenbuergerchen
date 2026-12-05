@@ -1244,17 +1244,19 @@ func _sync_presence_rows() -> void:
 	var any := not _presence.is_empty()
 	if _presence_list.visible != any: _presence_list.visible = any
 
-## Namen der Spielerschiffe (craft_id -> Name) und Schiffe ohne Marke (nur Stationsshuttle).
+## Namen der Spielerschiffe (craft_id -> Name), Schiffe ohne Marke (nur Stationsshuttle) und Schiffstypen (craft_id -> model_id).
 func _ship_names() -> Array:
 	var names := {}
 	var hidden: Array = []
+	var models := {}
 	for craft: Variant in Array(_runtime.get("crafts", [])):
 		if not craft is Dictionary: continue
 		var id := String(craft.get("craft_id", ""))
 		if id.is_empty(): continue
 		if bool(craft.get("service_only", false)): hidden.append(id)
 		else: names[id] = craft_title(craft)
-	return [names, hidden]
+		if not String(craft.get("model_id", "")).is_empty(): models[id] = String(craft.get("model_id", ""))
+	return [names, hidden, models]
 
 func _place_name(location_id: String) -> String:
 	if location_id.is_empty(): return "Ziel"
@@ -1273,6 +1275,7 @@ func _update_flight_status(travel: Dictionary, phase: String) -> void:
 	var names: Dictionary = named[0]
 	var hidden: Array = named[1]
 	_canvas.call("set_ship_names", names, hidden)
+	_canvas.call("set_ship_models", named[2])
 	var routes: Dictionary = travel.get("routes", {})
 	if routes.is_empty(): routes = {String(travel.get("craft_id", "")): travel}
 	var active := String(travel.get("craft_id", ""))
