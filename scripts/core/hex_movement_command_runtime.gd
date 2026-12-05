@@ -12,6 +12,8 @@ const MAX_NAV_JOBS:=4
 const CONNECTIVITY_SLICE_USEC:=2000
 const MAX_NAV_EXPANSIONS:=96
 const MAX_PLAN_REQUESTS:=16
+## A5: so oft darf eine Umleitung (Besetzer nicht fit) nach einem Fehlschlag ein weiteres Nachbarfeld versuchen.
+const MAX_REDIRECT_RETRIES:=3
 # Producer diagnostics duplicate the effective UnitCommand fields. Retaining
 # them as accepted intent would introduce a second, divergent stance snapshot.
 const PRODUCER_DIAGNOSTIC_FIELDS := ["behavior_command_type","behavior_tactical_stance","behavior_speed_multiplier","behavior_sight_range_factor","behavior_cover_score_bonus","behavior_attack_bonus","behavior_movement_posture","behavior_weapon_posture","behavior_cover_priority_percent","behavior_aim_readiness_percent","engage_doctrine_id","engage_advance_mode","engage_target_policy","engage_buddy_teams","engage_fire_on_weapon_range","take_doctrine_id","take_advance_mode","take_target_policy","take_buddy_teams","take_area_control_required","local_avoidance_source"]
@@ -370,6 +372,7 @@ func tick(delta:float)->void:
 				_audit.navigation_component_rejects=int(_audit.get("navigation_component_rejects",0))+1
 				order.search=null
 				if not order.recovery.is_empty():_abort_recovery(id,order,"backoff_unreachable");continue
+				if _retry_failed_redirect(order):continue
 				order.status="blocked";order.reason="unreachable_target";continue
 			if nav_jobs>=nav_limit or expansions>=MAX_NAV_EXPANSIONS:
 				order.status="path_pending";order.reason="navigation_budget";continue
@@ -390,7 +393,9 @@ func tick(delta:float)->void:
 				order.status="path_pending";order.reason="navigation_pending";continue
 			if order.search.path.is_empty() or order.search.path.back()!=navigation_goal:
 				if not order.recovery.is_empty():_abort_recovery(id,order,"backoff_unreachable");continue
-				order.search=null;order.status="blocked";order.reason="unreachable_target";continue
+				order.search=null
+				if _retry_failed_redirect(order):continue
+				order.status="blocked";order.reason="unreachable_target";continue
 			order.path=order.search.path.duplicate()
 			order.cursor=0
 			order.search=null
@@ -462,7 +467,7 @@ func _redirect_goal_held_by_unfit(id:String,order:Dictionary,state:Dictionary,ow
 				if seen.has(neighbor):continue
 				seen[neighbor]=true
 				next_ring.append(neighbor)
-				if own_blockers.has(neighbor) or claimed.has(neighbor):continue
+				if own_blockers.has(neighbor) or claimed.has(neighbor) or order.get("redirect_excluded",{}).has(neighbor):continue
 				if best==null or _redirect_candidate_better(neighbor,best,state.grid):best=neighbor
 		if best!=null:
 			# Die Ausweichzelle ist ab hier das wirksame Ziel; die befohlene Zelle merken (effective_goal_for).
@@ -475,6 +480,22 @@ func _redirect_goal_held_by_unfit(id:String,order:Dictionary,state:Dictionary,ow
 			return true
 		ring=next_ring
 	return false
+
+## A5: Die Ausweichzelle war nicht erreichbar. Sie wird fuer diesen Auftrag ausgeschlossen und das Ziel auf die befohlene Zelle
+## zurueckgesetzt; der naechste Tick waehlt ueber _redirect_goal_held_by_unfit das naechstbeste Nachbarfeld (eine Wegsuche je Versuch,
+## hoechstens MAX_REDIRECT_RETRIES Versuche je Auftrag, kein Neuversuch im selben Tick).
+func _retry_failed_redirect(order:Dictionary)->bool:
+	if not order.has("redirected_from") or order.redirected_from==order.goal_grid:return false
+	var excluded:Dictionary=order.get("redirect_excluded",{})
+	if excluded.size()>=MAX_REDIRECT_RETRIES:return false
+	excluded[order.goal_grid]=true
+	order["redirect_excluded"]=excluded
+	order.goal_grid=order.redirected_from
+	order.erase("redirected_from")
+	order.command.target_position=_registry.call("grid_to_world",order.goal_grid)
+	_clear_route(order)
+	order.status="active";order.reason="redirect_retry"
+	return true
 
 func _redirect_candidate_better(candidate:Vector2i,best:Vector2i,origin:Vector2i)->bool:
 	var dc:int=HEX.distance(origin,candidate)
@@ -611,7 +632,7 @@ func export_state()->Dictionary:
 			var other_ids:Array=order.recovery.waiters.keys();other_ids.sort()
 			for other in other_ids:waiters.append({"unit_id":other,"command_id":order.recovery.waiters[other].command_id,"seen_passage":order.recovery.waiters[other].seen})
 			recovery={"phase":order.recovery.phase,"goal_grid":_save_pair(order.recovery.goal_grid),"clearance_grid":_save_pair(order.recovery.clearance_grid),"waiters":waiters}
-		intents.append({"unit_id":id,"command_id":order.command_id,"source_command_id":order.source_command_id,"goal_grid":_save_pair(order.goal_grid),"command_intent":packed.fields,"status":order.status,"reason":order.reason,"wait_ticks":order.wait_ticks,"next_attempt_tick":order.next_attempt_tick,"last_nav_tick":order.last_nav_tick,"recovery":recovery})
+		intents.append({"unit_id":id,"command_id":order.command_id,"source_command_id":order.source_command_id,"goal_grid":_save_pair(order.goal_grid),"command_intent":packed.fields,"status":order.status,"reason":order.reason,"wait_ticks":order.wait_ticks,"next_attempt_tick":order.next_attempt_tick,"last_nav_tick":order.last_nav_tick,"recovery":recovery,"redirected_from":_save_pair(order.redirected_from) if order.has("redirected_from") else []})
 	var state:Dictionary={"schema":"hex_movement_v1","map_id":snap.map_id,"terrain_revision":snap.terrain_revision,"tick":snap.current_tick,"serial":_serial,"accepted_intents":intents}
 	var checked:Dictionary=_save_validate(state,_ground)
 	return state if checked.ok else checked
@@ -709,7 +730,7 @@ func _save_validate(state:Dictionary,target,target_registry:Node=null)->Dictiona
 	if typeof(state.accepted_intents)!=TYPE_ARRAY or state.accepted_intents.size()>64:return _save_reject("movement_save_budget")
 	var orders:Dictionary={};var commands:Dictionary={};var watchers:Dictionary={}
 	for value in state.accepted_intents:
-		if not _save_keys(value,["unit_id","command_id","source_command_id","goal_grid","command_intent","status","reason","wait_ticks","next_attempt_tick","last_nav_tick","recovery"]):return _save_reject("invalid_movement_save_intent")
+		if not _save_keys(value,["unit_id","command_id","source_command_id","goal_grid","command_intent","status","reason","wait_ticks","next_attempt_tick","last_nav_tick","recovery","redirected_from"]):return _save_reject("invalid_movement_save_intent")
 		if not _save_text(value.unit_id,false) or orders.has(value.unit_id) or not target.has_unit(value.unit_id):return _save_reject("movement_save_unit_unbound")
 		var actor=_save_registered_actor(value.unit_id)
 		if actor==null:return _save_reject("movement_save_actor_unbound")
@@ -730,8 +751,16 @@ func _save_validate(state:Dictionary,target,target_registry:Node=null)->Dictiona
 		var pose:Dictionary=target.read_unit(value.unit_id)
 		if pose.route_state.has_commitments and pose.route_state.command_id!=value.command_id:return _save_reject("movement_save_segment_command_mismatch")
 		if value.status=="arrived" and (pose.grid!=goal.value or pose.route_state.has_commitments or pose.movement_state.moving):return _save_reject("movement_save_false_arrival")
-		var fingerprint:String=JSON.stringify([value.unit_id,goal.value,token,cmd.get("source_command_type",""),cmd.get("command_type",cmd.get("type",""))])
+		# A4: eine Umleitung (Besetzer nicht fit) merkt sich die befohlene Zelle; ohne sie vergisst der geladene Auftrag seinen Ankunftsnachweis.
+		var redirected:Dictionary={"ok":true}
+		if typeof(value.redirected_from)!=TYPE_ARRAY:return _save_reject("invalid_movement_save_redirect")
+		if not value.redirected_from.is_empty():
+			redirected=_save_vector(value.redirected_from,true)
+			if not redirected.ok or redirected.value==goal.value:return _save_reject("invalid_movement_save_redirect")
+		# Der Fingerabdruck nennt wie beim Annehmen die befohlene Zelle, damit ein erneut gesendeter gleicher Befehl den Auftrag behaelt.
+		var fingerprint:String=JSON.stringify([value.unit_id,goal.value if not redirected.has("value") else redirected.value,token,cmd.get("source_command_type",""),cmd.get("command_type",cmd.get("type",""))])
 		orders[value.unit_id]={"command_id":String(value.command_id),"source_command_id":String(value.source_command_id),"fingerprint":fingerprint,"goal_grid":goal.value,"command":cmd,"status":String(value.status),"reason":String(value.reason),"path":[],"path_index":{},"cursor":0,"search":null,"terrain_revision":-1,"blocker_signature":"","wait_ticks":int(value.wait_ticks),"navigation_jobs":0,"last_nav_tick":int(value.last_nav_tick),"last_attempt_epoch":_traffic_epoch+1 if value.status=="waiting_reservation" else -1,"next_attempt_tick":int(value.next_attempt_tick),"last_faced_segment":"","cost_options":{},"base_step_seconds":[],"duration_estimates":[],"recovery":{}}
+		if redirected.has("value"):orders[value.unit_id]["redirected_from"]=redirected.value
 		commands[value.command_id]=true
 	# Coverage is bidirectional: Ground horizons must never outlive their intent.
 	# Centering has no route commitments and legitimately needs no Moveorder.
