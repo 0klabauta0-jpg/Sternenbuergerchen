@@ -316,7 +316,7 @@ func _launch_and_land(scenario_id: String, map_path: String) -> bool:
 		_dump("actual_landing")
 		return false
 	_on_actual_landed(controller)
-	_check(String(mission.get_node("MissionSetup").get("scenario_file_path")).get_file().get_basename() == scenario_id, "Selected location loads exact intended scenario " + scenario_id)
+	_check(String(mission.get_node("MissionSetup").get("scenario_file_path")).get_file().get_basename() == scenario_id, "Selected location loads exact intended scenario " + scenario_id + " (geladen: " + String(mission.get_node("MissionSetup").get("scenario_file_path")).get_file().get_basename() + ")")
 	return true
 
 func _on_actual_landed(_controller: Node) -> void:
@@ -325,17 +325,26 @@ func _on_actual_landed(_controller: Node) -> void:
 func _prepare_initial_base() -> bool:
 	return true
 
+## Seit der Pilotanwesenheitspruefung (preview_space_warp_entry/validate_space_launch) hebt ein Schiff nur ab, wenn der Pilot der Basis-Personallaufzeit wirklich an Bord ist.
+## Diese Laufzeit hat Skirmish nur mit Voreinstellung (siehe _configure_entry); der Einstieg geht dann wie in der Kampagne ueber den echten Befehl base_board (Fussweg).
 func _prepare_sortie_base() -> bool:
-	return true
+	var personnel: Node = _runtime.call("get_base_personnel_runtime")
+	if personnel == null or bool(personnel.call("is_pilot_aboard", _craft_id)):
+		return true
+	var boarding: Dictionary = _screen.call("request_operation", "base_board", {"craft_id": _craft_id, "fireteam_id": _team_id, "whole_fireteam": true})
+	if not _check(bool(boarding.get("ok", false)), "Base people receive real boarding walk before takeoff (%s)" % str(boarding)):
+		return false
+	return await _wait(func(): return bool(personnel.call("is_pilot_aboard", _craft_id)) and bool(_screen.call("_has_homebase_direct_launch_payload_for_craft", _craft_id)), 60000, "Pilot and payload are aboard before takeoff")
 
 func _prepare_visit_return(_mission: Node) -> bool:
 	return true
 
 func _configure_entry() -> void:
-	pass
+	# Skirmish hat nur mit Voreinstellung eine Basis-Personallaufzeit (ohne sie gibt es keinen Piloten an Bord, Start = pilot_not_aboard).
+	load("res://scripts/meta/game_start_contract.gd").request_start(self, "skirmish", "new", "early")
 
 func _expected_crew_count() -> int:
-	return 3
+	return 4 # Voreinstellung "early": vier Personen
 
 func _move_and_use(mission: Node, interaction: String, step: String, map_path: String) -> bool:
 	if not is_instance_valid(mission):
@@ -356,6 +365,9 @@ func _move_and_use(mission: Node, interaction: String, step: String, map_path: S
 			return false
 		var entry: Dictionary = _find_interaction(controller.call("get_mission_interaction_runtime_use_state_snapshot"), interaction)
 		return String(entry.get("runtime_use_status", "")) == "usable", 180000, interaction + " becomes usable after real simulated approach"):
+		for id in _crew_ids:
+			var unit: Node2D = controller.call("_find_friendly_unit_by_id", id)
+			print("APPROACH_STATE: ", interaction, " ", id, " pos=", unit.global_position if unit != null else "-", " target=", target, " dist=", unit.global_position.distance_to(target) if unit != null else -1.0)
 		_dump("approach_" + interaction)
 		return false
 	var intent: Dictionary = controller.call("create_selected_mission_interaction_use_intent", interaction)
@@ -511,5 +523,40 @@ func _finish() -> void:
 func _pilot_disembarks_in_fixture() -> bool:
 	return true
 
+## Klickpunkt fuer die Landezone: der Marker spawn_alpha, solange die echte Landepruefung des Spiels (_validate_campaign_field_lz, Rumpffussabdruck im Feldmassstab) ihn annimmt.
+## Sonst die Mitte eines authored Landedecks der Karte, sonst das naechste Feld in Ringen um den Marker, das die Pruefung besteht (wie _reachable_edge in massif_landing_probe).
 func _landing_target(map) -> Vector2:
-	return map.get_marker_position("spawn_alpha")
+	var marker: Vector2 = map.get_marker_position("spawn_alpha")
+	var mission: Node = _flow.get("_active_mission")
+	if mission == null:
+		return marker
+	var controller: Node = mission.get_node("TacticalController")
+	controller.call("_on_mission_dropship_card_set_lz_pressed", _craft_id) # die Landepruefung liest das gewaehlte Schiff
+	if _lz_accepted(controller, marker):
+		return marker
+	var registry: Node = controller.call("_get_terrain_registry")
+	var field_landing = load("res://scripts/mission/field_landing_contract.gd")
+	var hex = load("res://scripts/terrain/hex_grid.gd")
+	for deck: Dictionary in field_landing.authored_decks(map):
+		var point: Array = deck.get("center", [])
+		if point.size() != 2:
+			continue
+		var center: Vector2 = registry.call("grid_to_world", hex.round_axial(hex.plane_to_axial(Vector2(float(point[0]), float(point[1])))))
+		if _lz_accepted(controller, center):
+			print("LOOP_LANDING deck_center=", center, " marker=", marker)
+			return center
+	var origin: Vector2i = registry.call("world_to_grid", marker)
+	for radius in range(1, 25):
+		for dq in range(-radius, radius + 1):
+			for dr in range(maxi(-radius, -dq - radius), mini(radius, -dq + radius) + 1):
+				if hex.distance(Vector2i(dq, dr), Vector2i.ZERO) != radius:
+					continue
+				var world: Vector2 = registry.call("grid_to_world", origin + Vector2i(dq, dr))
+				if _lz_accepted(controller, world):
+					print("LOOP_LANDING ring=", radius, " chosen=", world, " marker=", marker)
+					return world
+	print("LOOP_LANDING none_found marker=", marker)
+	return marker
+
+func _lz_accepted(controller: Node, world: Vector2) -> bool:
+	return bool(Dictionary(controller.call("_validate_campaign_field_lz", world)).get("ok", false))
