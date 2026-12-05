@@ -12766,3 +12766,20 @@ Task `docs/tasks/HAUPTMENUE_LESBARKEIT_GEFECHT_FELD_2026_12_05.md`, Zweig `claud
 - Grafik in `art/starmap_warp_20261205/` aus `tools/build_starmap_warp_textures.py`. Tripo: eine Bildtrennung, 0 Credits, als Ebenenquelle unbrauchbar.
 - Belege: `docs/art/warp_20261205/` (3×-Zoom je Phase, Vergleichsblatt, drei GIFs). Abweichungen: bewusst kleiner, gerade statt kursgekrümmt.
 - Prüfer: `review_warp_wake_verifier` 28/0, `star_map_o9_verifier` 222/0.
+
+## E5-Einbau: Warpblitz am Ladeende, Warp nach dem Abheben (05.12.2026)
+- Ladebildschirm (`scene_loading_service.gd`):
+  - Wenn das Laden fertig ist und `loading_finished` gemeldet wurde, blitzt der helle Warppunkt auf: `TransitionWarp.play_from(0.8)`, 0,4 s, eigene CanvasLayer 201.
+  - Die Übergangsszene lädt im Hintergrund mit. Ist sie noch nicht fertig, entfällt der Blitz; es gibt kein Warten und kein Laden auf dem Hauptfaden.
+- Abheben → Sternkarte (`meta_layer_flow.gd`): Nach dem Abheben (höchstens 2,5 s) folgt der Warp (1,8 s). Die Sternkarte erscheint unter dem Blitz, danach blendet der Übergang in 0,3 s aus.
+- Klick oder Esc überspringt den Übergang. Bei reduzierter Bewegung entfällt er. Der Übergang zeigt nur an und verändert keinen Spielzustand. Den Quantensprung auf der Sternkarte deckt diese Änderung nicht ab.
+- Prüfer:
+  - `transition_warp_e5_einbau_verifier` 17/0 (neu, 2 s)
+  - `transition_warp_e5_verifier` 31/0
+  - `scene_loading_service_20261127_verifier` 25/0
+  - `scene_loading_busy_20261128_verifier` 26/0 (leeres Profil)
+  - `skirmish_prepared_starts_test` 209/0
+  - `campaign_menu_start_test` 43/0
+  - `boarding_liftoff_d12_verifier` 53/0 und `_reduced` 36/0. Die Zeitgrenze für die Sternkarte gilt jetzt für den Warpbeginn.
+  - `leistung_d6_hb4_20261205_verifier` 16/0 (`load_map` 0,0 ms, `_ready` 16,5 s)
+- Bilder: `docs/qa/usability_m1_paket_e5_einbau_20261205/` (Ladeende in fünf Stufen, 1920x1080). Das Abheben ist nur strukturell geprüft.
