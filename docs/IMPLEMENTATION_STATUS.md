@@ -12631,3 +12631,10 @@ Die Kenney `corridor_wallCorner_XX.png`-Dateien benennen die Innenseite der Kurv
 - Prüfung: `station_outpost_offset_rows_verifier` 21/0 (vorher 13/8). Nachbarn vorher = nachher: `review_completion_station_building` 282/0, `task_726` 30/0; vorbestehend rot und unverändert: `task_494` 32/1 (Rohre), `task_504` 30/5, `review_completion_station_layout` 26/8, `review_completion_station_restore` 32/2, `review_completion_cliff_station_revision` 3357/2, `frontier_building_migration` 26/1, `homebase_pads_testmaps` 86/1.
 - Bildbelege: `docs/tasks/karte_stationen_rechteck_2026_12_05/station_{64,192}_weit_{vorher,nachher}.png`.
 - Offen: Name `station_outpost_192x192` passt nicht mehr zur Größe 242×192; Generatoren sind Altbestand (Kopfhinweis).
+
+## Kampagne: Versorgung nach Landung am Handelsposten (05.12.2026)
+
+- Task: `docs/tasks/KAMPAGNE_LANDUNG_VERSORGUNG_2026_12_05.md`. Ursache von `campaign_intro_loop_smoke` 115/1: `4bd6527d1` hat die Landedecks `trade_pad_01/02` auf Spielmaß verschoben, die gleichnamigen `ground_services` blieben auf den alten Rechtecken. Nach der Landung auf einem Deck waren Kaufen und Tanken gesperrt.
+- `ground_service_access.service_bounds` liest die Fläche jetzt am Landedeck gleicher ID, sonst am eigenen Rechteck. Keine Kartenänderung. `_service_landing` im Basis-Smoke nutzt dieselbe Funktion.
+- A6/L3: Der Feldklick (`_validate_campaign_field_lz`) prüft schon seit `749411f45` den ganzen Rumpf mit Ausstieg und meldet den Grund beim Klick. Rest nur im Controller: Der Polisa-Klick (`preview_station_craft_admission`) prüft 7 Zellen; der Klick prüft den Rumpf mit dem Anflugwinkel der Karte, nicht mit dem gerade gewählten. Nicht geändert.
+- Prüfung: neu `ground_service_deck_area_verifier` 7/0 (vorher 3/4). `campaign_intro_loop_smoke` 151/0 (vorher 115/1; Landung jetzt auf `trade_pad_01`). `playtest_20261109_singleplayer_loop_smoke` 43/1 unverändert (Halten an `ship_return`). In beiden Smokes stammen `SCRIPT ERROR`-Zeilen aus `place_reference_dressing.gd` von Modellen, die im kopierten Importcache fehlten. Das ist ein Artefakt der Prüfumgebung.
