@@ -21,6 +21,7 @@ const SHOP_MODEL := "res://Assets/curated/polisar_r09_20261114/polisar_shops.glb
 const SHOP_EXTRA_LAYOUT := "res://art/polisar_r09_20261114/layout_shops_extra_compiled.json"
 const TRIPO_CONNECTIONS := "res://Assets/curated/polisar_r09_20261114/polisar_tripo_connections.glb"
 const TRIPO_PRODUCTION_LAYOUT := "res://art/polisar_r09_20261114/layout_tripo_production_compiled.json"
+const DEAD_SPACE_FILLER = preload("res://scripts/terrain/polisa_station_dead_space_filler.gd")
 const FIGURE = preload("res://scripts/terrain/personnel_figure_builder.gd")
 const SCALE = preload("res://scripts/terrain/field_asset_scale.gd")
 const ARMOR = preload("res://scripts/terrain/personnel_armor_visual.gd")
@@ -53,6 +54,8 @@ const REAR_ROOMS: Array[Dictionary] = [
 @export var production_assembly: PackedScene
 @export var production_lobby: PackedScene
 @export_file("*.json") var production_layout_facts := TRIPO_PRODUCTION_LAYOUT
+## Sparsame Technikfuellung der toten, nicht begehbaren Flaechen (nur visuell).
+@export var dead_space_filler := false
 var _showcase_count := 0
 
 func _ready() -> void:
@@ -101,6 +104,10 @@ func _ready() -> void:
 			_build_tripo_pads(model)
 		if clinic_layout and original_lobby:
 			_build_original_lobby(model)
+	if production and dead_space_filler:
+		var filler := DEAD_SPACE_FILLER.new()
+		filler.build(facts)
+		add_child(filler)
 	var triangles := 0
 	var mesh_nodes := 0
 	var panel_materials: Dictionary = {}
