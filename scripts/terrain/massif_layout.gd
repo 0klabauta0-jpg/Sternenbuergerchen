@@ -152,7 +152,10 @@ func build(tiles: Array, flat_cells: Dictionary = {}) -> void:
 				free[i] = 1
 		elif object_id == "" and bool(tile.blocks_los) and s >= MIN_LEVEL and String(tile.surface_type) != "road" and not flat_cells.has(cell):
 			block[i] = 1
-	# 1. Taschen: von Sperrfeldern umschlossene Flaechen.
+	# 1. Taschen: von Sperrfeldern umschlossene Flaechen. seen: 0 = ungesehen, 1 = in einer Flutung gesehen, 2 = offenes Land.
+	# Review GE3 (Entscheidung 05.12.2026): eine an POCKET_MAX_FIELDS abgebrochene Flutung laesst ungeflutete Reste zurueck. Die Felder
+	# jeder offenen Flutung zaehlen deshalb als offen (seen = 2); eine spaetere Flutung, die eines davon beruehrt, ist ebenfalls offen,
+	# statt es wie Wand zu behandeln. Die Groessenregel POCKET_MAX_FIELDS bleibt unveraendert.
 	var seen := PackedByteArray()
 	seen.resize(count)
 	var pocket := PackedByteArray()
@@ -162,7 +165,7 @@ func build(tiles: Array, flat_cells: Dictionary = {}) -> void:
 			continue
 		for d in range(6):
 			var j: int = i + offsets[d]
-			if exists[j] == 0 or block[j] == 1 or seen[j] == 1:
+			if exists[j] == 0 or block[j] == 1 or seen[j] != 0:
 				continue
 			seen[j] = 1
 			var flood := PackedInt32Array([j])
@@ -176,7 +179,12 @@ func build(tiles: Array, flat_cells: Dictionary = {}) -> void:
 					if exists[n] == 0:
 						open = true
 						continue
-					if block[n] == 1 or seen[n] == 1:
+					if block[n] == 1:
+						continue
+					if seen[n] == 2:
+						open = true
+						continue
+					if seen[n] == 1:
 						continue
 					seen[n] = 1
 					flood.append(n)
@@ -184,6 +192,8 @@ func build(tiles: Array, flat_cells: Dictionary = {}) -> void:
 					open = true
 					break
 			if open:
+				for c in flood:
+					seen[c] = 2
 				continue
 			var lowest := INF
 			var any_free := false

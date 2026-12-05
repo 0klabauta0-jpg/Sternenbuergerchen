@@ -1495,6 +1495,15 @@ var _kulisse_root: Node3D = null
 var _kulisse_ring = null
 var _kulisse_plan: Dictionary = {}
 var _kulisse_hidden_cells: Dictionary = {}
+## Review GE2 (Option b): _kulisse_hidden_cells ist eine eigene Kopie (der Plan kann aus der Vorbereitung geteilt sein), freigegebene
+## Felder fehlender Landmarkenmodelle, wartende Neubauten mit Blocker-Fels und Stuecke, die nicht mehr aus dem Zwischenspeicher kommen.
+var _kulisse_hidden_cells_owned := false
+var _kulisse_released_cells := 0
+var _kulisse_rock_rebuild_chunks: Dictionary = {}
+var _kulisse_uncached_chunks: Dictionary = {}
+var _kulisse_rock_rebuilt_chunks := 0
+var _kulisse_rock_rebuild_usec_total := 0
+var _kulisse_rock_rebuild_usec_max := 0
 var _kulisse_stats: Dictionary = {}
 var _kulisse_entries: Array = []
 var _kulisse_entry_next := 0
@@ -5340,7 +5349,8 @@ func _process_regional_pending_chunks() -> void:
 
 func _build_regional_chunk(chunk: Vector2i, resources_only: bool = false) -> void:
 	var parent := _map_root
-	if not resources_only and _terrain_resource_cache != null and _terrain_resource_cache.has_chunk(chunk):
+	# Review GE2: Stuecke mit freigegebenen Landmarkenfeldern (Modell fehlt) neu bauen, der Zwischenspeicher haelt sie ohne Fels.
+	if not resources_only and _terrain_resource_cache != null and _terrain_resource_cache.has_chunk(chunk) and not _kulisse_uncached_chunks.has(chunk):
 		var restored: Node3D = _terrain_resource_cache.instantiate_chunk(chunk)
 		parent.add_child(restored)
 		_regional_chunk_nodes[chunk] = restored
@@ -5498,6 +5508,13 @@ func _clear_kulisse() -> void:
 	_kulisse_ring = null
 	_kulisse_plan = {}
 	_kulisse_hidden_cells = {}
+	_kulisse_hidden_cells_owned = false
+	_kulisse_released_cells = 0
+	_kulisse_rock_rebuild_chunks = {}
+	_kulisse_uncached_chunks = {}
+	_kulisse_rock_rebuilt_chunks = 0
+	_kulisse_rock_rebuild_usec_total = 0
+	_kulisse_rock_rebuild_usec_max = 0
 	_kulisse_stats = {}
 	_kulisse_entries = []
 	_kulisse_entry_next = 0
@@ -5619,8 +5636,11 @@ func _update_kulisse() -> void:
 			if not LANDSCAPE_KULISSE_SCRIPT.scene_ready(String(Dictionary(_kulisse_entries[_kulisse_entry_next]).get("type", ""))):
 				break
 			var started := Time.get_ticks_usec()
-			var built: Dictionary = LANDSCAPE_KULISSE_SCRIPT.build_nodes(_kulisse_holder, [_kulisse_entries[_kulisse_entry_next]], height_fn, cs, _frontier_art_profile, _kulisse_entry_next)
+			var entry: Dictionary = _kulisse_entries[_kulisse_entry_next]
+			var built: Dictionary = LANDSCAPE_KULISSE_SCRIPT.build_nodes(_kulisse_holder, [entry], height_fn, cs, _frontier_art_profile, _kulisse_entry_next)
 			_kulisse_entry_next += 1
+			if int(built["placed"]) == 0 and not bool(entry.get("ring", false)):
+				_kulisse_release_landmark_cells(entry)
 			_kulisse_stats["placed"] = int(_kulisse_stats.get("placed", 0)) + int(built["placed"])
 			Array(_kulisse_stats["missing"]).append_array(built["missing"])
 			_kulisse_stats["model_triangles"] = int(_kulisse_stats["model_triangles"]) + int(built["triangles"])
@@ -5631,6 +5651,7 @@ func _update_kulisse() -> void:
 				break
 		if _kulisse_entry_next >= _kulisse_entries.size():
 			_kulisse_stats["nodes_built"] = true
+	_process_kulisse_rock_rebuilds()
 	if _kulisse_ring != null and _kulisse_ring.enabled and _kulisse_ring.pending() > 0:
 		var until := Time.get_ticks_usec() + 6000
 		var material: Material = _landscape_material()
@@ -5646,6 +5667,56 @@ func _update_kulisse() -> void:
 		_request_viewport_redraw()
 
 
+## Review GE2 (Entscheidung 05.12.2026, Option b): fehlt das Modell einer Landmarke, gibt die Ansicht ihre verdeckten Felder frei, damit
+## dort wieder der normale Blocker-Fels gezeichnet wird; schon gebaute Ladestuecke werden dafuer neu gebaut, noch nicht gebaute bauen
+## ihn beim Nachladen selbst. Nur Darstellung: gesperrt bleibt das Feld durch Kartendaten (walkable = false) und TerrainRegistry.
+## Betroffene Stuecke kommen danach nicht mehr aus dem Ressourcen-Zwischenspeicher (der haelt das Stueck ohne Fels).
+func _kulisse_release_landmark_cells(entry: Dictionary) -> void:
+	var cells: Array = Array(entry.get("cells", []))
+	if cells.is_empty():
+		return
+	if not _kulisse_hidden_cells_owned:
+		_kulisse_hidden_cells = _kulisse_hidden_cells.duplicate()
+		_kulisse_hidden_cells_owned = true
+	for cell in cells:
+		var grid := Vector2i(cell)
+		if not _kulisse_hidden_cells.has(grid):
+			continue
+		_kulisse_hidden_cells.erase(grid)
+		_kulisse_released_cells += 1
+		var chunk: Vector2i = _get_ground_batch_chunk_position(grid)
+		_kulisse_uncached_chunks[chunk] = true
+		if _regional_chunk_nodes.has(chunk):
+			_kulisse_rock_rebuild_chunks[chunk] = true
+
+
+## Review GE2: wartende Neubauten mit Blocker-Fels, hoechstens ein Stueck je Bild und nicht in einem Bild, das schon ein Ladestueck
+## gebaut hat (wie die Kulissenmodelle). Sichtbarkeit des alten Stuecks (Ausschnitt, Nebel) wird uebernommen.
+func _process_kulisse_rock_rebuilds() -> void:
+	if _kulisse_rock_rebuild_chunks.is_empty() or _frame_chunk_usec > KULISSE_SHARE_CHUNK_USEC:
+		return
+	var chunk: Vector2i = _kulisse_rock_rebuild_chunks.keys()[0]
+	_kulisse_rock_rebuild_chunks.erase(chunk)
+	if not _regional_chunk_nodes.has(chunk) or not _regional_tiles_by_chunk.has(chunk):
+		return
+	var started := Time.get_ticks_usec()
+	var retired: Node3D = _regional_chunk_nodes[chunk]
+	var was_visible := retired.visible
+	if retired.get_parent() != null:
+		retired.get_parent().remove_child(retired)
+	retired.queue_free()
+	_regional_chunk_nodes.erase(chunk)
+	_build_regional_chunk(chunk)
+	if _regional_chunk_nodes.has(chunk):
+		_regional_chunk_nodes[chunk].visible = was_visible
+	_kulisse_rock_rebuilt_chunks += 1
+	# Messwerte fuer Pruefer (nur Zahlen): Dauer je Neubau.
+	var spent := Time.get_ticks_usec() - started
+	_kulisse_rock_rebuild_usec_total += spent
+	_kulisse_rock_rebuild_usec_max = maxi(_kulisse_rock_rebuild_usec_max, spent)
+	_request_viewport_redraw()
+
+
 ## Fuer Pruefer/Aufnahmen: Stand der Kulisse (Ring fertig? Zahlen, Plan).
 func get_kulisse_debug_snapshot() -> Dictionary:
 	var snapshot := _kulisse_stats.duplicate()
@@ -5654,6 +5725,11 @@ func get_kulisse_debug_snapshot() -> Dictionary:
 	snapshot["ring_pending"] = _kulisse_ring.pending() if _kulisse_ring != null else 0
 	snapshot["ring"] = _kulisse_ring.get_debug_snapshot() if _kulisse_ring != null else {}
 	snapshot["hidden_cells"] = _kulisse_hidden_cells.size()
+	snapshot["released_cells"] = _kulisse_released_cells
+	snapshot["rock_rebuild_pending"] = _kulisse_rock_rebuild_chunks.size()
+	snapshot["rock_rebuilt_chunks"] = _kulisse_rock_rebuilt_chunks
+	snapshot["rock_rebuild_usec_total"] = _kulisse_rock_rebuild_usec_total
+	snapshot["rock_rebuild_usec_max"] = _kulisse_rock_rebuild_usec_max
 	snapshot["fog_mesh_searches"] = _kulisse_fog_mesh_searches
 	snapshot["fog_writes"] = _kulisse_fog_writes
 	snapshot["plan_landmarks"] = Array(_kulisse_plan.get("landmarks", []))

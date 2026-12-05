@@ -7,7 +7,8 @@ extends SceneTree
 ## Obergrenze mitten durch das Tal schneidet. Das Tal ist mit dem offenen Land verbunden und darf nicht als Tasche gelten.
 ## Gegenprobe: dieselbe Anordnung kleiner (ganze Karte unter der Obergrenze) ergibt keine Tasche.
 ## Ausgabe: GE3_FLUTUNG_OBERGRENZE passed=N failed=M
-## Stand 04.12.2026: bleibt rot, bis die Regel entschieden ist (siehe docs/tasks/GELAENDE_REVIEW_BEFUNDE_2026_12_04.md).
+## Stand 05.12.2026: Regel entschieden (Felder einer offenen bzw. abgebrochenen Flutung zaehlen als offen), Pruefer muss gruen sein
+## (siehe docs/tasks/GELAENDE_REVIEW_BEFUNDE_2026_12_04.md).
 const LAYOUT = preload("res://scripts/terrain/massif_layout.gd")
 const TILE = preload("res://scripts/terrain/terrain_tile_data.gd")
 
@@ -77,8 +78,6 @@ func _run() -> void:
 	_check(big.tiles.size() > LAYOUT.POCKET_MAX_FIELDS, "Karte ist groesser als die Flutungs-Obergrenze (%d > %d)" % [big.tiles.size(), LAYOUT.POCKET_MAX_FIELDS])
 	_check(big_pockets == 0, "ueber der Obergrenze: mit dem offenen Land verbundenes Tal ist keine Tasche (%d von %d Talfeldern als Tasche)" % [big_pockets, big.valley.size()])
 	_check(big_layout.land_cells.is_empty(), "ueber der Obergrenze: keine Landeflaeche im offenen Tal (%d Landemitten)" % big_layout.land_cells.size())
-	if _failed > 0:
-		print("ERWARTET_ROT: Entscheidung GE3 offen, siehe docs/tasks/GELAENDE_REVIEW_BEFUNDE_2026_12_04.md")
 	print("=== RESULTS: %d passed, %d failed ===" % [_passed, _failed])
 	print("GE3_FLUTUNG_OBERGRENZE passed=%d failed=%d" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
