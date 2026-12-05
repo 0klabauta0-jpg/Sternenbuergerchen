@@ -50,6 +50,27 @@ Objekt auf Anker oder Rand geht dem Laden vor. Die Gebaeudeliste waehlt jedes
 Gebaeude ueber seine Kennung. Regeln: `map_editor_asset_workflow_contract.md`,
 Abschnitt „Begehbare Laeden einrichten".
 
+Editor = Einsatz (ED5 Einbauten, 05.12.2026): Hat ein begehbarer Baustein auf
+einer Hexkarte einen Wandmodus-Datensatz (siehe naechster Absatz; heute die
+fuenf Polisa-Laeden), gehoeren ihm im Editor genau die Felder, die der Einsatz
+sperrt: Wand mit Tuerluecke, Felder unter Einbauten und Innenfelder ohne Weg zur
+Tuer. Tuer- und freie Innenfelder (auch der Anker) sind frei; der Laden wird
+ueber ein Wand- oder Einbaufeld oder die Gebaeudeliste gewaehlt. Einzige Quelle
+ist `gebaeude_innenraum.gd::wall_mode_cells_for_prop` mit der Zellgroesse aus
+`outpost_structure_blocking.gd::cell_size()`; der Editor haelt nur einen
+abgeleiteten Zwischenspeicher je Modellpfad, Mitte, Massstab und Drehung. Die
+Meldung nach Setzen, Verschieben, Drehen und Skalieren nennt Objekte „unter Wand
+oder Einbau" und warnt, wenn der Laden keine freie Tuer hat (dann bleibt er im
+Einsatz ganz gesperrt). Ohne Wandmodus-Datensatz (anderes Modell, Requisit ohne
+`path`) und auf Rechteckkarten gilt die Anker-und-Rand-Regel oben unveraendert.
+Abgleich: `editor_ed5_einbauten_abgleich_verifier`. Tuerfelder bleiben frei und
+geschuetzt (keine Objekte, nicht unbegehbar, keine Hoehenaenderung); ob ein Laden
+von aussen erreichbar ist, rechnet `gebaeude_innenraum.gd::reachable_inner` mit
+den Kachelwerten der Karte und den Waenden aller Laeden (`closed_shops`, Meldung
+im Editor). Die Schwelle von 24 freien Aussenfeldern ist eine Annahme des
+Editors, keine Einsatzregel (der Wandmodus prueft keinen Zugang); Hoehenstufen
+vor der Tuer erkennt sie nicht. Bedienung: `editor_ed5_laeden_bedienung_verifier`.
+
 Im Einsatz (ED5 Option 3, 05.12.2026): Die fuenf Polisa-Laeden haben je einen
 Innenraum-Datensatz in `data/visual/gebaeude_innenraum.json`. Beim Laden setzt
 `gebaeude_innenraum.gd` ueber `outpost_structure_blocking.gd` nur im

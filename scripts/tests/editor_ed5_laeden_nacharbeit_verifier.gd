@@ -10,6 +10,8 @@ const EDITOR = preload("res://scenes/editor/map_editor.tscn")
 const MAP = preload("res://scripts/terrain/terrain_map_data.gd")
 const AUTHORING = preload("res://scripts/editor/building_layout_authoring.gd")
 const HEX = preload("res://scripts/terrain/hex_grid.gd")
+const INNENRAUM: GDScript = preload("res://scripts/terrain/gebaeude_innenraum.gd")
+const BLOCKING: GDScript = preload("res://scripts/terrain/outpost_structure_blocking.gd")
 const SQUARE_DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]
 var passed := 0
 var failed := 0
@@ -207,10 +209,16 @@ func pick_from_list(id: String) -> void:
 	await process_frame
 
 
-## Felder unter Wand oder Anker unabhaengig berechnet: Anker und Felder, deren Mitte weniger als 0,5 innen von der Huellkante liegt
-## oder die die Huellkante schneidet (Punkt auf der Kante im Feld). Nur fuer die Auswahl von Pruefzellen.
+## Gesperrte Felder des Ladens, nur fuer die Auswahl von Pruefzellen. ED5 Einbauten (05.12.2026): Laeden im Wandmodus sperren
+## wie der Einsatz (Wand mit Tuerluecke, Einbauten); Orakel ist dann gebaeude_innenraum. Sonst Huellkante und Anker.
 func wall_cells(id: String) -> Dictionary:
 	var prop: Dictionary = prop_of(id)
+	var runtime: Dictionary = INNENRAUM.wall_mode_cells_for_prop(prop, BLOCKING.cell_size())
+	if not runtime.is_empty():
+		var walls: Dictionary = {}
+		for grid in Array(runtime.wall):
+			walls[grid] = true
+		return walls
 	var hull: PackedVector2Array = AUTHORING.hull(prop)
 	var result: Dictionary = {}
 	for i in range(hull.size()):
@@ -275,14 +283,14 @@ func _check_trapped_objects() -> void:
 	for g in crates:
 		if walls.has(g):
 			trapped.append(g)
-	check(trapped.size() > 0, "B: nach dem Drehen liegen %d Kisten unter Wand oder Anker" % trapped.size())
-	check(feedback().contains("Objekte liegen jetzt unter Wand oder Anker") or feedback().contains("Objekt liegt jetzt unter Wand oder Anker"), "B: Meldung nach dem Drehen (%s)" % feedback())
+	check(trapped.size() > 1 and feedback().contains("%d Objekte" % trapped.size()), "B: nach dem Drehen liegen %d Kisten unter Wand oder Einbau, Meldung nennt dieselbe Zahl" % trapped.size())
+	check(feedback().contains("Objekte liegen jetzt unter Wand oder Einbau") or feedback().contains("Objekt liegt jetzt unter Wand oder Einbau"), "B: Meldung nach dem Drehen (%s)" % feedback())
 	var t: Vector2i = trapped[0]
 	await select(t)
 	check(String(editor.call("_building_id_at_selected")).is_empty() and bool(editor.call("_selected_object_is_movable")), "B: Klick auf eingeklemmte Kiste %s waehlt die Kiste, verschiebbar" % str(t))
 	var free_target := Vector2i(-1, -1)
 	for g in deep_inner(sid, 2.0):
-		if obj(g).is_empty():
+		if obj(g).is_empty() and not walls.has(g):
 			free_target = g
 			break
 	check(bool(editor.call("move_selected_object_to_grid", free_target)) and obj(free_target) == "e2_kiste" and obj(t).is_empty(), "B: eingeklemmte Kiste ins Innere verschoben")
@@ -332,11 +340,13 @@ func _check_trapped_objects() -> void:
 	check(obj(lone).is_empty(), "B: Entf auf einer Kiste auf freiem Boden entfernt sie")
 	editor.call("_undo_last_change")
 	check(obj(lone) == "e2_kiste", "B: Strg+Z bringt sie zurueck")
-	# Laden direkt auf die Kiste verschieben: Kiste auf dem Anker
+	# Laden direkt auf die Kiste verschieben: Kiste auf dem Anker. ED5 Einbauten: der Anker ist im Wandmodus ein freies
+	# Innenfeld (der Einsatz sperrt ihn nicht), also keine Meldung, solange er nicht unter Wand oder Einbau liegt.
 	editor.call("select_building_by_id", sid)
 	await process_frame
 	var moved: Dictionary = editor.call("request_building_operation", "move", {"building_id": sid, "grid": lone})
-	check(bool(moved.get("ok", false)) and feedback().contains("unter Wand oder Anker"), "B: Laden auf eine Kiste verschoben, Meldung (%s)" % feedback())
+	var anchor_blocked: bool = wall_cells(sid).has(lone)
+	check(bool(moved.get("ok", false)) and feedback().contains("unter Wand") == anchor_blocked, "B: Laden auf eine Kiste verschoben, Meldung nur wenn der Anker gesperrt ist (gesperrt %s; %s)" % [anchor_blocked, feedback()])
 	await select(lone)
 	check(String(editor.call("_building_id_at_selected")).is_empty() and bool(editor.call("_selected_object_is_movable")), "B: Kiste auf dem Anker waehlbar und verschiebbar")
 	check(bool(editor.call("_erase_selected_tile_object")) and obj(lone).is_empty() and not prop_of(sid).is_empty(), "B: Loeschen auf dem Anker trifft erst die Kiste")
@@ -347,14 +357,14 @@ func _check_trapped_objects() -> void:
 	editor.call("select_building_by_id", sid)
 	await process_frame
 	var scaled: bool = editor.call("set_selected_object_scale", 1.3)
-	check(scaled and feedback().contains("unter Wand oder Anker"), "B: Skalieren mit Kisten unter der neuen Wand meldet (%s)" % feedback())
+	check(scaled and feedback().contains("unter Wand oder Einbau"), "B: Skalieren mit Kisten unter der neuen Wand meldet (%s)" % feedback())
 	editor.call("_undo_last_change")
 	# Laden ohne betroffene Objekte meldet nichts
 	var empty_shop: Dictionary = editor.call("request_building_operation", "place", {"asset_id": "polisa_laden_technik", "grid": Vector2i(30, 55), "scale": 1.0, "rotation_degrees": 0.0})
 	editor.call("select_building_by_id", String(empty_shop.get("building_id", "")))
 	await process_frame
 	editor.call("_rotate_selected_object", 15.0)
-	check(not feedback().contains("unter Wand oder Anker"), "B: Drehen ohne betroffene Objekte meldet nichts (%s)" % feedback())
+	check(not feedback().contains("unter Wand"), "B: Drehen ohne betroffene Objekte meldet nichts (%s)" % feedback())
 	editor.call("_undo_last_change")
 	editor.call("_undo_last_change")
 

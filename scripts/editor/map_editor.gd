@@ -11,6 +11,8 @@ var _building_move_id := ""
 ## ED5: ausdruecklich gewaehltes Gebaeude (Liste, Gebaeudeaktion) und die Auswahlzelle, fuer die es gilt. Nicht gespeichert.
 var _selected_building_id := ""
 var _selected_building_grid := Vector2i(-1, -1)
+## ED5 Nacharbeit: Flaechen- oder Umschalt-Auswahl aktiv -> Feldauswahl, auch wenn das letzte Feld einem Gebaeude gehoert.
+var _field_selection_active := false
 var _building_list_signature := ""
 var _building_list_rebuilds := 0
 ## Editor S4: derselbe Verschiebe-Modus traegt auch ein Einfeld-Objekt ("obj:x,y" = Quellfeld). So brechen Esc,
@@ -250,6 +252,8 @@ const FIXED_AUTHORED_LAYOUT_ID: String ="gm01_frontier_outpost_v1"
 const FIXED_AUTHORED_SOLID_TYPE: String = "frontier_scene_solid"
 const FIXED_AUTHORED_LAYOUT_NOTICE: String = "Festes Außenpostenlayout: Gelände, Objekte, Marker und Patrouillen sind geschützt. Ansicht und Speichern bleiben möglich."
 const SHOP_HEIGHT_LOCKED_NOTICE: String = "Höhe im Laden nicht änderbar (Höhe, Rampe, Klippe). Laden zuerst versetzen."
+const SHOP_DOOR_NOTICE: String = "Türfeld eines Ladens bleibt frei: hier keine Objekte und kein unbegehbarer Boden."
+const BUILDING_SELECTED_TILE_NOTICE: String = "Gebäude gewählt: Kachelwerte gelten nur für einzelne Felder. Erst ein Feld wählen."
 
 @export var map_file_path: String = ""
 
@@ -983,6 +987,10 @@ func _load_map(path: String, prepared_map = null, prepared_version: String = "")
 	_refresh_marker_editor_controls()
 	_settle_mission_scenario_after_map_change(true)
 	_refresh_mission_authoring_controls()
+	# ED5 Nacharbeit: geschlossene Laeden der geladenen Karte gleich nennen (z. B. Kisten auf allen Tuerfeldern).
+	var closed_shops := _closed_shops_notice()
+	if not closed_shops.is_empty():
+		_set_status_note(closed_shops.strip_edges())
 
 
 ## Nacharbeit ED6: nach Laden einer Karte gehoert der Auftrag zu ihr oder er wird geschlossen (frischer Standard-Auftrag ohne
@@ -1013,6 +1021,7 @@ func _settle_mission_scenario_after_map_change(allow_keep: bool) -> void:
 ## noch existiert), sonst aus dem gewaehlten Feld abgeleitet. Die Kennung ist reine Editor-Auswahl und wird nicht gespeichert.
 func _building_id_at_selected() -> String:
 	if _terrain_map_data==null: return ""
+	if _field_selection_active: return "" # Flaechen-/Mehrfachauswahl gilt als Feldauswahl (ED5 Nacharbeit)
 	if not _selected_building_id.is_empty():
 		if _selected_building_grid==_selected_grid_position and _building_exists(_selected_building_id): return _selected_building_id
 		_selected_building_id=""
@@ -1034,9 +1043,39 @@ func _building_owns_grid(grid: Vector2i) -> bool:
 	return _terrain_map_data!=null and not BUILDING_AUTHORING.id_at_grid(_terrain_map_data,grid).is_empty()
 
 
-## ED5: Hoehe, Rampe und Klippe sind auf Gebaeudefeldern und im ganzen Grundriss begehbarer Laeden gesperrt.
+## ED5: Hoehe, Rampe und Klippe sind auf Gebaeudefeldern, im ganzen Grundriss begehbarer Laeden und auf ihren Tuerfeldern gesperrt.
 func _height_blocked_grid(grid: Vector2i) -> bool:
-	return _building_owns_grid(grid) or not BUILDING_AUTHORING.walkable_footprint_id(_terrain_map_data,grid).is_empty()
+	return _building_owns_grid(grid) or not BUILDING_AUTHORING.height_locked_shop_id(_terrain_map_data,grid).is_empty()
+
+
+## ED5 Nacharbeit: Tuerfelder eines Ladens bleiben frei begehbar. Wuerde die Kachel nach der Aenderung ein Objekt tragen oder
+## unbegehbar sein, wird abgelehnt (die Probe laeuft auf einer Kopie ueber den Katalog, die Regel bleibt im Katalog).
+func _door_rejects_type(tile, type_id: String) -> bool:
+	if tile == null or _terrain_map_data == null or BUILDING_AUTHORING.door_shop_id(_terrain_map_data, Vector2i(tile.grid_position)).is_empty():
+		return false
+	var probe = TERRAIN_TILE_DATA_SCRIPT.from_dict(tile.to_dict())
+	_tile_catalog.apply_type_to_tile(probe, type_id)
+	var object_id: String = String(probe.object_type_id).strip_edges() if probe.object_type_id is String else ""
+	if object_id.is_empty() and bool(probe.walkable):
+		return false
+	_building_feedback(SHOP_DOOR_NOTICE)
+	_set_status_note(SHOP_DOOR_NOTICE)
+	return true
+
+
+func _shop_label(building_id: String) -> String:
+	var label:=_get_palette_type_display_name(String(_building_prop(building_id).get("asset_id","")))
+	return "%s (%s)" % [label if not label.is_empty() else "Laden", building_id]
+
+
+## ED5 Nacharbeit: Hinweis fuer jeden Laden der Karte, dessen Innenraum man im Einsatz von aussen nicht erreicht ("" sonst).
+func _closed_shops_notice() -> String:
+	if _terrain_map_data == null:
+		return ""
+	var text := ""
+	for building_id in BUILDING_AUTHORING.closed_shops(_terrain_map_data):
+		text += " Achtung: %s ist in dieser Stellung von außen nicht begehbar (Tür zu, verstellt oder kein Innenraum); im Einsatz bleibt der Laden zu." % _shop_label(String(building_id))
+	return text
 
 
 ## Nur die Rueckmeldung erneuern; Liste und Leiste folgen der Auswahl (ED5 Nacharbeit: kein Neuaufbau je Pinselstrich).
@@ -1069,10 +1108,11 @@ func _ensure_building_controls() -> void:
 			"right": button.pressed.connect(func(): _rotate_selected_object(90.0))
 			"left_fine": button.pressed.connect(func(): _rotate_selected_object(-ROTATION_FINE_STEP_DEGREES))
 			"right_fine": button.pressed.connect(func(): _rotate_selected_object(ROTATION_FINE_STEP_DEGREES))
-	# ED5 (05.12.2026): Gebaeudeliste. Begehbare Laeden sind nur an Anker und Rand waehlbar; die Liste waehlt jedes Gebaeude.
+	# ED5 (05.12.2026): Gebaeudeliste waehlt jedes Gebaeude. Auf der Karte waehlt man begehbare Laeden nur ueber ihre
+	# gesperrten Felder (Wand, Einbauten; ohne Wandmodus-Daten Rand und Anker), nicht ueber Tuer oder freien Innenraum.
 	var list:=VBoxContainer.new(); list.name="BuildingList"; parent.add_child(list); parent.move_child(list,0)
 	var list_heading:=Label.new(); list_heading.text="Gebäude auf der Karte"; list.add_child(list_heading)
-	var picker:=OptionButton.new(); picker.name="Picker"; picker.tooltip_text="Gebäude über seinen Anker auswählen."; list.add_child(picker)
+	var picker:=OptionButton.new(); picker.name="Picker"; picker.tooltip_text="Gebäude aus der Liste wählen, auch wenn es in einem anderen liegt. Auf der Karte: Klick auf ein Gebäudefeld; bei Läden auf Wand oder Einbau, denn Tür und freier Innenraum sind Boden."; list.add_child(picker)
 	picker.item_selected.connect(_on_building_list_selected)
 	_refresh_building_controls()
 
@@ -1200,6 +1240,8 @@ func _move_object_to_grid(source_grid: Vector2i, target_grid: Vector2i) -> bool:
 		reason = "Objekt steht schon dort."
 	elif _building_owns_grid(target_grid):
 		reason = "Zielfeld gehört zu einem Gebäude."
+	elif not BUILDING_AUTHORING.door_shop_id(_terrain_map_data, target_grid).is_empty():
+		reason = SHOP_DOOR_NOTICE
 	elif target.object_type_id is String and not String(target.object_type_id).strip_edges().is_empty():
 		reason = "Zielfeld ist schon belegt."
 	elif not _object_move_target_is_free_ground(target):
@@ -1235,6 +1277,8 @@ func _move_object_to_grid(source_grid: Vector2i, target_grid: Vector2i) -> bool:
 	_set_selected_grid_position(target_grid)
 	_mark_dirty(true)
 	_building_feedback("Objekt verschoben. Strg+Z: rückgängig.")
+	var moved_grids: Array[Vector2i] = [target_grid]
+	_notice_closed_shops_after_tile_change(moved_grids)
 	_queue_editor_ui_refresh(EDITOR_UI_REFRESH_SELECTION | EDITOR_UI_REFRESH_PROPERTIES | EDITOR_UI_REFRESH_TOOL_STATE)
 	return true
 
@@ -1293,11 +1337,17 @@ func request_building_operation(action: String, payload: Dictionary) -> Dictiona
 	if action!="remove": _select_building(String(transaction.building_id))
 	else: _refresh_building_controls()
 	var message: String={"place":"Gebäude platziert.","move":"Gebäude verschoben.","rotate":"Gebäude gedreht.","scale":"Gebäudemaßstab geändert.","remove":"Gebäude entfernt."}.get(action,"Gebäude geändert.")+" Strg+Z: rückgängig."
-	var trapped:=BUILDING_AUTHORING.objects_under_walls(_terrain_map_data,_building_prop(String(transaction.building_id))) if action!="remove" else 0
+	var built_prop:=_building_prop(String(transaction.building_id)) if action!="remove" else {}
+	var trapped:=BUILDING_AUTHORING.objects_under_walls(_terrain_map_data,built_prop) if action!="remove" else 0
 	if trapped>0:
-		message+=" " + ("1 Objekt liegt jetzt unter Wand oder Anker." if trapped==1 else "%d Objekte liegen jetzt unter Wand oder Anker." % trapped)
+		# ED5 Einbauten: Laeden im Wandmodus sperren Wand und Einbauten (wie der Einsatz), nicht den Anker.
+		var under:="Wand oder Einbau" if not BUILDING_AUTHORING.wall_mode_cells(_terrain_map_data,built_prop).is_empty() else "Wand oder Anker"
+		message+=" " + ("1 Objekt liegt jetzt unter %s." % under if trapped==1 else "%d Objekte liegen jetzt unter %s." % [trapped,under])
+	# ED5 Nacharbeit: alle Laeden der Karte pruefen (ein gesetzter Laden kann die Tuer des Nachbarn zustellen).
+	var closed:=_closed_shops_notice()
+	message+=closed
 	_building_feedback(message)
-	if trapped>0: _set_status_note(message)
+	if trapped>0 or not closed.is_empty(): _set_status_note(message)
 	_mark_dirty(true)
 	_queue_3d_map_refresh()
 	_queue_editor_ui_refresh(EDITOR_UI_REFRESH_SELECTION|EDITOR_UI_REFRESH_PROPERTIES|EDITOR_UI_REFRESH_TOOL_STATE)
@@ -1588,6 +1638,7 @@ func _select_tile_at_world_position(world_position: Vector2) -> void:
 func _set_selected_grid_position(grid_position: Vector2i) -> void:
 	_status_note = ""
 	_selected_building_id = ""
+	_field_selection_active = false
 	_selected_grid_position = grid_position
 	_selected_grids.clear()
 	if grid_position != Vector2i(-1, -1):
@@ -1608,6 +1659,7 @@ func _select_grid_with_selection_tool(grid_position: Vector2i, additive: bool = 
 	if tile_data == null:
 		return false
 	_selected_building_id = "" # Klick ersetzt eine Listenauswahl (ED5)
+	_field_selection_active = additive # Umschalt-Klick baut eine Feldauswahl, kein Gebaeude
 	if not additive and _building_owns_grid(grid_position):
 		_set_selected_grid_position(grid_position)
 		_queue_editor_ui_refresh(EDITOR_UI_REFRESH_SELECTION|EDITOR_UI_REFRESH_PROPERTIES|EDITOR_UI_REFRESH_TOOL_STATE)
@@ -1658,6 +1710,10 @@ func _select_grid_area(start_grid_position: Vector2i, end_grid_position: Vector2
 		return false
 	_selected_grids = next_selected_grids
 	_selected_grid_position = Vector2i(_selected_grids[_selected_grids.size() - 1]) if not _selected_grids.is_empty() else Vector2i(-1, -1)
+	# ED5 Nacharbeit: Flaechenauswahl ist eine Feldauswahl, auch wenn ihr letztes Feld ein Gebaeudefeld ist.
+	_selected_building_id = ""
+	_field_selection_active = true
+	_refresh_building_controls()
 	_queue_editor_ui_refresh(EDITOR_UI_REFRESH_SELECTION | EDITOR_UI_REFRESH_PROPERTIES | EDITOR_UI_REFRESH_TOOL_STATE)
 	return true
 
@@ -1695,6 +1751,8 @@ func _apply_brush_at_world_position(world_position: Vector2) -> void:
 				continue
 
 			if not _selected_type_id.is_empty() and _tile_catalog != null and _tile_catalog.has_type(_selected_type_id):
+				if _door_rejects_type(target_tile, _selected_type_id):
+					continue
 				_store_undo_state(target_tile)
 				var previous_object_type: String = String(target_tile.object_type_id).strip_edges().to_lower() if target_tile.object_type_id is String else ""
 				if not previous_object_type.is_empty() and previous_object_type != _selected_type_id and (_brush_type_replaces_object(target_tile, _selected_type_id) or not _brush_keeps_object_site(target_tile, _selected_type_id)):
@@ -1726,8 +1784,20 @@ func _apply_brush_at_world_position(world_position: Vector2) -> void:
 		cancel_empty_undo_transaction()
 
 	_set_selected_grid_position(center_grid)
+	if any_changed:
+		_notice_closed_shops_after_tile_change(changed_grids) # nach der Auswahl, die die Statuszeile leert
 	_queue_editor_ui_refresh(EDITOR_UI_REFRESH_SELECTION | EDITOR_UI_REFRESH_PROPERTIES)
 	_queue_hover_preview_hide()
+
+
+## ED5 Nacharbeit: Aenderung im Grundriss eines Ladens (z. B. Kisten hinter der Tuer) kann den Innenraum abschneiden -> melden.
+func _notice_closed_shops_after_tile_change(grids: Array[Vector2i]) -> void:
+	if BUILDING_AUTHORING.walkable_shops_touching(_terrain_map_data, grids).is_empty():
+		return
+	var notice := _closed_shops_notice()
+	if not notice.is_empty():
+		_building_feedback(notice.strip_edges())
+		_set_status_note(notice.strip_edges())
 
 
 ## Befund ED4: ersetzt oder leert der Pinseltyp das Objekt der Kachel? Boden- und Strukturtypen lassen es stehen.
@@ -2583,6 +2653,7 @@ func _apply_network_path(kind: String, path: Array[Vector2i]) -> bool:
 	_mark_dirty(true)
 	_set_selected_grid_position(Vector2i(path[path.size() - 1]))
 	_last_network_apply_snapshot = _build_network_apply_snapshot(normalized_kind, path, changed_grids, candidate_grids)
+	_notice_closed_shops_after_tile_change(changed_grids) # ED5 Nacharbeit: Mauer hinter der Tuer schneidet den Laden ab
 	_queue_editor_ui_refresh(EDITOR_UI_REFRESH_SELECTION | EDITOR_UI_REFRESH_PROPERTIES | EDITOR_UI_REFRESH_TOOL_STATE)
 	return true
 
@@ -2609,6 +2680,12 @@ func _apply_wall_gate_path(path: Array[Vector2i]) -> bool:
 				if not _tile_catalog.apply_type_to_tile(tile,"modular_floor"): return false
 			piece = {"type_id":WALL_GATE_AUTHORING.FRAME if grid == gate.frame else WALL_GATE_AUTHORING.LEAF,"rotation_degrees":gate.rotation_degrees}
 		if not _tile_catalog.apply_type_to_tile(tile,String(piece.type_id)): return false
+		# ED5 Nacharbeit: wie beim Pinsel bleibt die Tuer eines Ladens frei (kein Objekt, nicht unbegehbar)
+		if not BUILDING_AUTHORING.door_shop_id(_terrain_map_data, grid).is_empty() and (not bool(tile.walkable) or (tile.object_type_id is String and not String(tile.object_type_id).strip_edges().is_empty())):
+			_set_marker_feedback(SHOP_DOOR_NOTICE)
+			_building_feedback(SHOP_DOOR_NOTICE)
+			_set_status_note(SHOP_DOOR_NOTICE)
+			return false
 		tile.object_rotation_degrees = float(piece.rotation_degrees)
 		changes.append({"grid_position":grid,"tile_dict":tile.to_dict()})
 	var scenario = _ensure_mission_scenario()
@@ -2642,6 +2719,7 @@ func _apply_wall_gate_path(path: Array[Vector2i]) -> bool:
 	_set_selected_grid_position(path.back())
 	_last_network_apply_snapshot = _build_network_apply_snapshot(NETWORK_KIND_WALL_GATE,path,candidates,candidates)
 	_set_marker_feedback("Mauer und Tor erstellt. Karte und Szenario speichern.")
+	_notice_closed_shops_after_tile_change(candidates)
 	_queue_editor_ui_refresh(EDITOR_UI_REFRESH_SELECTION | EDITOR_UI_REFRESH_PROPERTIES | EDITOR_UI_REFRESH_TOOL_STATE)
 	return true
 
@@ -2683,8 +2761,10 @@ func _apply_network_piece_to_tile(tile_data, piece: Dictionary) -> bool:
 	var type_id: String = String(piece.get("type_id", "")).strip_edges().to_lower()
 	if type_id.is_empty() or not _tile_catalog.has_type(type_id):
 		return false
-	if type_id.begins_with("cliff_") and not BUILDING_AUTHORING.walkable_footprint_id(_terrain_map_data, Vector2i(tile_data.grid_position)).is_empty():
+	if type_id.begins_with("cliff_") and not BUILDING_AUTHORING.height_locked_shop_id(_terrain_map_data, Vector2i(tile_data.grid_position)).is_empty():
 		_building_feedback(SHOP_HEIGHT_LOCKED_NOTICE)
+		return false
+	if _door_rejects_type(tile_data, type_id):
 		return false
 	var rotation_degrees: float = fposmod(float(piece.get("rotation_degrees", 0.0)), 360.0)
 	var placement_layer: String = _get_catalog_placement_layer(type_id)
@@ -8613,6 +8693,13 @@ func _apply_property_controls_to_selected_tile() -> void:
 	var tile_data = _get_selected_tile()
 	if tile_data == null:
 		return
+	# ED5 Nacharbeit: Bei gewaehltem Gebaeude ist das gewaehlte Feld nur sein Anker (bei Laeden ein freies Innenfeld);
+	# Kachelwerte werden dann nicht still dort geaendert. Felder zuruecksetzen und melden.
+	if not _building_id_at_selected().is_empty():
+		_building_feedback(BUILDING_SELECTED_TILE_NOTICE)
+		_set_status_note(BUILDING_SELECTED_TILE_NOTICE)
+		_queue_editor_ui_refresh(EDITOR_UI_REFRESH_PROPERTIES)
+		return
 
 	var patch: Dictionary = {
 		"walkable": _get_walkable_checkbox().button_pressed,
@@ -8673,9 +8760,13 @@ func _apply_tile_patch(tile_data, patch: Dictionary) -> bool:
 	if tile_data!=null and _building_owns_grid(Vector2i(tile_data.grid_position)):
 		_building_feedback("Gebäudefelder werden gemeinsam mit dem Gebäude geändert.")
 		return false
-	if tile_data != null and _patch_changes_height(tile_data, patch) and not BUILDING_AUTHORING.walkable_footprint_id(_terrain_map_data, Vector2i(tile_data.grid_position)).is_empty():
+	if tile_data != null and _patch_changes_height(tile_data, patch) and not BUILDING_AUTHORING.height_locked_shop_id(_terrain_map_data, Vector2i(tile_data.grid_position)).is_empty():
 		_building_feedback(SHOP_HEIGHT_LOCKED_NOTICE)
 		_set_status_note(SHOP_HEIGHT_LOCKED_NOTICE)
+		return false
+	if tile_data != null and patch.has("walkable") and not bool(patch.walkable) and bool(tile_data.walkable) and not BUILDING_AUTHORING.door_shop_id(_terrain_map_data, Vector2i(tile_data.grid_position)).is_empty():
+		_building_feedback(SHOP_DOOR_NOTICE)
+		_set_status_note(SHOP_DOOR_NOTICE)
 		return false
 	if _reject_fixed_authored_layout_edit():
 		return false
@@ -8915,6 +9006,8 @@ func _get_auto_cliff_straight_type_id(edge_offset: Vector2i) -> String:
 
 func _apply_auto_cliff_visual_tile(tile_data, type_id: String) -> bool:
 	if tile_data!=null and _building_owns_grid(Vector2i(tile_data.grid_position)): return false
+	# ED5 Nacharbeit: Klippenbild macht die Kachel unbegehbar; Tuerfelder eines Ladens bleiben frei.
+	if tile_data!=null and not BUILDING_AUTHORING.door_shop_id(_terrain_map_data, Vector2i(tile_data.grid_position)).is_empty(): return false
 	if tile_data == null or type_id.is_empty() or not _can_rewrite_auto_cliff_visual_tile(tile_data):
 		return false
 
@@ -12009,10 +12102,9 @@ func _refresh_explicit_ramp_controls() -> void:
 
 func _explicit_terrain_selection() -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
-	# ED5: Bei gewaehltem Gebaeude ist _selected_grids nur dessen Hervorhebung, keine Feldauswahl. Gebaeudefelder lehnt der
-	# Kachelweg ohnehin ab; also nur das Ankerfeld weitergeben (eine Pruefung statt einer je Feld).
+	# ED5: Bei gewaehltem Gebaeude ist _selected_grids nur dessen Hervorhebung und das gewaehlte Feld nur sein Anker (bei
+	# begehbaren Laeden ein freies Innenfeld). Keine Feldauswahl: Gelaendeaenderungen treffen dann gar kein Feld.
 	if not _building_id_at_selected().is_empty():
-		if _get_selected_tile() != null: result.append(_get_selected_tile().grid_position)
 		return result
 	for grid in _selected_grids:
 		if _terrain_map_data.get_tile_at_grid(Vector2i(grid)) != null: result.append(Vector2i(grid))
@@ -12022,6 +12114,7 @@ func _explicit_terrain_selection() -> Array[Vector2i]:
 
 func _apply_explicit_terrain_selection() -> void:
 	if not _uses_explicit_hex_terrain() or _reject_fixed_authored_layout_edit(): return
+	if _reject_building_selected_terrain_edit(): return
 	var grids := _explicit_terrain_selection()
 	var height := int(_get_height_spinbox().value)
 	var patch := {"height_level": height, "ramp_direction": _ramp_brush_direction if _ramp_brush_enabled else -1}
@@ -12030,7 +12123,16 @@ func _apply_explicit_terrain_selection() -> void:
 
 func _rotate_explicit_terrain_selection(delta: int) -> void:
 	if not _uses_explicit_hex_terrain() or _reject_fixed_authored_layout_edit(): return
+	if _reject_building_selected_terrain_edit(): return
 	_apply_explicit_terrain_transaction(_explicit_terrain_selection(), {}, delta)
+
+
+func _reject_building_selected_terrain_edit() -> bool:
+	if _building_id_at_selected().is_empty():
+		return false
+	_building_feedback(BUILDING_SELECTED_TILE_NOTICE)
+	_set_status_note(BUILDING_SELECTED_TILE_NOTICE)
+	return true
 
 
 func _apply_explicit_terrain_transaction(grids: Array[Vector2i], patch: Dictionary, rotation_delta: int) -> void:
@@ -12104,6 +12206,8 @@ func _restore_explicit_terrain_selection(transaction: Dictionary) -> void:
 	for grid in transaction.selected_grids_before:
 		if _terrain_map_data.get_tile_at_grid(Vector2i(grid)) != null: _selected_grids.append(Vector2i(grid))
 	_selected_grid_position = transaction.get("selected_primary_before", Vector2i(-1,-1))
+	_selected_building_id = ""
+	_field_selection_active = true
 
 
 func _hide_explicit_height_preview() -> void:
