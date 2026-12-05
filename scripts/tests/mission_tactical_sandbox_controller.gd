@@ -12135,6 +12135,9 @@ func _apply_release_firefight_command_go_button_polish(active: bool) -> void:
 	if not native_presentation:
 		go_button.text = "GO"
 	go_button.tooltip_text = "GO: geplante Orders ausfuehren." if go_ready else "GO blockiert: erst Fireteam waehlen und Order/Waypoint planen."
+	if not go_ready and not _selected_fireteams_not_on_ground_feedback().is_empty():
+		# A3: Trupp an Bord (z. B. nach Rechtsklick aufs Schiff = Aufsitzen) oder Absetzen laeuft.
+		go_button.tooltip_text = "Ausführen gesperrt: Der Trupp ist nicht am Boden. Zum Aussteigen am Schiff „Absetzen“ wählen."
 	if not native_presentation:
 		go_button.clip_text = true
 		go_button.add_theme_font_size_override("font_size", RELEASE_FIREFIGHT_COMMAND_MATRIX_GO_FONT_SIZE)
@@ -18184,7 +18187,7 @@ func _apply_native_a5_hud_layout() -> void:
 		"fire_rule_enabled": not preview_mode and _can_issue_local_commands() and not _selected_fireteam_ids.is_empty(),
 		"delete_active": _has_deletable_order_focus(),
 		"sort_active": not preview_mode and _can_issue_local_commands() and not _selected_fireteam_ids.is_empty(),
-		"feedback": _last_command_text,
+		"feedback": _native_command_feedback(),
 	})
 	var source := get_node_or_null(command_feedback_label_path) as Label
 	var order_text := "Auftrag: Keine Befehle geplant"
@@ -18214,7 +18217,7 @@ func _apply_native_a5_hud_layout() -> void:
 		"target_selected": _has_selected_tile,
 		"order": order_text,
 		"detail": detail_text,
-		"feedback": _last_command_text,
+		"feedback": _native_command_feedback(),
 		"team": team_header.title,
 		"team_summary": team_header.summary,
 		"fire_rule": _get_selected_fire_rule_consensus(),
@@ -18280,7 +18283,7 @@ func _build_native_player_readout_context() -> Dictionary:
 		"planned_count": _count_selected_phase_waypoints() + _count_selected_area_orders(),
 		"focused_order_label": focused_label,
 		"can_execute": go != null and not go.disabled,
-		"feedback": _last_command_text,
+		"feedback": _native_command_feedback(),
 	}
 
 
@@ -28731,6 +28734,10 @@ func _try_open_waypoint_menu_at_position(screen_position: Vector2, append_mode: 
 	_focused_area_order_ref = {}
 	_open_waypoint_command_menu(screen_position, waypoint_targets, false, append_mode)
 	_last_command_text = "WAYPOINT %s (%s)" % ["APPENDED" if append_mode else "SET", _get_phase_name()]
+	var not_on_ground: String = _selected_fireteams_not_on_ground_feedback()
+	if not not_on_ground.is_empty():
+		# A3: Der Plan bleibt (Vorplanung waehrend des Absetzens), Ausfuehren bleibt aber gesperrt: Grund melden.
+		_last_command_text = not_on_ground
 	_update_ui()
 	_emit_planning_state_changed()
 	return true
@@ -29477,6 +29484,28 @@ func _get_live_order_phase_index() -> int:
 	return LIVE_ORDER_PHASE_INDEX
 
 
+## A3 (docs/tasks/SPIELFEHLER_EINSATZ_2026_12_05.md): Ein ausgewaehlter Trupp ist nicht am Boden (an Bord, Absetzen laeuft).
+## Liefert den bestehenden Code "WAIT FOR INSERTION: <Trupps>" (HUD: „Trupp muss zuerst aussteigen“), sonst leer. Nur lesen.
+func _selected_fireteams_not_on_ground_feedback() -> String:
+	if preview_mode:
+		return ""
+	var waiting: PackedStringArray = []
+	for fireteam_id_variant in _selected_fireteam_ids:
+		var fireteam_id: String = String(fireteam_id_variant).strip_edges().to_lower()
+		if not fireteam_id.is_empty() and not _is_fireteam_runtime_active(fireteam_id):
+			waiting.append(fireteam_id.to_upper())
+	return "" if waiting.is_empty() else "WAIT FOR INSERTION: %s" % ", ".join(waiting)
+
+
+## Rueckmeldezeile des nativen HUD: Hat die letzte Meldung keine Spielertextform (z. B. „FT1 an Bord“ nach dem Aufsitzen per
+## Rechtsklick), steht dort der Grund fuer das gesperrte Ausfuehren, solange der Trupp nicht am Boden ist. Andere Meldungen bleiben.
+func _native_command_feedback() -> String:
+	if not String(NATIVE_A5_HUD_LAYOUT_SCRIPT.call("_player_command_feedback", _last_command_text)).is_empty():
+		return _last_command_text
+	var not_on_ground: String = _selected_fireteams_not_on_ground_feedback()
+	return _last_command_text if not_on_ground.is_empty() else not_on_ground
+
+
 func _has_selected_fireteam_orders_to_execute() -> bool:
 	if _selected_fireteam_ids.is_empty():
 		return false
@@ -29756,7 +29785,9 @@ func _hex_interaction_stop_state(fireteam_id: String, execution_state: Dictionar
 		ready = ready and command != null and String(command.command_type)==UNIT_COMMAND_SCRIPT.TYPE_HOLD_POSITION and String(command.command_token)==prefix+id
 	var radius := float(execution_state.get("interaction_hold_radius",0.0))
 	var in_radius := count>0 and radius>0.0 and marker.is_finite() and (positions/float(maxi(count,1))).distance_to(marker)<=radius
-	if String(execution_state.get("interaction_id",""))=="ship_return":
+	# Nur die Kampagne bindet ship_return an den Schiffszugang und den Einsteigeradius. Ohne Kampagne (Skirmish) gilt der
+	# Interaktionsradius wie bei _campaign_return_crew_near; sonst blieb in_radius dort immer falsch und das Halten startete nie.
+	if String(execution_state.get("interaction_id",""))=="ship_return" and get_parent().has_meta("campaign_ground_pilot_id"):
 		var current:Dictionary=_campaign_return_context()
 		in_radius = in_radius and boarding_ready and not current.is_empty() and Vector2(current.position).distance_squared_to(marker)<=0.01
 	return {"active":true,"ready":ready and count>0,"in_radius":in_radius}
@@ -35833,8 +35864,11 @@ func _ensure_plan_mode_switch() -> void:
 func request_immediate_move_from_screen(screen_position: Vector2) -> bool:
 	if _planning_enabled or not _can_edit_planning() or _selected_fireteam_ids.is_empty(): return false
 	if _is_lz_placement_armed or _is_target_placement_armed or _is_pointer_over_control(screen_position): return false
-	for team in _selected_fireteam_ids:
-		if not _is_fireteam_runtime_active(String(team)): return false
+	var not_on_ground: String = _selected_fireteams_not_on_ground_feedback()
+	if not not_on_ground.is_empty():
+		_last_command_text = not_on_ground
+		_update_ui()
+		return false
 	var tile: Dictionary = _build_tile_context_from_screen_position(screen_position)
 	if tile.is_empty(): return false
 	_set_selected_tile_context(tile, "", false, false)

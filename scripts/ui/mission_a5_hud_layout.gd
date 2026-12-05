@@ -623,6 +623,11 @@ static func _player_command_feedback(raw: String) -> String:
 		"ALTE PLANUNGSDATEN": return "Plan konnte nicht geladen werden"
 	if code.begins_with("WAIT FOR INSERTION"):
 		return "Trupp muss zuerst aussteigen"
+	# A3 (docs/tasks/SPIELFEHLER_EINSATZ_2026_12_05.md): Rechtsklick aufs gelandete Schiff = Aufsitzen; sonst sah der Spieler nur ein graues „Ausführen“.
+	if code.begins_with("AUFSITZEN:"):
+		return "Trupp geht zum Schiff und steigt ein"
+	if code.ends_with(" AN BORD"):
+		return "Trupp ist an Bord · Aussteigen mit „Absetzen“"
 	return ""
 
 
