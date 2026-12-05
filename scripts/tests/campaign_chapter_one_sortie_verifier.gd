@@ -25,12 +25,14 @@ func _run() -> void:
 	if not await _move_and_use(mission,"satellite_data","secure_satellite","res://maps/satellite_crash_site.json"): await _finish(); return
 	if not await _move_and_use(mission,"ship_return","return_to_ship","res://maps/satellite_crash_site.json"): await _finish(); return
 	_check(await _wait(func(): return String(_campaign().jobs.satellite_recovery.status)=="pending_upload",10000,"real chip recovered awaits upload"),"pending status")
-	_check(int(_supply().credits)==int(before.credits),"no reward before physical home upload")
+	_check(int(_supply().credits)==int(before.credits),"no reward before the Polisa upload")
 	if not await _wait_homebase(): await _finish(); return
 	_flow.call("_show_homebase")
-	var result: Dictionary=_runtime.call("request_operation","campaign_upload",{"job_id":"satellite_recovery"})
+	var home_attempt: Dictionary=_runtime.call("request_operation","campaign_upload",{"job_id":"satellite_recovery"})
+	_check(not bool(home_attempt.get("ok",true)) and String(home_attempt.get("reason",""))=="upload_requires_station","home terminal refuses the upload, it belongs to Polisa")
+	var result: Dictionary=_upload_chip_at_polisa("satellite_recovery")
 	print("UPLOAD_RESULT ",result)
-	_check(bool(result.get("ok",false)),"real home upload accepted")
+	_check(bool(result.get("ok",false)),"Polisa upload commands accepted for the recovered chip")
 	_check(String(_campaign().jobs.satellite_recovery.status)=="completed","upload completes first mission")
 	_check(int(_supply().credits)==int(before.credits)+150,"one exact reward")
 	var save:Dictionary=_flow.get("_campaign_start").call("save_home_checkpoint",_flow,_runtime)

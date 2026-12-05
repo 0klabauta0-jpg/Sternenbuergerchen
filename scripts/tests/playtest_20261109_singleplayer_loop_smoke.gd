@@ -403,18 +403,36 @@ func _wait_homebase() -> bool:
 		return false
 	return await _upload_pending_chip()
 
-## Contract (campaign_introduction_contract.md): a recovered chip is uploaded at the home terminal; request_operation("campaign_upload") is the operation the home UI calls, through the screen's gate (homebase_screen.gd _request_operation_from_base -> base_runtime.validate_operation).
-## Runs at the end of the home arrival, before subclasses check the tutorial milestone and save/continue the home checkpoint.
+## Seit 01.12.2026 (Commit ae5f84214) werden Missionsdaten nur noch in der Polisa-Verwaltung hochgeladen; request_operation("campaign_upload") lehnt am Heimatterminal mit upload_requires_station ab.
+## Der Polisa-Flug samt Fussweg zum Terminal ist in polisa_verwaltung_verifier und guided_campaign_c_probe abgedeckt. Dieser Pruefer geht dort ueber dieselben Befehle wie der Polisa-Zweig des Adapters (Chip aus dem Schiffs-/Besatzungslager buchen, upload_job mit Stationskontext, Belohnung buchen).
+## Laeuft am Ende der Heimankunft, bevor Unterklassen den Tutorial-Meilenstein pruefen und den Heimat-Checkpoint speichern.
 func _upload_pending_chip() -> bool:
 	if String(Dictionary(_campaign().get("jobs", {})).get("satellite_recovery", {}).get("status", "")) != "pending_upload":
 		return true
 	_flow.call("_show_homebase")
-	var uploaded: Dictionary = _screen.call("request_operation", "campaign_upload", {"job_id": "satellite_recovery"})
-	if not _check(bool(uploaded.get("ok", false)), "Real home upload accepted"):
+	var home_attempt: Dictionary = _screen.call("request_operation", "campaign_upload", {"job_id": "satellite_recovery"})
+	_check(not bool(home_attempt.get("ok", true)) and String(home_attempt.get("reason", "")) == "upload_requires_station", "Home terminal refuses the upload, it belongs to Polisa (%s)" % String(home_attempt.get("reason", "ok")))
+	var uploaded: Dictionary = _upload_chip_at_polisa("satellite_recovery")
+	if not _check(bool(uploaded.get("ok", false)), "Polisa upload commands accepted for the recovered chip"):
 		print("UPLOAD_RESULT ", uploaded)
 		print("UPLOAD_JOB ", Dictionary(_campaign().get("jobs", {})).get("satellite_recovery", {}))
 		return false
 	return true
+
+## Polisa-Zweig des Adapters (singleplayer_runtime_adapter.gd, campaign_upload) ohne Flug: Chip buchen, upload_job mit Stationskontext, Belohnung buchen.
+func _upload_chip_at_polisa(job_id: String) -> Dictionary:
+	var item_id: String = "satellite_chip" if job_id == "satellite_recovery" else "outpost_chip"
+	var container: String = String(_runtime.call("_station_chip_container", item_id, _craft_id))
+	if container.is_empty():
+		return {"ok": false, "reason": "missing_cargo"}
+	var cargo: Dictionary = _runtime.call("_commit", "singleplayer_supply", "campaign_cargo", {"container_id": container, "item_id": item_id, "amount": -1}, "campaign-cargo:upload:" + job_id, {"campaign_authorized": true})
+	if not bool(cargo.get("ok", false)):
+		return cargo
+	var result: Dictionary = _runtime.call("_commit", "singleplayer_campaign", "upload_job", {"job_id": job_id}, "upload:" + job_id, {"at_station": true, "chip_at_home": true})
+	if bool(result.get("ok", false)):
+		_runtime.call("_book_job_reward", Dictionary(result.get("completion_receipt", {})))
+		_runtime.call("observe_campaign_progress")
+	return result
 
 func _space() -> Dictionary:
 	return Dictionary(_flow.call("get_singleplayer_snapshot").get("space_travel", {}))
