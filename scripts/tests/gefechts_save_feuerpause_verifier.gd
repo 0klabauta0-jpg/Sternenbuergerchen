@@ -91,10 +91,20 @@ func _run() -> void:
 	_check(controller.call("set_selected_fireteams_fire_rule", "hold"), "Feuer halten regulaer angenommen")
 	if not _check(controller.call("issue_right_click_command_for_test", landing_pos, "move", false), "Rueckzug zum Landeplatz geplant"): await _finish(); return
 	if not _check(controller.call("execute_selected_fireteam_orders"), "GO fuer den Rueckzug angenommen"): await _finish(); return
+	# Zweitwaffe in der Hand (outcome.slot2) ist in dieser Pause nicht belegbar: Die Angriffsphase prueft jede Gelegenheit ueber
+	# _ammo_unit_can_fire und kehrt mit geladener Hauptwaffe oder Reserve sofort auf Platz 1 zurueck (_ammo_review_return_to_main).
+	# Belegt ist slot2 in einer Pause nur, wenn die Hauptwaffe leer ist und keine Reserve mehr hat. Ein Versuch mit Wechsel in der Pause
+	# (05.12., Lauf n4) war 180 Takte spaeter wieder auf Platz 1; im Testaufbau gibt es keine Einheit ohne Reserve.
 
 	# 4. Speichern in der Feuerpause (Spielmenue, so oft wie ein Spieler es versuchen wuerde).
 	var paused_save: Dictionary = await _save_in_pause("FP_PAUSE_SAVE")
 	if not _check(paused_save.get("ok", false), "nach Treffer, Rueckzug und Feuerpause ist Speichern ueber das Spielmenue moeglich (%s)" % String(paused_save.get("reason", "ok"))): await _finish(); return
+	var pause_export: Dictionary = _saved_export.duplicate(true)
+	var pause_tick: int = _saved_tick
+	if _check(pause_export.get("ok", false), "Export des Kampfgedaechtnisses im Speicherbild (%s)" % String(pause_export.get("reason", "ok"))):
+		_require_populated(pause_export.memory, "erste Pause", ["suppression", "last_contact", "last_contact_pair", "funk_last_attacker", "contacts"])
+		var adapter: Variant = driver.get("_enemy_limbo_behavior_adapter")
+		print("GEFECHTS_FEUERPAUSE_ENEMY_DECISIONS adapter=", adapter != null, " evaluate=", adapter != null and adapter.has_method("evaluate"), " smoke=", driver.get("enemy_limbo_behavior_smoke_enabled"), " eintraege=", Dictionary(pause_export.memory.enemy_decisions).size())
 	mission = _flow.get("_active_mission")
 	sim = mission.get_node("SimulationRoot"); driver = mission.get_node("CombatLoopDriver")
 	var save_tick: int = int(sim.get("tick_counter"))
@@ -133,6 +143,12 @@ func _run() -> void:
 	_check(JSON.stringify(before_memory.overwatch, "", true) == JSON.stringify(after_memory.overwatch, "", true), "Ueberwachungssperren erhalten")
 	_check(JSON.stringify(before_memory.outcome, "", true) == JSON.stringify(after_memory.outcome, "", true), "Ausfaelle, Kopfgeld, Abschussmeldungen, Zweitwaffe und Erkennung erhalten: %s -> %s" % [before_memory.outcome, after_memory.outcome])
 	_check(String(_campaign().jobs.outpost_recovery.status) == "active", "Auftrag bleibt aktiv")
+	var restored_driver: Node = mission.get_node("CombatLoopDriver")
+	var restored_export: Dictionary = restored_driver.call("export_checkpoint_combat_memory")
+	var restored_tick: int = int(mission.get_node("SimulationRoot").get("tick_counter"))
+	if _check(restored_export.get("ok", false), "Export des Kampfgedaechtnisses nach dem Fortsetzen (%s)" % String(restored_export.get("reason", "ok"))) and pause_export.get("ok", false):
+		_compare_full_memory(pause_export.memory, restored_export.memory, restored_tick - pause_tick, "erste Pause")
+	_check_no_replayed_funk(mission, "erste Pause")
 
 	# 6. Erneut speichern.
 	var first_bytes: PackedByteArray = FileAccess.get_file_as_bytes(ACTIVE_STORE.DEFAULT_PATH)
@@ -178,7 +194,13 @@ func _run() -> void:
 	if controller.call("issue_right_click_command_for_test", landing_pos, "move", false): controller.call("execute_selected_fireteam_orders")
 	var kill_save: Dictionary = await _save_in_pause("FP_KILL_SAVE")
 	if not _check(kill_save.get("ok", false), "nach dem Abschuss ist Speichern in der Feuerpause moeglich (%s)" % String(kill_save.get("reason", "ok"))): await _finish(); return
+	var kill_export: Dictionary = _saved_export.duplicate(true)
+	var kill_tick: int = _saved_tick
 	mission = _flow.get("_active_mission")
+	var steps_before: Array = Array(mission.get_node("CombatLoopDriver").call("get_mission_scenario_runtime_gate_snapshot").get("completed_step_ids", []))
+	print("GEFECHTS_FEUERPAUSE_STEPS_BEFORE ", steps_before)
+	if _check(kill_export.get("ok", false), "Export des Kampfgedaechtnisses im Speicherbild nach dem Abschuss (%s)" % String(kill_export.get("reason", "ok"))):
+		_require_populated(kill_export.memory, "Pause nach Abschuss", ["suppression", "last_contact", "last_contact_pair", "contacts"])
 	var kill_before := _actor_states(mission)
 	var kill_memory := _memory_view(mission)
 	print("GEFECHTS_FEUERPAUSE_KILL_BEFORE ", kill_memory)
@@ -193,9 +215,19 @@ func _run() -> void:
 		var a: Dictionary = kill_before[id]; var b: Dictionary = kill_after.get(id, {})
 		_check(not b.is_empty() and Vector2(a.position).distance_to(Vector2(b.position)) < 0.1 and a.health == b.health and a.vital == b.vital, "nach dem Abschuss: Lage, Gesundheit und Zustand erhalten: %s (%s -> %s)" % [id, a.vital, b.get("vital")])
 	_check(JSON.stringify(kill_memory.outcome, "", true) == JSON.stringify(kill_after_memory.outcome, "", true), "Kopfgeld, Abschussmeldung und Ausfaelle erhalten: %s -> %s" % [kill_memory.outcome, kill_after_memory.outcome])
+	var kill_restored: Dictionary = mission.get_node("CombatLoopDriver").call("export_checkpoint_combat_memory")
+	if _check(kill_restored.get("ok", false), "Export nach dem Fortsetzen nach dem Abschuss (%s)" % String(kill_restored.get("reason", "ok"))) and kill_export.get("ok", false):
+		_compare_full_memory(kill_export.memory, kill_restored.memory, int(mission.get_node("SimulationRoot").get("tick_counter")) - kill_tick, "Pause nach Abschuss")
+	_check_no_replayed_funk(mission, "Pause nach Abschuss")
 	var live_sim: Node = mission.get_node("SimulationRoot")
 	var settle_tick: int = int(live_sim.get("tick_counter")) + 120
 	await _wait(func(): return int(live_sim.get("tick_counter")) >= settle_tick, 30000, "Testaufbau: zwei Sekunden Spielzeit nach dem Fortsetzen")
+	var steps_after: Array = Array(mission.get_node("CombatLoopDriver").call("get_mission_scenario_runtime_gate_snapshot").get("completed_step_ids", []))
+	print("GEFECHTS_FEUERPAUSE_STEPS_AFTER ", steps_after)
+	var steps_sorted_before := steps_before.duplicate(); steps_sorted_before.sort()
+	var steps_sorted_after := steps_after.duplicate(); steps_sorted_after.sort()
+	_check(steps_sorted_before == steps_sorted_after, "abgeschlossene Auftragsschritte nach dem Fortsetzen und zwei Sekunden Spielzeit unveraendert (%s -> %s)" % [steps_before, steps_after])
+	_check_no_replayed_funk(mission, "zwei Sekunden nach dem Fortsetzen")
 	var later := _memory_view(mission)
 	var later_guard: Dictionary = _actor_states(mission).get(ENEMY_ID, {})
 	_check(int(later.outcome.out_count) == 1 and Dictionary(later.outcome.kill_reported).has(ENEMY_ID) and String(later_guard.get("vital", "fit")) != "fit", "nach dem Weiterlaufen: kein zweites Kopfgeld, kein wiederauferstandener Gegner (%s, %s)" % [later.outcome.out_count, later_guard.get("vital")])
@@ -205,22 +237,133 @@ func _run() -> void:
 	_check(kill_resaved.get("ok", false) and FileAccess.get_file_as_bytes(ACTIVE_STORE.DEFAULT_PATH) != kill_bytes, "nach dem Abschuss fortgesetzter Einsatz speichert erneut (%s)" % String(kill_resaved.get("reason", "ok")))
 	await _finish()
 
+var _saved_export: Dictionary = {}
+var _saved_tick: int = -1
+
 ## Speichern ueber das Spielmenue, so oft wie ein Spieler es versuchen wuerde, bis die Feuerpause besteht (Grund und Detail gezaehlt).
+## Bei checkpoint_pending_work wird gezaehlt, was in den Warteschlangen der Simulation steht (Art und Einheit), mit Takt des ersten und
+## letzten Vorkommens. Bei Erfolg wird im selben Bild das Kampfgedaechtnis ueber die Exportmethode des Drivers festgehalten.
 func _save_in_pause(label: String) -> Dictionary:
 	var pause_reasons: Dictionary = {}
+	var pending: Dictionary = {}
+	var fire_pause_last_tick := -1
 	var paused_save: Dictionary = {}
+	_saved_export = {}
+	_saved_tick = -1
 	var deadline := Time.get_ticks_msec() + 300000
 	while Time.get_ticks_msec() < deadline:
 		paused_save = root.get_node("GlobalEscapeMenu").call("save_current_mission_slot")
-		if paused_save.get("ok", false): break
+		var mission: Node = _flow.get("_active_mission")
+		var sim: Node = mission.get_node("SimulationRoot") if is_instance_valid(mission) else null
+		if paused_save.get("ok", false):
+			if sim != null:
+				_saved_tick = int(sim.get("tick_counter"))
+				_saved_export = mission.get_node("CombatLoopDriver").call("export_checkpoint_combat_memory")
+			break
 		var reason := String(paused_save.get("reason", ""))
 		var key := "%s:%s" % [reason, String(paused_save.get("detail", ""))]
 		pause_reasons[key] = int(pause_reasons.get(key, 0)) + 1
+		var now_tick: int = int(sim.get("tick_counter")) if sim != null else -1
+		if reason == "mission_fire_pause_required": fire_pause_last_tick = now_tick
+		if reason == "checkpoint_pending_work" and sim != null:
+			for entry in Array(sim.get("command_queue")): _note_pending(pending, "befehl " + _describe_pending(entry), now_tick)
+			for entry in Array(sim.get("effects_queue")): _note_pending(pending, "wirkung " + _describe_pending(entry), now_tick)
+			for facing_key in Dictionary(sim.get("_hex_facing_pending")).keys(): _note_pending(pending, "blickrichtung " + str(facing_key), now_tick)
 		if not reason in PAUSE_WAIT_REASONS: break
 		await create_timer(0.25).timeout
 	print("GEFECHTS_FEUERPAUSE_REFUSALS ", label, " ", pause_reasons)
+	print("GEFECHTS_FEUERPAUSE_PENDING ", label, " letzte Feuerpausen-Ablehnung bei Takt ", fire_pause_last_tick, ", gespeichert bei Takt ", _saved_tick, " ", pending)
 	_print_diagnostic(label, paused_save)
 	return paused_save
+
+func _note_pending(pending: Dictionary, descriptor: String, tick: int) -> void:
+	var entry: Dictionary = pending.get(descriptor, {"count": 0, "first_tick": tick, "last_tick": tick})
+	entry.count = int(entry.count) + 1
+	entry.last_tick = tick
+	pending[descriptor] = entry
+
+func _describe_pending(entry: Variant) -> String:
+	var parts: Array = []
+	for field in ["command_type", "source_command_type", "effect_type", "type", "kind", "unit_id", "target_unit_id"]:
+		var value: Variant = null
+		if entry is Dictionary: value = entry.get(field)
+		elif entry is Object and field in entry: value = entry.get(field)
+		if value != null and not str(value).is_empty(): parts.append("%s=%s" % [field, str(value)])
+	if parts.is_empty(): return str(entry).left(120)
+	return ",".join(parts)
+
+## Vollvergleich des Kampfgedaechtnisses (Export des Drivers beim Speichern gegen Export nach dem Fortsetzen). Genau gleich bis auf
+## Felder, die mit vergangenen Simulationstakten weiterlaufen (nur zulaessig, wenn seit dem Speichertakt Takte vergangen sind):
+## - suppression.groups.*.value/gains/stability/threshold_factor: Abklingschritt je step_ticks (Wert sinkt, Gewinne werden verrechnet,
+##   Bezugswerte des letzten Schritts werden neu gesetzt); value darf nicht steigen.
+## - suppression.slots.*: Schrittzaehler je Einheit; darf nur wachsen.
+## - enemy_decisions: wird bei jeder Gegnerauswertung neu geschrieben (Taktschritt-Protokoll, kein Spielerzustand).
+## - ammo.magazines.entries.*.*.last: Takt der letzten Fortschreibung des Magazins (CombatAmmo schreibt ihn bei jeder Abfrage neu);
+##   ohne laufendes Nachladen (Pausenbedingung) wirkungslos; darf nur wachsen. Der Magazininhalt (state) wird genau verglichen.
+func _compare_full_memory(before: Dictionary, after: Dictionary, ticks_passed: int, label: String) -> void:
+	var diffs: Array = []
+	_diff_paths(before, after, "", diffs)
+	var hard: Array = []
+	var aged: Array = []
+	for d: Dictionary in diffs:
+		var path: String = d.path
+		var age_ok := false
+		if ticks_passed > 0:
+			if path.begins_with("/suppression/groups/groups/") and (path.ends_with("/gains") or path.ends_with("/stability") or path.ends_with("/threshold_factor")): age_ok = true
+			elif path.begins_with("/suppression/groups/groups/") and path.ends_with("/value") and d.has("a") and float(d.b) <= float(d.a): age_ok = true
+			elif path.begins_with("/suppression/slots/") and d.has("a") and int(d.b) >= int(d.a): age_ok = true
+			elif path.begins_with("/enemy_decisions"): age_ok = true
+			elif path.begins_with("/ammo/magazines/entries/") and path.ends_with("/last") and d.has("a") and int(d.b) >= int(d.a): age_ok = true
+		if age_ok: aged.append(path)
+		else: hard.append(d)
+	print("GEFECHTS_FEUERPAUSE_FULL_COMPARE ", label, " Takte seit Speichern ", ticks_passed, " Abweichungen ", hard, " Alterungsfelder ", aged)
+	_check(hard.is_empty(), "%s: Kampfgedaechtnis vollstaendig gleich bis auf Alterungsfelder (%d Abweichungen, %d Alterungsfelder)" % [label, hard.size(), aged.size()])
+
+func _diff_paths(a: Variant, b: Variant, path: String, out: Array) -> void:
+	if a is Dictionary and b is Dictionary:
+		var keys: Array = Dictionary(a).keys()
+		for k in Dictionary(b).keys(): if not keys.has(k): keys.append(k)
+		for k in keys:
+			if not Dictionary(a).has(k) or not Dictionary(b).has(k):
+				out.append({"path": path + "/" + str(k), "missing": "vorher" if not Dictionary(a).has(k) else "nachher"})
+			else:
+				_diff_paths(a[k], b[k], path + "/" + str(k), out)
+		return
+	if a is Array and b is Array:
+		if Array(a).size() != Array(b).size():
+			out.append({"path": path, "a": a.size(), "b": b.size()})
+			return
+		for i in Array(a).size(): _diff_paths(a[i], b[i], "%s/%d" % [path, i], out)
+		return
+	var numeric := [TYPE_INT, TYPE_FLOAT]
+	if typeof(a) in numeric and typeof(b) in numeric:
+		if absf(float(a) - float(b)) > 0.000001: out.append({"path": path, "a": a, "b": b})
+		return
+	if typeof(a) != typeof(b) or a != b: out.append({"path": path, "a": a, "b": b})
+
+## Pflichtteile, die vor dem Speichern belegt sein muessen, damit der Vollvergleich etwas beweist.
+func _require_populated(memory: Dictionary, label: String, names: Array) -> void:
+	var checks := {
+		"suppression": not Dictionary(Dictionary(Dictionary(memory.get("suppression", {})).get("groups", {})).get("groups", {})).is_empty(),
+		"last_contact": not Dictionary(memory.get("last_contact", {})).is_empty(),
+		"last_contact_pair": not Dictionary(memory.get("last_contact_pair", {})).is_empty(),
+		"funk_last_attacker": not Dictionary(memory.get("funk_last_attacker", {})).is_empty(),
+		"enemy_decisions": not Dictionary(memory.get("enemy_decisions", {})).is_empty(),
+		"slot2": not Dictionary(Dictionary(memory.get("outcome", {})).get("slot2", {})).is_empty(),
+		"contacts": not Dictionary(Dictionary(memory.get("contacts", {})).get("entries", {})).is_empty(),
+	}
+	for name: String in names:
+		_check(bool(checks.get(name, false)), "%s: vor dem Speichern belegt: %s" % [label, name])
+	print("GEFECHTS_FEUERPAUSE_POPULATED ", label, " ", checks)
+
+## Funkzaehler des neuen Bandes nach dem Fortsetzen: kein wiederholter Ausfall- oder Abschussspruch.
+func _check_no_replayed_funk(mission: Node, label: String) -> void:
+	var controller: Node = mission.get_node("TacticalController")
+	var band: Variant = controller.call("get_funk_band_lines") if controller.has_method("get_funk_band_lines") else null
+	var counters: Dictionary = Dictionary(band.get("_counters")) if band != null else {}
+	var replayed: Array = counters.keys().filter(func(k): return String(k).ends_with("|liegt") or String(k).ends_with("|kamerad_faellt") or String(k).ends_with("|gegner_erledigt"))
+	print("GEFECHTS_FEUERPAUSE_FUNK ", label, " ", counters)
+	_check(band != null and replayed.is_empty(), "%s: nach dem Fortsetzen kein wiederholter Funkspruch zu Ausfall oder Abschuss (%s)" % [label, replayed])
 
 ## Vergleichbare Sicht auf das Kampfgedaechtnis ueber lesende Methoden der Besitzer (Altersangaben des Kontaktspeichers ausgenommen).
 func _memory_view(mission: Node) -> Dictionary:
