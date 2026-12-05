@@ -2111,8 +2111,11 @@ func finalize_mission_vital_restore(handle: RefCounted) -> Dictionary:
 	var lifetime: WeakRef = weakref(self)
 	_apply_vital_visual()
 	if not is_instance_valid(lifetime.get_ref()): return {"ok":true, "context_changed":true}
+	# Wiedergabe des gespeicherten Zustands, kein neues Ereignis: Hoerer (Driver) melden dafuer nichts erneut.
+	set_meta("checkpoint_vital_replay", true)
 	vital_status_changed.emit(_vital_status)
 	if not is_instance_valid(lifetime.get_ref()): return {"ok":true, "context_changed":true}
+	remove_meta("checkpoint_vital_replay")
 	if is_inside_tree() and not is_queued_for_deletion(): _refresh_readability()
 	return {"ok":true}
 

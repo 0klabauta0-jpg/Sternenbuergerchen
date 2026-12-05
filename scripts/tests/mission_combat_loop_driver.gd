@@ -5153,6 +5153,9 @@ func _clear_unit_contact_states() -> void:
 
 func _on_unit_damage_applied(amount: int, _health_points: int, _hit_context: Dictionary, unit) -> void:
 	var unit_id: String = String(unit.call("get_unit_id"))
+	# Feuerpause (GEFECHTS_SAVE_FEUERPAUSE_2026_12_05): Jeder Treffer zaehlt wie ein Schuss, auch einer ohne Schussereignis des Drivers
+	# (Luftschlag ueber SimulationRoot._commit_air_ground_impact).
+	_last_shot_tick = maxi(_last_shot_tick, _current_tick)
 	_set_event_text("%s HIT -%d" % [unit_id, amount])
 	if unit.has_method("show_event_text"):
 		unit.call("show_event_text", "HIT -%d" % amount, HIT_EVENT_COLOR)
@@ -5188,6 +5191,10 @@ func _on_unit_vital_status_changed(vital_status, unit) -> void:
 
 	var unit_id: String = String(unit.call("get_unit_id"))
 	var vital_state: String = String(vital_status.get("state"))
+	# Beim Fortsetzen meldet der Akteur-Aufbau den gespeicherten Lebenszustand erneut (test_unit.finalize_mission_vital_restore,
+	# Meta checkpoint_vital_replay). Das ist kein neues Ereignis: kein Funkspruch, kein Ereignistext (GEFECHTS_SAVE_FEUERPAUSE_2026_12_05).
+	if unit is Object and bool(unit.get_meta("checkpoint_vital_replay", false)):
+		return
 	if vital_state == "fit":
 		_queued_bleedout_by_unit_id.erase(unit_id)
 		_clear_down_state_linger(unit_id)
@@ -7394,7 +7401,7 @@ const CHECKPOINT_FIRE_EXCHANGE_FIELDS := [
 ## - mission_enemy_contact_unsupported: Streife mit gesetzter Kontaktsperre (_enemy_patrol_contact_locked fuehrt jede Streife ab
 ##   Einsatzbeginn mit false; gesperrt ist nur ein Eintrag true). Streifen sperrt ohnehin der Lebenszyklus-Block (Streifenwege).
 ## - mission_bleedout_pending: eingereihtes Verbluten, das noch nicht gewirkt hat (laufender Vorgang, endet im naechsten Takt).
-## - mission_fire_pause_required: Schusswechsel oder Gegner in Sicht; Feuerpause abwarten.
+## - mission_fire_pause_required: Schusswechsel oder Sichtkontakt zu Gegnern (in beide Richtungen); Feuerpause abwarten.
 ## Ohne jeden Schuss und Kontakt (Anfangszustand) ist nichts belegt.
 func get_checkpoint_fire_pause_blocker() -> Dictionary:
 	for locked in _enemy_patrol_contact_locked.values():
@@ -7408,8 +7415,9 @@ func get_checkpoint_fire_pause_blocker() -> Dictionary:
 		var value: Variant = get(field)
 		if not (value is Dictionary or value is Array) or not value.is_empty():
 			return {"reason": "mission_fire_pause_required", "detail": field}
-	# Erkennung zwischen zwei kampffaehigen Einheiten = Gegner in Sicht. Paare mit einer liegenden oder verbluteten Seite sind
-	# wirkungslos (kein Ziel, kein Schuetze) und stehen im Block (detection), bis die Sichtlinie bricht.
+	# Erkennung zwischen zwei kampffaehigen Einheiten = Sichtkontakt. Paare mit einer liegenden oder verbluteten Seite sind
+	# wirkungslos (kein Ziel, kein Schuetze) und verschwinden im naechsten Takt (_has_valid_los ist fuer sie falsch); falls eines im
+	# Speicherbild noch steht, traegt es der Block (detection).
 	if not _checkpoint_live_detection_key().is_empty():
 		return {"reason": "mission_fire_pause_required", "detail": "_detection_progress"}
 	if _ammo_state != null and bool(_ammo_state.call("has_reload_in_progress", _current_tick)):
@@ -7482,6 +7490,7 @@ func export_checkpoint_combat_memory() -> Dictionary:
 			"bounty_seen_fit": _bounty_seen_fit.duplicate(), "bounty_out": _bounty_out.duplicate(), "bounty_settled": _bounty_settled,
 			"gate_groups": _known_enemy_gate_groups.duplicate(), "kill_reported": _funk_enemy_kill_reported.duplicate(),
 			"slot2": _ammo_slot2_ids.duplicate(), "detection": _detection_progress.duplicate(),
+			"acting_leads": _fireteam_acting_leads.duplicate(),
 		},
 	}}
 
@@ -7540,8 +7549,14 @@ func validate_checkpoint_combat_memory(memory: Variant, unit_ids: Array) -> Dict
 		if not target_id is String or not memory.funk_last_attacker[target_id] is String:
 			return bad
 	var outcome: Variant = memory.outcome
-	if not outcome is Dictionary or outcome.size() != 7 or typeof(outcome.get("bounty_settled")) != TYPE_INT or int(outcome.bounty_settled) < 0:
+	if not outcome is Dictionary or outcome.size() != 8 or typeof(outcome.get("bounty_settled")) != TYPE_INT or int(outcome.bounty_settled) < 0:
 		return bad
+	var acting: Variant = outcome.get("acting_leads")
+	if not acting is Dictionary or acting.size() > 64:
+		return bad
+	for team_key in acting:
+		if not team_key is String or String(team_key).is_empty() or not acting[team_key] is String or (not String(acting[team_key]).is_empty() and not unit_ids.has(acting[team_key])):
+			return bad
 	for unit_map in ["bounty_seen_fit", "bounty_out", "kill_reported", "slot2"]:
 		if not _checkpoint_bool_map(outcome.get(unit_map), unit_ids):
 			return bad
@@ -7628,6 +7643,17 @@ func publish_checkpoint_combat_memory(memory: Dictionary) -> void:
 	_funk_enemy_kill_reported = Dictionary(outcome.kill_reported).duplicate()
 	_detection_progress = Dictionary(outcome.detection).duplicate()
 	_ammo_slot2_ids = Dictionary(outcome.slot2).duplicate()
+	# Vertretung im Trupp: gespeichert, damit nach dem Fortsetzen kein zweites "ACTING LEAD" (oder "LEAD BACK") erscheint; Boni wie bei
+	# einem Wechsel. Original- und Vertretungsliste haben immer dieselben Trupps (_init_fireteam_leadership setzt beide, die
+	# Nachfolge schreibt nur bestehende): Ein Trupp ohne gespeicherten Eintrag wurde im gespeicherten Einsatz nicht gefuehrt und
+	# faellt auch hier aus beiden Listen.
+	for team_key in _fireteam_original_leads.keys():
+		if Dictionary(outcome.acting_leads).has(team_key):
+			_fireteam_acting_leads[team_key] = String(outcome.acting_leads[team_key])
+		else:
+			_fireteam_original_leads.erase(team_key)
+			_fireteam_acting_leads.erase(team_key)
+	_apply_all_leadership_bonuses()
 	for switched_id in _ammo_slot2_ids:
 		var switched = _resolve_unit_by_id(String(switched_id))
 		if switched != null and is_instance_valid(switched) and switched.has_method("set_combat_weapon_slot"):
