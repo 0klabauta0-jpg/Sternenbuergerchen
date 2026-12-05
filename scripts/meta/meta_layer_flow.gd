@@ -9301,6 +9301,13 @@ func _refresh_meta_mission_timer_labels() -> void:
 
 
 func _build_meta_mission_timer_text() -> String:
+	# Eine Zeitquelle: Fuehrt der Kampftreiber die Missionszeit, zeigt die Basisleiste seine Restzeit wie der Kampfcontroller
+	# (nach dem Fortsetzen stellt der Treiber seine Laufzeit intern her; mission_timer_started_at_msec bleibt dann 0).
+	var driver: Node = _active_mission.get_node_or_null("CombatLoopDriver") if is_instance_valid(_active_mission) else null
+	if driver != null and driver.has_method("get_remaining_time_limit_seconds"):
+		var remaining: float = float(driver.call("get_remaining_time_limit_seconds"))
+		if remaining >= 0.0:
+			return _format_timer_seconds(int(remaining))
 	if _active_mission_started_at_msec <= 0 or _active_mission_time_limit_seconds <= 0.0:
 		return "--:--"
 	var elapsed_seconds: int = maxi(int(float(WORLD_PAUSE_SCRIPT.world_now_msec(get_tree()) - _active_mission_started_at_msec) / 1000.0), 0)
