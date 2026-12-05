@@ -53,6 +53,8 @@ var _hint_arrows: RefCounted
 var _hint_facts: Dictionary = {}
 var _hint_root: Node
 var _avoid_msec: int = -1000000
+## Zahl der beim letzten Rechnen der Ausweichflaechen betretenen Knoten (Review HB4, fuer Pruefer).
+var _avoid_scan_nodes: int = 0
 var _hint_update_msec: int = -1000000
 var _hint_facts_msec: int = -1000000
 ## True while no hint can ever open again (stage and satellite job, see "retire_when"): no facts, no operations snapshot.
@@ -90,6 +92,9 @@ func _ready() -> void:
 	_layout()
 
 func configure(runtime: Node, flow: Node) -> void:
+	# Review HB2: configure laeuft einmal je Kampagnen-Szene (neue Kampagne, Laden, Ruecksetzen bauen sie neu).
+	# Verstandene Erklaerkarten und einmalige Schritte gelten nur fuer diese Kampagne.
+	HINT_ARROWS.reset_session_memory()
 	_runtime = runtime
 	_flow = flow
 	_signature = ""
@@ -222,7 +227,9 @@ func _refresh_arrow_avoid() -> void:
 		return
 	_avoid_msec = now
 	var rects: Array[Rect2] = []
-	if is_instance_valid(_flow):
+	_avoid_scan_nodes = 0
+	# Review HB4: ausgeschaltete Hinweise brauchen keine Ausweichflaechen.
+	if is_instance_valid(_flow) and bool(_hint_arrows.call("is_enabled")):
 		var screen: Control = _flow.get_node_or_null("HomebaseScreen")
 		if screen != null and screen.is_visible_in_tree():
 			_append_text_rects(screen, rects)
@@ -243,6 +250,10 @@ func _refresh_arrow_avoid() -> void:
 
 func _append_text_rects(node: Node, rects: Array[Rect2]) -> void:
 	for child: Node in node.get_children():
+		# Review HB4: unsichtbare Teilbaeume nicht betreten (ihre Kinder koennen nichts verdecken).
+		if child is CanvasItem and not (child as CanvasItem).visible:
+			continue
+		_avoid_scan_nodes += 1
 		if child is Control and (child as Control).is_visible_in_tree():
 			var control: Control = child
 			var rect: Rect2 = Rect2()

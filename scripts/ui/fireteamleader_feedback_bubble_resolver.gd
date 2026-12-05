@@ -106,6 +106,9 @@ static func build_command_feedback(
 		text_payload["delay_seconds"] = 0.0
 	var text: String = String(text_payload.get("text", "")).replace("\n", " ").strip_edges()
 	if text.is_empty():
+		# Review HU5: Ersatzsatz "Das geht so nicht." nur bei abgelehnten Befehlen; ein angenommener ohne Funksatz zeigt keine Blase.
+		if validation_feedback.is_empty():
+			return {}
 		text = String(TACTICAL_COMMUNICATION_COPY_SCRIPT.call("validation_text", "default"))
 	var important: bool = bool(TACTICAL_COMMUNICATION_COPY_SCRIPT.call("is_important", int(validation_feedback.get("priority", 0)), state))
 	var duration_seconds: float = float(TACTICAL_COMMUNICATION_COPY_SCRIPT.call("duration_for_text", text, important))

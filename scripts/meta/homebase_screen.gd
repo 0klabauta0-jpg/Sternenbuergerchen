@@ -9737,6 +9737,10 @@ func _board_person(payload: Dictionary) -> Dictionary:
 		return _operations_rejected("no_gunner_seat", "Dieses Schiff hat keinen Turmschützenplatz.")
 	if unit_id == String(craft.get("pilot_id", "")):
 		return _operations_rejected("pilot_seat", "Der Pilot sitzt im Pilotplatz.")
+	# Review HB3: Wer Pilot eines anderen Schiffs ist, bleibt dort eingetragen; erst dort abloesen.
+	var piloted_craft: String = _find_assigned_craft_for_unit(unit_id)
+	if not piloted_craft.is_empty() and piloted_craft != craft_id:
+		return _operations_rejected("pilot_of_other_craft", "Die Person ist Pilot eines anderen Schiffs.")
 	var payload_ids: Array = Array(craft.get("payload_unit_ids", []))
 	var gunner_id: String = String(craft.get("gunner_id", ""))
 	# Eine Person, die nicht mehr im Schiff steht, behaelt keinen alten Turmschuetzenplatz.

@@ -62,6 +62,8 @@ const COMMAND_TIPS: Dictionary = {"move": "Ziel mit Linksklick auswählen. Recht
 const STATUS_LABELS: Dictionary = {"outside": "In der Basis", "moving": "Unterwegs", "sleeping": "Schläft", "aboard": "An Bord", "boarding": "Geht zum Schiff", "away": "Im Einsatz"}
 
 var _personnel_owner: WeakRef
+## Review HB6: Schiffsschilder zeichnen einmal; beim Aktivieren der Basisansicht noch einmal (falls das erste Bild ausfiel).
+var _ship_sign_views: Array[SubViewport] = []
 var _personnel_command: Callable
 var _selected_person_id: String = ""
 var _person_visuals: Dictionary = {}
@@ -977,7 +979,8 @@ func _update_craft_projection() -> void:
 		sign_view.transparent_bg = true
 		sign_view.disable_3d = true
 		sign_view.size = Vector2i(220, 36)
-		sign_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		# Review HB6: das Schild aendert sich nicht; einmal zeichnen (ein neuer Name baut die Schiffe neu).
+		sign_view.render_target_update_mode = SubViewport.UPDATE_ONCE
 		var sign_panel := PanelContainer.new()
 		sign_panel.add_theme_stylebox_override("panel", load("res://scripts/ui/tactical_ui_theme.gd").new_box(UiTokens.SURFACE_1, UiTokens.LINE, 1, Vector4(UiTokens.SPACE_12, UiTokens.SPACE_4, UiTokens.SPACE_12, UiTokens.SPACE_4)))
 		sign_view.add_child(sign_panel)
@@ -990,6 +993,7 @@ func _update_craft_projection() -> void:
 		sign_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		sign_panel.add_child(sign_label)
 		owner.add_child(sign_view)
+		_ship_sign_views.append(sign_view)
 		var label := Sprite3D.new()
 		label.name = "ShipSign"
 		label.texture = sign_view.get_texture()
@@ -1070,6 +1074,13 @@ func set_active(active: bool) -> void:
 	# O5b: die Tastenhilfe steht im Tooltip des "?" der Kopfzeile; das kleine "?" bleibt als Knoten (unsichtbar).
 	get_node("ExplorationHelp").visible = false
 	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if active else SubViewport.UPDATE_DISABLED
+	if active:
+		var live_signs: Array[SubViewport] = []
+		for sign_view: Variant in _ship_sign_views:
+			if is_instance_valid(sign_view):
+				(sign_view as SubViewport).render_target_update_mode = SubViewport.UPDATE_ONCE
+				live_signs.append(sign_view)
+		_ship_sign_views = live_signs
 	if _drone_helper != null:
 		_drone_helper.call("set_operating_visual", active)
 	if not active:

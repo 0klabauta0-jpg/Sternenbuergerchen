@@ -18,6 +18,8 @@ const BESTAETIGEN: String = "bestaetigen"
 const ABGELEHNT: String = "abgelehnt"
 const MELDUNG: String = "meldung"
 const ALARM: String = "alarm"
+## Gemerkter AudioEventBus (Review HU8); ungetypt, weil er freigegeben sein kann.
+static var _cached_bus = null
 
 const ALL_KINDS: PackedStringArray = [KLICK, ABLEGEN, BESTAETIGEN, ABGELEHNT, MELDUNG, ALARM]
 
@@ -66,7 +68,12 @@ static func play(kind: String, context_node: Node, action_id: String = "") -> Di
 static func find_bus(context_node: Node) -> Node:
 	if context_node == null or not is_instance_valid(context_node) or not context_node.is_inside_tree():
 		return null
+	# Review HU8: den Bus einmal suchen und merken (jeder Klick lief sonst durch den ganzen Baum).
+	if is_instance_valid(_cached_bus) and not _cached_bus.is_queued_for_deletion() and _cached_bus.is_inside_tree() and _cached_bus.get_tree() == context_node.get_tree():
+		return _cached_bus
+	_cached_bus = null
 	var bus: Node = context_node.get_tree().root.find_child("AudioEventBus", true, false)
 	if bus != null and bus.has_method("emit_ui_action"):
+		_cached_bus = bus
 		return bus
 	return null

@@ -81,6 +81,8 @@ var _other_paths_signature: String = ""
 var _chip_font_cache: Font = null
 ## Eigener Leistenzustand des Einsatzes (gilt, solange das Spiel läuft); die Basis behält ihren geteilten Zustand.
 static var mission_rail_collapsed: bool = true
+## Rahmen, der den Einzug zuletzt gesetzt hat; nur er nullt ihn beim Abbau (Review HU7).
+static var _inset_owner_id: int = 0
 
 
 ## Legt den Rahmen einmal an (oder gibt den vorhandenen zurück). layer = TacticalUI, controller = TacticalController.
@@ -161,7 +163,9 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	# Der Einzug gilt nur, solange dieser Einsatz-Rahmen lebt (Prüfer bauen mehrere Einsätze nacheinander).
-	DropLightLayoutContract.mission_shell_inset = Vector2i.ZERO
+	if _inset_owner_id == get_instance_id():
+		_inset_owner_id = 0
+		DropLightLayoutContract.mission_shell_inset = Vector2i.ZERO
 
 
 func _process(delta: float) -> void:
@@ -204,6 +208,7 @@ func _apply_geometry() -> void:
 	var changed := inset != _inset
 	_inset = inset
 	DropLightLayoutContract.mission_shell_inset = inset
+	_inset_owner_id = get_instance_id()
 	var layout: Dictionary = LAYOUT.get_mission_hud_layout(viewport_size)
 	var band: Rect2i = layout.bottom_dock
 	_header.position = Vector2.ZERO

@@ -12,6 +12,8 @@ var arm_length: int = 12
 var outset: int = 2
 
 var _last_rect: Rect2 = Rect2()
+## Naechste Scroll-Liste ueber dem Ziel: top_level schneidet sie nicht ab, also selbst ausblenden (Review HU4).
+var _clip: ScrollContainer = null
 
 
 ## Maße einstellen (vor attach). Entwurf E1: configure(10, 2, 3). Ohne Aufruf bleiben 12 / 2 / 2 (O2).
@@ -34,6 +36,13 @@ func attach(next_target: Control) -> UiSelectionCorners:
 	top_level = true
 	z_index = 10
 	target.add_child(self)
+	_clip = null
+	var parent: Node = target.get_parent()
+	while parent != null:
+		if parent is ScrollContainer:
+			_clip = parent
+			break
+		parent = parent.get_parent()
 	_sync()
 	set_process(true)
 	return self
@@ -47,8 +56,10 @@ func _process(_delta: float) -> void:
 
 
 func _sync() -> void:
-	visible = target.is_visible_in_tree()
-	var rect: Rect2 = target.get_global_rect().grow(float(outset))
+	var target_rect: Rect2 = target.get_global_rect()
+	var inside: bool = _clip == null or not is_instance_valid(_clip) or _clip.get_global_rect().grow(1.0).encloses(target_rect)
+	visible = target.is_visible_in_tree() and inside
+	var rect: Rect2 = target_rect.grow(float(outset))
 	if rect == _last_rect:
 		return
 	_last_rect = rect

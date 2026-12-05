@@ -118,7 +118,8 @@ func _ready() -> void:
 	_equip.pressed.connect(func(): _wear(_selection,String(_slot_target.get_item_metadata(_slot_target.selected))))
 	var help := preload("res://scripts/ui/campaign_context_help.gd").new()
 	help.top_level = true
-	_slots.add_child(help)
+	# Review HU3: am Panel selbst, nicht an _slots (der Neuaufbau gibt die Kinder von _slots frei).
+	add_child(help)
 	help.bind_target(_equip, "campaign.equip")
 	help.bind_target(_transfer, "campaign.transfer")
 	_remove_backpack = Button.new()

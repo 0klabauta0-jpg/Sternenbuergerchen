@@ -11,6 +11,7 @@ const NAV_ICONS: GDScript = preload("res://scripts/ui/homebase_navigation_icons.
 const CREDIT_TEXT: GDScript = preload("res://scripts/core/credit_text.gd")
 const SERVICE_TOOLTIP := "Tanken · Reparieren · Aufmunitionieren"
 const PRESENCE: GDScript = preload("res://scripts/ui/location_presence_projection.gd")
+const SEAT_LAYOUT: GDScript = preload("res://scripts/mission/ship_seat_layout_contract.gd")
 ## Rahmen nach Entwurf E1 (Paket O5b).
 const SHELL_HEADER: GDScript = preload("res://scripts/ui/shell/ui_shell_header.gd")
 const SHELL_RAIL: GDScript = preload("res://scripts/ui/shell/ui_shell_rail.gd")
@@ -224,6 +225,8 @@ var _skirmish_points_base := false
 var _loadout_stats: VBoxContainer
 var _people_empty_hint: Label
 var _sheet_scrim: ColorRect
+## Review HB7: Lager-Scroll des offenen Charakterblatts, beim Oeffnen einmal gesucht.
+var _sheet_inventory: Control
 ## Soll-Rechteck der Lager-Spalte: nach einem Neuaufbau des Rasters wieder auf diese Groesse (eine Control schrumpft nicht von selbst).
 var _storage_rect := Rect2()
 
@@ -547,7 +550,11 @@ func _sync_sheet_overlay() -> void:
 	if not open:
 		return
 	var popup: Node = _owner_screen().get_node_or_null("CharacterSheetPopup")
-	var inventory: Control = popup.find_child("CharacterInventoryScroll", true, false) as Control if popup != null else null
+	if popup == null:
+		_sheet_inventory = null
+	elif _sheet_inventory == null or not is_instance_valid(_sheet_inventory) or _sheet_inventory.is_queued_for_deletion() or not popup.is_ancestor_of(_sheet_inventory):
+		_sheet_inventory = popup.find_child("CharacterInventoryScroll", true, false) as Control
+	var inventory: Control = _sheet_inventory
 	var strip_open: bool = _shell_drawer != null and String(_shell_drawer.call("current_id")) == PEOPLE_WINDOW_ID
 	if inventory != null and inventory.visible == strip_open:
 		inventory.visible = not strip_open
@@ -929,12 +936,14 @@ func _update_shell_ships(snapshot: Dictionary, singleplayer: Dictionary) -> void
 		var id: String = String(craft.get("id", ""))
 		if id.is_empty():
 			continue
-		var seats: int = maxi(int(craft.get("crew_capacity", 0)) - 2, 0)
+		# Review HB5: Plaetze und Belegte nach der Sitzregel (Pilot und Turmschuetze sitzen nicht auf Passagierplaetzen).
+		var seats: int = int(SEAT_LAYOUT.home_layout(craft).passengers)
+		var passengers: int = _ship_passenger_count(craft)
 		var pilot_text: String = "1 Pilot" if not String(craft.get("pilot_id", "")).is_empty() else "kein Pilot"
 		var entry: Dictionary = {"id": id, "name": String(craft.get("name", id)),
 			"state": String(craft.get("status", "")) if bool(craft.get("away", false)) else "am Boden",
-			"seats_text": "%s · %d / %d" % [pilot_text, int(craft.get("passenger_count", 0)), seats],
-			"seats_compact": "%d / %d" % [int(craft.get("passenger_count", 0)), seats]}
+			"seats_text": "%s · %d / %d" % [pilot_text, passengers, seats],
+			"seats_compact": "%d / %d" % [passengers, seats]}
 		if fuel_values.has(id):
 			entry["fuel"] = float(fuel_values[id])
 			entry["fuel_max"] = capacity
@@ -946,6 +955,19 @@ func _update_shell_ships(snapshot: Dictionary, singleplayer: Dictionary) -> void
 		return
 	_ships_signature = signature
 	_shell_side.call("set_ships", entries, compact)
+
+
+## Passagiere im Schiff ohne Pilot und Turmschuetzen (Zaehler wie die Sitzregel).
+static func _ship_passenger_count(craft: Dictionary) -> int:
+	var ids: Array = Array(craft.get("payload_unit_ids", []))
+	if ids.is_empty():
+		return maxi(int(craft.get("passenger_count", 0)) - (0 if String(craft.get("gunner_id", "")).is_empty() else 1), 0)
+	var count: int = 0
+	for unit_id: Variant in ids:
+		var id: String = String(unit_id)
+		if id != String(craft.get("pilot_id", "")) and id != String(craft.get("gunner_id", "")):
+			count += 1
+	return count
 
 
 func _column(key: String, heading: String) -> VBoxContainer:

@@ -1106,24 +1106,32 @@ func _set_row(line: Button, spec: Dictionary) -> void:
 		return
 	var locked: bool = bool(spec.get("locked", false))
 	var ink: Color = UiTokens.TEXT_DISABLED if locked else UiTokens.TEXT
-	var title_label := row.find_child("Title", true, false) as Label
-	var sub_label := row.find_child("Sub", true, false) as Label
-	var reason_label := row.find_child("Reason", true, false) as Label
-	var price_label := row.get_node("Price") as Label
+	# Review HB8: Labels beim ersten Fuellen merken, Farben nur bei Wechsel der Sperre setzen (laeuft alle 0,25 s).
+	var labels: Array = line.get_meta("row_labels", [])
+	if labels.size() != 4 or not labels.all(func(label: Variant) -> bool: return is_instance_valid(label)):
+		labels = [row.find_child("Title", true, false), row.find_child("Sub", true, false), row.find_child("Reason", true, false), row.get_node("Price")]
+		line.set_meta("row_labels", labels)
+		line.remove_meta("row_locked_ink")
+	var title_label := labels[0] as Label
+	var sub_label := labels[1] as Label
+	var reason_label := labels[2] as Label
+	var price_label := labels[3] as Label
+	var ink_changed: bool = not line.has_meta("row_locked_ink") or bool(line.get_meta("row_locked_ink")) != locked
+	line.set_meta("row_locked_ink", locked)
 	if title_label.text != String(spec.get("title", "")): title_label.text = String(spec.get("title", ""))
-	title_label.add_theme_color_override("font_color", ink)
+	if ink_changed: title_label.add_theme_color_override("font_color", ink)
 	var sub: String = String(spec.get("sub", ""))
 	if sub_label.text != sub: sub_label.text = sub
 	sub_label.visible = not sub.is_empty()
 	var reason: String = String(spec.get("reason", ""))
 	if reason_label.text != reason: reason_label.text = reason
 	reason_label.visible = not reason.is_empty()
-	reason_label.add_theme_color_override("font_color", UiTokens.TEXT_DISABLED if locked else UiTokens.TEXT_MUTED)
+	if ink_changed: reason_label.add_theme_color_override("font_color", UiTokens.TEXT_DISABLED if locked else UiTokens.TEXT_MUTED)
 	var has_action: bool = not String(spec.get("action", "")).is_empty()
 	var price: String = "" if has_action else String(spec.get("price", ""))
 	if price_label.text != price: price_label.text = price
 	price_label.visible = not price.is_empty()
-	price_label.add_theme_color_override("font_color", ink)
+	if ink_changed: price_label.add_theme_color_override("font_color", ink)
 	var ring: Control = row.get_child(1) as Control
 	var deadline: Dictionary = Dictionary(spec.get("deadline", {}))
 	ring.visible = not deadline.is_empty()
