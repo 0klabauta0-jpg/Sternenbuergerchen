@@ -66,6 +66,7 @@ func _run() -> void:
 		menu.routed = ""
 		menu.call("_cancel_launch")
 		menu.find_child("SkirmishPreset_" + id, true, false).pressed.emit()
+		menu.find_child("GefechtStartButton", true, false).pressed.emit()
 		await process_frame
 		await process_frame
 		await process_frame
@@ -74,6 +75,7 @@ func _run() -> void:
 	check(FileAccess.get_file_as_bytes(roster_path) == before, "Selection preserves saved roster bytes")
 	menu.call("_cancel_launch")
 	menu.find_child("SkirmishOwnTeam", true, false).pressed.emit()
+	menu.find_child("GefechtStartButton", true, false).pressed.emit()
 	check(not contract.consume_start(self).has("preset_id"), "Own-team start remains available")
 	menu.free()
 	print("Prepared Skirmish: %d checks, %d failures" % [checks, failures])

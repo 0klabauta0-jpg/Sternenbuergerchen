@@ -233,6 +233,7 @@ func _run() -> void:
 		return
 	match_button.button_pressed = true
 	preset.pressed.emit()
+	menu.find_child("GefechtStartButton", true, false).pressed.emit()
 	if not await _wait_until("normal Singleplayer scene",
 		func() -> bool: return current_scene != null and current_scene.scene_file_path == META, 75.0):
 		await _finish()

@@ -95,6 +95,10 @@ var _gefecht_sub_menu: VBoxContainer = null
 var _gefecht_teams_button: Button = null
 var _gefecht_map_buttons: Array[Button] = []
 var _gefecht_map_path: String = ""
+## Truppe fuer "Gefecht starten": Vorlage ("early", "mid", "late") oder "" fuer das eigene Team.
+var _gefecht_troop_id: String = "early"
+var _gefecht_troop_buttons: Dictionary = {}
+var _gefecht_preview_panel: PanelContainer = null
 var _save_load_button: Button = null
 var _save_load_sub_menu: VBoxContainer = null
 var _save_load_latest_button: Button = null
@@ -4061,7 +4065,7 @@ const SUB_BUTTON_SIZE: Vector2 = Vector2(360.0, 36.0)  # UiTokens.H_NORMAL
 const SECTION_HINTS: Dictionary = {
 	"campaign": "Kampagne: neu beginnen oder den Stand an der Basis laden.",
 	"free_play": "Freies Spiel: ohne Kampagnenführung – allein, gegen den Computer oder mit Mitspielern.",
-	"gefecht": "Gefecht: Truppe aus einer Vorlage oder per Punktebudget wählen.",
+	"gefecht": "Gefecht: Karte und Truppe wählen, dann „Gefecht starten“.",
 	"save_load": "Laden: Spielstand wählen. Speichern geht im Spiel über Esc.",
 }
 
@@ -4358,12 +4362,13 @@ func _ensure_skirmish_entry() -> void:
 	menu_buttons.add_child(_gefecht_sub_menu)
 	var hint := Label.new()
 	hint.name = "GefechtHintLabel"
-	hint.text = "Ein einzelnes Gefecht: erst Karte, dann Truppe wählen."
+	hint.text = "Ein einzelnes Gefecht: Karte und Truppe wählen, dann rechts „Gefecht starten“."
 	hint.add_theme_font_size_override("font_size", 13)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.custom_minimum_size = Vector2(SUB_BUTTON_SIZE.x, 0.0)
 	hint.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_gefecht_sub_menu.add_child(hint)
+	_ensure_gefecht_preview_panel()
 	_build_skirmish_map_choice()
 	var troop_label := Label.new()
 	troop_label.name = "GefechtTroopLabel"
@@ -4377,24 +4382,29 @@ func _ensure_skirmish_entry() -> void:
 	preset_row.add_theme_constant_override("separation", 6)
 	preset_row.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_gefecht_sub_menu.add_child(preset_row)
-	var short_titles: Dictionary = {"early": "Früh", "mid": "Mittel", "late": "Spät"}
+	_gefecht_troop_buttons.clear()
 	for id: String in ["early", "mid", "late"]:
 		var data: Dictionary = presets.get(id, {})
-		var button := _make_button("SkirmishPreset_" + id, String(short_titles.get(id, id)))
+		var button := _make_button("SkirmishPreset_" + id, String(GEFECHT_TROOP_TITLES.get(id, id)))
 		_style_sub_button(button, "%s\n%s" % [String(data.get("title", id)), String(data.get("description", ""))])
 		button.custom_minimum_size = Vector2(102.0, SUB_BUTTON_SIZE.y)
 		button.size_flags_horizontal = Control.SIZE_FILL
 		_decorate_menu_entry(button, "chip", false)
 		preset_row.add_child(button)
-		button.pressed.connect(_start_skirmish.bind(id))
+		button.set_meta("troop_title", String(GEFECHT_TROOP_TITLES.get(id, id)))
+		button.pressed.connect(_select_gefecht_troop.bind(id))
+		_gefecht_troop_buttons[id] = button
 	var points := _make_button("SkirmishPointsStart", "Mit Punktebudget zusammenstellen")
 	_style_sub_button(points, "Truppe selbst mit einem Punktebudget zusammenstellen.")
 	_gefecht_sub_menu.add_child(points)
 	points.pressed.connect(_open_skirmish_points)
-	var own := _make_button("SkirmishOwnTeam", "Mit eigenem Team starten")
-	_style_sub_button(own, "Startet mit deinem gespeicherten Team.")
+	var own := _make_button("SkirmishOwnTeam", "Mit eigenem Team")
+	_style_sub_button(own, "Wählt dein gespeichertes Team als Truppe.")
+	own.set_meta("troop_title", "Mit eigenem Team")
 	_gefecht_sub_menu.add_child(own)
-	own.pressed.connect(_start_skirmish.bind(""))
+	own.pressed.connect(_select_gefecht_troop.bind(""))
+	_gefecht_troop_buttons[""] = own
+	_select_gefecht_troop(_gefecht_troop_id)
 	_gefecht_teams_button = _make_button("GefechtTeamsButton", "Teams")
 	_style_sub_button(_gefecht_teams_button, "Teamname, neues Team, Team-Editor und Team-Bibliothek.")
 	_gefecht_sub_menu.add_child(_gefecht_teams_button)
@@ -4431,8 +4441,46 @@ func _build_skirmish_map_choice() -> void:
 
 func _on_gefecht_map_toggled(pressed: bool, button: Button) -> void:
 	if pressed:
-		_gefecht_map_path = String(button.get_meta("map_path", ""))
+		_set_gefecht_map(String(button.get_meta("map_path", "")))
 	_refresh_gefecht_map_buttons()
+
+
+## Gewaehlte Gefecht-Karte setzen und das Feld rechts nachziehen; "" sperrt "Gefecht starten".
+func _set_gefecht_map(map_path: String) -> void:
+	_gefecht_map_path = map_path
+	if _gefecht_preview_panel != null:
+		_gefecht_preview_panel.call("show_map", SIMPLE_PROFILE_CONFIG.map_entry(map_path) if not map_path.is_empty() else {})
+
+
+const GEFECHT_TROOP_TITLES: Dictionary = {"early": "Früh", "mid": "Mittel", "late": "Spät"}
+
+
+## Truppe nur waehlen; gestartet wird ueber "Gefecht starten" im Feld rechts.
+func _select_gefecht_troop(troop_id: String) -> void:
+	_gefecht_troop_id = troop_id
+	for id: String in _gefecht_troop_buttons.keys():
+		var button := _gefecht_troop_buttons[id] as Button
+		var base_title := String(button.get_meta("troop_title", button.text))
+		button.text = "[ %s ]" % base_title if id == troop_id else base_title
+	if _gefecht_preview_panel != null:
+		var text := "eigenes Team" if troop_id.is_empty() else "Vorlage „%s“" % String(GEFECHT_TROOP_TITLES.get(troop_id, troop_id))
+		_gefecht_preview_panel.call("set_troop_text", text)
+
+
+func _ensure_gefecht_preview_panel() -> void:
+	if _gefecht_preview_panel != null:
+		return
+	_gefecht_preview_panel = load("res://scripts/ui/skirmish_map_preview_panel.gd").new()
+	var rail := get_node_or_null("MenuRail") as Control
+	_gefecht_preview_panel.position = Vector2((rail.offset_right if rail != null else 520.0) + 16.0, 40.0)
+	add_child(_gefecht_preview_panel)
+	_gefecht_preview_panel.connect("start_requested", _on_gefecht_start_requested)
+
+
+func _on_gefecht_start_requested() -> void:
+	if _gefecht_map_path.is_empty():
+		return
+	_start_skirmish(_gefecht_troop_id)
 
 
 func _refresh_gefecht_map_buttons() -> void:
@@ -4522,6 +4570,8 @@ func _set_section_open(section: String) -> void:
 			sub_menu.visible = key == section
 		if button != null:
 			button.set_pressed_no_signal(key == section)
+	if _gefecht_preview_panel != null:
+		_gefecht_preview_panel.visible = section == "gefecht"
 	if section == "save_load":
 		_refresh_save_state_entries()
 	if _status_label != null:

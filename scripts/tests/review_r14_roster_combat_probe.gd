@@ -86,6 +86,7 @@ func _run()->void:
  var preset:Button=menu.find_child("SkirmishPreset_"+preset_id,true,false)
  if not check(is_instance_valid(preset) and not preset.disabled and String(menu.call("get_gefecht_map_path"))==MAP,"normal menu selects authored GM02 and "+preset_id+" preset"): await finish(); return
  preset.pressed.emit()
+ menu.find_child("GefechtStartButton", true, false).pressed.emit()
  if not await _wait("normal skirmish flow",func():return current_scene!=null and current_scene.scene_file_path==META,35.0): await finish(); return
  var flow:Node=current_scene
  if not await _wait("real selected mission",func():return is_instance_valid(flow) and is_instance_valid(flow.call("get_active_mission")),90.0): await finish(); return

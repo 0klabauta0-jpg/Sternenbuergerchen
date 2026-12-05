@@ -108,6 +108,7 @@ func _run() -> void:
 	gefecht_button.pressed.emit()
 	check(menu.get_main_menu_snapshot().open_section == "gefecht" and menu.find_child("SkirmishOwnTeam", true, false).is_visible_in_tree(), "Gefecht unfolds its entries in place")
 	menu.find_child("SkirmishOwnTeam", true, false).pressed.emit()
+	menu.find_child("GefechtStartButton", true, false).pressed.emit()
 	check(contract.consume_start(self).mode == "skirmish", "Gefecht own-team start requests Skirmish")
 	check(menu.get_main_menu_snapshot().pending_tip_context == "gefecht", "Gefecht start passes the gefecht tip context")
 	await _frames(3)
