@@ -133,6 +133,8 @@ func _test_communication_and_return_to_plan() -> void:
 	_assert(str(event.get("event_id", "")) == str(breakout.get("event_id", "")), "Communication event keeps breakout event ID")
 	_assert(str(event.get("event_type", "")) == "cannot_execute", "Blocked route produces cannot_execute communication")
 	_assert(str(event.get("fireteam_id", "")) == "gold", "Communication event carries fireteam")
+	# Review KE4 (04.12.): die Detailzeile (Ursache | Klasse | Urteil | Funkguete) erreicht das Ereignis.
+	_assert(not str(breakout.get("detail_text", "")).is_empty() and str(event.get("detail_text", "")) == str(breakout.get("detail_text", "")), "Communication event keeps the breakout detail line")
 	var returned: Dictionary = Dictionary(BREAKOUT_RESOLVER_SCRIPT.call("mark_return_to_plan", breakout, {"reason": "route_clear", "now_msec": 1500}))
 	_assert(str(returned.get("status", "")) == "returned_to_plan", "Auto-adapt breakout can return to plan")
 	_assert(bool(returned.get("resolved", false)), "Returned breakout is resolved")

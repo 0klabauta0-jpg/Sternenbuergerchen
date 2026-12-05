@@ -36,6 +36,8 @@ var _last_reject_reason: String = ""
 ## Je angepasstem Knoten: Ref, vorheriger und gesetzter process_mode (Rueckgabe nur, wenn niemand ihn inzwischen geaendert hat).
 var _adjusted_nodes: Array = []
 var _indicator: Node = null
+## Haelt die manuelle Pause den Baum gerade an? Auf Clients ohne Spielwelt nicht (Review KE3), dort bleibt nur der Host-Stand.
+var _manual_applied: bool = false
 ## Nur Verifier: zweite Instanz in einem eigenen Mehrspielerbereich desselben Prozesses, die den gemeinsamen Baum nicht anhalten darf.
 var drives_scene_tree: bool = true
 
@@ -67,8 +69,16 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	# Keine Spielwelt mehr (Hauptmenue, Lobby): eine manuelle Pause darf Menues nie eingefroren zuruecklassen.
-	if _manual and drives_scene_tree and not has_world_context():
+	if not _manual or not drives_scene_tree:
+		return
+	var world: bool = has_world_context()
+	if _is_network_client():
+		# Review KE3: Der Client behaelt den Stand des Hosts (Ladebild, Szenenwechsel) und haelt seinen Baum erst an,
+		# wenn die Spielwelt da ist; ohne Spielwelt laufen seine Menues weiter. Nur der Host beendet die Pause.
+		if world != _manual_applied:
+			_apply_tree_state()
+	elif not world:
+		# Keine Spielwelt mehr (Hauptmenue, Lobby): eine manuelle Pause darf Menues nie eingefroren zuruecklassen.
 		_set_manual(false, 0, "")
 
 
@@ -91,7 +101,12 @@ func is_manually_paused() -> bool:
 
 ## Steht die Welt (manuelle Pause oder Systemhalt)?
 func is_world_halted() -> bool:
-	return _manual or not _holds.is_empty()
+	return _manual_takes_effect() or not _holds.is_empty()
+
+
+## Die manuelle Pause wirkt, ausser auf einem Client, der gerade keine Spielwelt hat (Review KE3).
+func _manual_takes_effect() -> bool:
+	return _manual and (not _is_network_client() or has_world_context())
 
 
 func has_world_context() -> bool:
@@ -239,11 +254,14 @@ func _apply_tree_state() -> void:
 	elif not halted and _halted_since_msec >= 0:
 		_halted_total_msec += now - _halted_since_msec
 		_halted_since_msec = -1
-	# Nur die manuelle Pause haelt Planen und Menues offen; Systemhalte stoppen wie bisher den ganzen Baum.
-	# Anheben vor dem Anhalten: can_process() zeigt dann noch, ob der Knoten ueberhaupt laeuft (nicht DISABLED).
-	if _manual and _adjusted_nodes.is_empty():
+	_manual_applied = _manual_takes_effect()
+	# Nur die manuelle Pause haelt Planen und Menues offen; Systemhalte stoppen wie bisher den ganzen Baum, auch waehrend
+	# einer manuellen Pause (Review KE5): dann werden angehobene Knoten zurueckgesetzt und nach dem Halt neu angehoben.
+	# Anheben vor dem Anhalten; ob ein Knoten ueberhaupt laeuft (nicht DISABLED), prueft _runs_while_unpaused().
+	var lift_wanted: bool = _manual_applied and _holds.is_empty()
+	if lift_wanted and _adjusted_nodes.is_empty():
 		_lift_presentation_nodes()
-	elif not _manual and not _adjusted_nodes.is_empty():
+	elif not lift_wanted and not _adjusted_nodes.is_empty():
 		_restore_adjusted_nodes()
 	get_tree().paused = halted
 
@@ -264,17 +282,30 @@ func _lift_presentation_nodes() -> void:
 	# Erst pruefen, dann schalten: das Anheben eines Elternknotens darf die Pruefung der Kinder nicht veraendern.
 	var lift: Array = []
 	for node in presentation:
-		if is_instance_valid(node) and node.is_inside_tree() and node.can_process() and node.process_mode != Node.PROCESS_MODE_ALWAYS:
+		if is_instance_valid(node) and node.is_inside_tree() and _runs_while_unpaused(node) and node.process_mode != Node.PROCESS_MODE_ALWAYS:
 			lift.append(node)
 	var hold: Array = []
 	for node_variant in world:
 		var node := node_variant as Node
-		if node != null and node.is_inside_tree() and node.can_process() and node.process_mode == Node.PROCESS_MODE_INHERIT:
+		if node != null and node.is_inside_tree() and _runs_while_unpaused(node) and node.process_mode == Node.PROCESS_MODE_INHERIT:
 			hold.append(node)
 	for node in lift:
 		_adjust(node, Node.PROCESS_MODE_ALWAYS)
 	for node in hold:
 		_adjust(node, Node.PROCESS_MODE_PAUSABLE)
+
+
+## Wie can_process() bei laufendem Baum. Nach einem Systemhalt steht der Baum beim Wiederanheben schon (Review KE5).
+static func _runs_while_unpaused(node: Node) -> bool:
+	var current: Node = node
+	while current != null:
+		var mode: int = current.process_mode
+		if mode == Node.PROCESS_MODE_DISABLED or mode == Node.PROCESS_MODE_WHEN_PAUSED:
+			return false
+		if mode != Node.PROCESS_MODE_INHERIT:
+			return true
+		current = current.get_parent()
+	return true
 
 
 func _adjust(node: Node, mode: int) -> void:

@@ -242,6 +242,10 @@ static func build_communication_event(breakout: Dictionary, options: Dictionary 
 	var copy_trigger_override: String = str(options.get("copy_trigger_override", "")).strip_edges()
 	if not copy_trigger_override.is_empty():
 		event_context["copy_trigger"] = copy_trigger_override
+	# Review KE4: Die Detailzeile (Ursache | Klasse | Urteil | Funkguete) gibt der Aufrufer mit; der Funksatz bleibt die Kurzzeile.
+	var detail_text: String = str(breakout.get("detail_text", "")).strip_edges()
+	if not detail_text.is_empty():
+		event_context["detail_text"] = detail_text
 	for key in Dictionary(options.get("event_context_extra", {})).keys():
 		event_context[key] = Dictionary(options.get("event_context_extra", {}))[key]
 	return Dictionary(TACTICAL_COMMUNICATION_RESOLVER_SCRIPT.call("build_event", event_type, event_context, options))

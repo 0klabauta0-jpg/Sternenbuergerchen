@@ -12,7 +12,6 @@ var _dedupe_keys: Dictionary = {}
 var _revision: int = 0
 var _projection_index_revision: int = -1
 var _projection_index: Array = []
-var _projection_entries_by_id: Dictionary = {}
 var _projection_authoritative_by_id: Dictionary = {}
 const PROJECTION_DELTA_HISTORY_LIMIT := 64
 var _projection_delta_history: Array = []
@@ -256,7 +255,6 @@ func get_projection_window(groups: Array, offset: int, limit: int, expected_revi
 func _ensure_projection_index() -> void:
 	if _projection_index_revision == _revision: return
 	_projection_index.clear()
-	_projection_entries_by_id.clear()
 	# Gleiche Zeitstempel wie get_snapshot(newest_first=true): IDs aufsteigend.
 	var last := _entries.size() - 1
 	while last >= 0:
@@ -265,10 +263,7 @@ func _ensure_projection_index() -> void:
 		while first > 0 and int(_entries[first - 1].get("created_msec", 0)) == timestamp:
 			first -= 1
 		for index in range(first, last + 1):
-			var entry: Dictionary = _entries[index]
-			var id := String(entry.get("event_id", ""))
-			_projection_entries_by_id[id] = entry
-			_projection_index.append(_projection_metadata(entry))
+			_projection_index.append(_projection_metadata(_entries[index]))
 		last = first - 1
 	_projection_index_revision = _revision
 

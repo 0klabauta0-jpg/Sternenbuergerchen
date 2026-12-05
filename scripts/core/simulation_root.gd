@@ -8390,6 +8390,8 @@ var _air_role_elapsed := 0.0
 var _air_sortie_serial := 0
 ## Blocker 0.1 (30.11.2026): Landeaufrufe, die fuer nach dem Tick vorgemerkt sind (craft_id -> true). Nur Laufzeit, kein Speicherformat.
 var _air_landing_calls_queued: Dictionary = {}
+## Review KE6: craft_id -> Tick des letzten verzoegerten Landeversuchs (hoechstens einer je Tick; danach wiederholt der Takt).
+var _air_landing_retry_tick: Dictionary = {}
 var _air_role_data_cache: Dictionary = {}
 const AIR_GROUND_DISPERSION = preload("res://scripts/mission/air_support_dispersion.gd")
 const AIR_GROUND_ADAPTER = preload("res://scripts/mission/air_support_ground_adapter.gd")
@@ -9581,10 +9583,14 @@ func _air_try_return_landing(craft_id: String) -> void:
 	if not landed.get("ok", false) and String(landed.get("reason", "")) == "hex_clock_unsynced":
 		# Blocker 0.1: Mitten im Tick laeuft die Bodenuhr (hex_ground) einen Takt hinterher; can_block_hex_ground_cells lehnt dann jede Landung ab
 		# und das Schiff haengte ewig ueber der Landezone. Das ist keine belegte Landezone: die Landung nach dem Tick wiederholen (dann ist die Uhr gleich).
-		if not _air_landing_calls_queued.has(craft_id):
+		# Review KE6: hoechstens ein verzoegerter Versuch je Tick. Bliebe die Uhr ausserhalb des Ticks ungleich, reihte sich der Aufruf
+		# sonst im selben Nachrichtenlauf endlos neu ein und das Spiel stuende; der 0,2-s-Takt versucht es danach ohnehin wieder.
+		if not _air_landing_calls_queued.has(craft_id) and int(_air_landing_retry_tick.get(craft_id, -1)) != tick_counter:
+			_air_landing_retry_tick[craft_id] = tick_counter
 			_air_landing_calls_queued[craft_id] = true
 			call_deferred("_air_try_return_landing", craft_id)
 		return
+	_air_landing_retry_tick.erase(craft_id)
 	if not landed.get("ok", false) and String(landed.get("reason", "")) == "ground_landing_occupied" and not bool(sortie.get("landing_blocked_reported", false)):
 		sortie["landing_blocked_reported"] = true
 		_air_emit_role_event(craft_id, "landing_blocked", "Landezone belegt; das Schiff wartet über der Landezone.")
