@@ -93,4 +93,27 @@ Je Prüfer `<godot> --headless --path . -s res://scripts/tests/<name>.gd` mit `A
 
 ## Ergebnis
 
-Wird nach der Umsetzung ergänzt.
+Umgesetzt am 05.12.2026. Jeder Lauf headless in eigenem Wegwerfprofil; „vorher“ mit dem Code aus Commit `f5c47ccbc`, „nachher“ mit dem umgesetzten Stand.
+
+| Verifier | Vorher | Nachher |
+|---|---|---|
+| `playtest_einsatz_rueckweg_verifier` | `passed=47 failed=12 offen=0`, Exit 1 (rot: 0, B, C) | `passed=66 failed=0 offen=0`, Exit 0 |
+| `homebase_shell_verifier` | 106/0, Exit 0 | 107/0, Exit 0 (neue Prüfung: Eintrag oben, ohne Einsatz unsichtbar) |
+| `star_map_o9_verifier` | 222/0 | 222/0 |
+| `star_map_ui_verifier` | 146/0 | 146/0 |
+| `review_v4_star_map_verifier` | 77/0 | 77/0 |
+| `playtest_schiff_ohne_lz_lage_verifier` | 8/0 | 8/0 |
+| `mission_hud_o10_verifier` | 298 Prüfungen, 0 Fehler | 298 Prüfungen, 0 Fehler |
+| `review_r13_event_log_verifier` | 43/0 | 43/0 |
+| `homebase_menu_layout_verifier` | vorbestehend kaputt (FAIL „Datenterminal“, SCRIPT ERROR Zeile 290, hängt) | unverändert gleich; beobachtete Leiste enthält den unsichtbaren Eintrag „Zum Einsatz“ nicht |
+
+In keinem Nachherlauf steht `SCRIPT ERROR` oder `Parse Error` (außer dem vorbestehenden in `homebase_menu_layout_verifier`). Die RID-Leak-Meldungen am Ende von `homebase_shell_verifier` stehen vorher wie nachher.
+
+Bildbeleg (sichtbar, Forward+/Vulkan, 1280×720, Probe `scripts/tests/einsatz_rueckweg_capture.gd`):
+
+- `docs/qa/einsatz_rueckweg_20261205/01_basisleiste_zum_einsatz_1280x720.png`: Basisansicht nach „Basis“ aus der Einsatzleiste. „Zum Einsatz“ steht als oberster Eintrag der ausgeklappten Basisleiste über „Smart Mobile“. Rechts oben „Entermesser 1 · Im Einsatz“.
+- `docs/qa/einsatz_rueckweg_20261205/02_sternkarte_marker_1280x720.png`: Sternkarte in der Basis. Unter dem Ortsschild „Aschental“ steht die grün umrandete Plakette „● Einsatz läuft · 1 Trupp · 1 Schiff“. Rechts im Ortspanel der grüne Block „Aschental · Einsatz läuft · 1 Trupp · 1 Schiff“ mit „Auftrag: Satellitendaten bergen“, „Trupps: FT1 (2)“, „Schiffe: Entermesser 1“ und dem Knopf „Zum Einsatz: Aschental“; darunter weiter „Ansehen: Aschental“.
+
+Beobachtungen im Bild, nicht Teil dieses Tasks: Der Tutorialhinweis „Mission 1 · Schritt 13/24“ verdeckt in beiden Aufnahmen die Mitte oben; die Kopfzeile nennt „0 Schiffe, 1 unterwegs“, obwohl das Schiff am Einsatzort gelandet ist.
+
+Offen bleibt: Besatzung fliegender Schiffe (siehe Risiken), eine echte Einsatzgruppe (gibt es im Datenmodell nicht) und eine sichtbare Prüfung der eigenständigen Sternkarte außerhalb der Basis (nur über denselben `StarMapScreen` abgedeckt).
