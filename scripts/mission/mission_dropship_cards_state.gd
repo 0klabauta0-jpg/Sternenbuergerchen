@@ -105,8 +105,18 @@ func set_craft_id(value: String) -> void:
 ## Auswahl aufheben, weil das ausgewaehlte Schiff ausgemustert wurde: kein Schiff, Flugstand "ready", keine LZ.
 func clear_selection_after_retire() -> void:
 	craft_id = ""
+	source = ""
+	display_name = ""
+	title_text = ""
+	texture_path = ""
+	pilot_text = ""
+	pilot_unit_id = ""
+	pilot_display_name = ""
+	pilot_portrait_path = ""
 	state = "ready"
 	has_lz = false
+	requested = false
+	passenger_count = 0
 
 
 ## Identitaet und Flugstand aus einer Karte laden (Auswahlwechsel, Host-Snapshot, Planung).

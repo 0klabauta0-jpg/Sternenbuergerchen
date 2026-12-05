@@ -61,6 +61,7 @@ func poll_due(delta: float, interval: float) -> bool:
 	return true
 
 
+## MC8: Ungenutzt im Spielcode (Stand 05.12.2026, nur Pruefer rufen es auf); bewusst nicht geloescht.
 func reset() -> void:
 	_detached_units.clear()
 	_pending_direct_moves.clear()

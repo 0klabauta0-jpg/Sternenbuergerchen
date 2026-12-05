@@ -97,13 +97,13 @@ func _scene_section() -> void:
 	_assert(String(_card(cards, "dropship_1").get("approach_style", "")) == "aggressiv" and String(_card(cards, "dropship_1").get("arrival_mode", "")) == "circle", "Schiff 1 traegt Stil und Ankunft")
 	_assert(String(_card(cards, "dropship_2").get("approach_style", "normal")) == String(before2.get("approach_style", "normal")) and String(_card(cards, "dropship_2").get("arrival_mode", "land")) == String(before2.get("arrival_mode", "land")), "Schiff 2 bleibt bei Aenderungen an Schiff 1 unveraendert")
 
-	# Auswahl wechseln: Befehl fuer Schiff 2 waehlt Schiff 2 aus, die Karten bleiben getrennt.
+	# MC4: Ein bestaetigter Befehl fuer Schiff 2 laesst die eigene Auswahl (Schiff 1) stehen; die Karten bleiben getrennt.
 	_assert(_cmd(c, "set_dropship_approach_path", "dropship_2", "gold", {"approach_path": "tief"}), "Schiff 2: Anflugart setzen")
-	_assert(_selected(c) == "dropship_2", "Auswahl wechselt auf Schiff 2 (%s)" % _selected(c))
+	_assert(_selected(c) == "dropship_1", "Auswahl bleibt auf Schiff 1 (%s)" % _selected(c))
 	cards = _planning_cards(c)
 	_assert(String(_card(cards, "dropship_2").get("approach_path", "")) == "tief" and String(_card(cards, "dropship_1").get("approach_style", "")) == "aggressiv" and String(_card(cards, "dropship_1").get("arrival_mode", "")) == "circle", "Auswahlwechsel aendert Schiff 1 nicht")
 	var planning: Dictionary = Dictionary(c.call("get_planning_state"))
-	_assert(Vector2(planning.get("lz_position", Vector2.ZERO)).is_equal_approx(LZ2), "Planungs-LZ folgt der Auswahl (Schiff 2)")
+	_assert(Vector2(planning.get("lz_position", Vector2.ZERO)).is_equal_approx(LZ1), "Planungs-LZ bleibt bei der Auswahl (Schiff 1)")
 
 	# LZ setzen und loeschen je Schiff.
 	var new_lz := Vector2(500.0, 260.0)
@@ -113,7 +113,7 @@ func _scene_section() -> void:
 	_assert(_cmd(c, "clear_lz", "dropship_2", "gold"), "Schiff 2: LZ loeschen")
 	cards = _planning_cards(c)
 	_assert(not bool(_card(cards, "dropship_2").get("has_lz_position", true)) and bool(_card(cards, "dropship_1").get("has_lz_position", false)), "LZ geloescht nur bei Schiff 2")
-	_assert(not bool(Dictionary(c.call("get_planning_state")).get("has_lz_position", true)), "Planungszustand: ausgewaehltes Schiff hat keinen LZ")
+	_assert(bool(Dictionary(c.call("get_planning_state")).get("has_lz_position", false)), "Planungszustand: ausgewaehltes Schiff 1 behaelt seinen LZ")
 	_assert(_cmd(c, "set_dropship_approach", "dropship_1", "blue", {"approach_angle": "SW"}), "Schiff 1: Anflugwinkel setzen")
 	_assert(_selected(c) == "dropship_1" and String(_card(_planning_cards(c), "dropship_1").get("approach_angle", "")) == "SW", "Auswahl zurueck auf Schiff 1, Winkel SW")
 	planning = Dictionary(c.call("get_planning_state"))

@@ -356,6 +356,10 @@ func _normalize_mission_drop_cards(value: Variant) -> Array:
 		var next_angle: String = String(source.get("next_approach_angle", "")).strip_edges().to_upper()
 		if next_angle in ["NW", "NE", "SW", "SE"]:
 			card["next_approach_angle"] = next_angle
+		# Folgeflugwahl Landezone und Bereitstellung (MC5): wie der Winkel nur bei laufender Folge vorhanden.
+		_copy_bool_if_present(source, card, "next_has_lz_position")
+		_copy_position_if_present(source, card, "next_lz_position")
+		_copy_bool_if_present(source, card, "next_drop_ship_staged")
 		_copy_string_if_present(source, card, "display_name")
 		_copy_string_if_present(source, card, "title_text")
 		_copy_string_if_present(source, card, "source")

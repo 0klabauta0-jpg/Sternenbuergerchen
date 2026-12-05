@@ -364,6 +364,7 @@ func set_extraction_timing(poll: float, elapsed: float) -> void:
 	_campaign_extraction_elapsed = elapsed
 
 
+## MC8: Ungenutzt im Spielcode (Stand 05.12.2026, nur Pruefer rufen es auf); bewusst nicht geloescht.
 func reset() -> void:
 	_ground_transfers_by_unit.clear()
 	_embarked_unit_ids = {}

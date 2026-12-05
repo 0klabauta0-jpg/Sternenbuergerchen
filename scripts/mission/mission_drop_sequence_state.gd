@@ -256,6 +256,7 @@ func replace_parallel(values: Dictionary) -> void:
 	parallel_by_craft = values
 
 
+## MC8: Ungenutzt im Spielcode (Stand 05.12.2026, nur Pruefer rufen es auf); bewusst nicht geloescht.
 func reset() -> void:
 	clear()
 	embarked_unit_ids = {}

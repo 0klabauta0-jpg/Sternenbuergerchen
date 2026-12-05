@@ -3012,6 +3012,11 @@ func _advance_network_dropship_pending(delta: float) -> void:
 	var expired: Array = advanced.get("expired", [])
 	if not expired.is_empty():
 		_last_command_text = NETWORK_COMMAND_RECEIPTS.timeout_line(String(expired[expired.size() - 1]))
+	if not Array(advanced.get("expired_fireteams", [])).is_empty():
+		# Abgelaufener Truppbefehl: Befehlszeile wie bei Schiffen (Text kommt aus der Quittungsverwaltung).
+		var fireteam_timeout_line: String = String(_network_command_receipts.fireteam_feedback().get("compact_line", ""))
+		if not fireteam_timeout_line.is_empty():
+			_last_command_text = fireteam_timeout_line
 	if bool(advanced.get("changed", false)):
 		_update_ui()
 
@@ -3036,7 +3041,19 @@ func _on_authoritative_dropship_command_committed(command: Dictionary) -> void:
 	apply_authoritative_dropship_command(command)
 
 
+## MC4: Ein bestaetigter Befehl fuer ein anderes Schiff darf die eigene Kartenauswahl nicht umschalten.
 func apply_authoritative_dropship_command(command: Dictionary) -> bool:
+	var previous_craft_id: String = _cards.craft_id.strip_edges()
+	var applied: bool = _apply_authoritative_dropship_command_to_selection(command)
+	var target_craft_id: String = String(command.get("craft_id", "")).strip_edges()
+	if applied and not previous_craft_id.is_empty() and previous_craft_id != _cards.craft_id.strip_edges() and previous_craft_id != target_craft_id:
+		_select_mission_dropship_craft(previous_craft_id, false, false)
+		_refresh_button_state()
+		_update_ui()
+	return applied
+
+
+func _apply_authoritative_dropship_command_to_selection(command: Dictionary) -> bool:
 	var command_type: String = String(command.get("command_type", "")).strip_edges().to_lower()
 	var craft_id: String = String(command.get("craft_id", "")).strip_edges()
 	var fireteam_id: String = String(command.get("fireteam_id", "")).strip_edges().to_lower()
