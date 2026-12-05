@@ -39,6 +39,9 @@ const KEY_ACTIONS := {"MoveButton": "tactical_issue_move", "TakeButton": "tactic
 const KEY_WORDS := {"Delete": "Entf", "Escape": "Esc", "Space": "Leer", "Enter": "Enter", "Tab": "Tab"}
 ## Zeichen-Knöpfe der Truppkarten-Kopfzeile (O10 Runde 2).
 const ICON_BUTTON := 28.0
+## Paket F „Kamera zum Trupp“: Zeichen-Knopf in der Kopfzeile der Truppkarte (Taste Pos1, Aktion tactical_camera_focus_fireteam).
+const CAMERA_FOCUS_BUTTON := "A5CameraFocusButton"
+const CAMERA_FOCUS_TOOLTIP := "Kamera zum Trupp (Pos1). Nochmal: nächster Trupp"
 ## Tastenkappe: Mindestgröße (O10 Runde 2).
 const KEY_CAP_MIN := Vector2(24, 20)
 
@@ -738,7 +741,7 @@ static func _layout_selected_team_controls(controller: Node, team: PanelContaine
 	THEME.style_section_heading(identity, font_size + 2)
 	identity.max_lines_visible = 1
 	identity.add_theme_color_override("font_color", THEME.COLOR_BORDER_SELECTED)
-	_place(identity, Rect2(rect.position + Vector2(10, 8), Vector2(rect.size.x - 20 - 3 * (ICON_BUTTON + 4), 26)))
+	_place(identity, Rect2(rect.position + Vector2(10, 8), Vector2(rect.size.x - 20 - 4 * (ICON_BUTTON + 4), 26)))
 	var summary := _ensure_label(team, "A5TeamSummary", font_size - 1)
 	summary.max_lines_visible = 1
 	_place(summary, Rect2(params.position + Vector2(8, inset), Vector2(336, 24)))
@@ -755,7 +758,12 @@ static func _layout_selected_team_controls(controller: Node, team: PanelContaine
 	selector.add_theme_font_size_override("font_size", font_size)
 	_place(selector, Rect2(params.position + Vector2(100, inset + 82), Vector2(244, 28)))
 	# O10 Runde 2: Kopfzeile von rechts als Zeichen-Knöpfe 28 x 24 mit Tooltip statt gequetschter Wörter:
-	# „Alle Trupps" (squad) | Details (details) | Funk (funk; Darstellung über MissionShellHud.style_funk_switch).
+	# „Alle Trupps" (squad) | Details (details) | Funk (funk; Darstellung über MissionShellHud.style_funk_switch)
+	# | Paket F: Kamera zum Trupp (ziel).
+	var camera_focus := team.get_node_or_null(CAMERA_FOCUS_BUTTON) as Button
+	if camera_focus != null:
+		_style_icon_button(camera_focus, "ziel")
+		_place(camera_focus, Rect2(rect.position + Vector2(rect.size.x - 8 - 4 * ICON_BUTTON - 12, 8), Vector2(ICON_BUTTON, 24)))
 	var details := team.get_node("A5DetailsButton") as Button
 	_style_icon_button(details, "details")
 	_place(details, Rect2(rect.position + Vector2(rect.size.x - 8 - 2 * ICON_BUTTON - 4, 8), Vector2(ICON_BUTTON, 24)))
@@ -869,6 +877,15 @@ static func _ensure_team_controls(controller: Node, team: PanelContainer, layer:
 		team.add_child(button)
 		THEME.style_command_button(button)
 		button.add_theme_font_size_override("font_size", 12)
+	if team.get_node_or_null(CAMERA_FOCUS_BUTTON) == null and controller.has_method("_on_camera_focus_fireteam_pressed"):
+		var camera_button := Button.new()
+		camera_button.name = CAMERA_FOCUS_BUTTON
+		camera_button.text = "Kamera zum Trupp"
+		camera_button.tooltip_text = CAMERA_FOCUS_TOOLTIP
+		camera_button.focus_mode = Control.FOCUS_NONE
+		camera_button.pressed.connect(Callable(controller, "_on_camera_focus_fireteam_pressed"))
+		team.add_child(camera_button)
+		THEME.style_command_button(camera_button)
 	if layer.get_node_or_null("A5TeamDetailsPopup") == null:
 		var popup := PopupPanel.new()
 		popup.name = "A5TeamDetailsPopup"

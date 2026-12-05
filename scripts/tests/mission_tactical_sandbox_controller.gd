@@ -300,12 +300,17 @@ const TACTICAL_COMMUNICATION_BUBBLE_MIN_VISIBLE_FRAMES: int = 12
 
 const ALL_FIRETEAM_LABEL: String = "ALL"
 const APPROACH_ANGLES: PackedStringArray = ["NW", "NE", "SW", "SE"]
-const HOTKEY_LEGEND: String = "LMB Select | RMB Order/Area | Shift+RMB Append | Ctrl+LMB Add | MMB Camera | Q/E Camera | Tab Team | B Breach | C Fire Arc | L LOS | Del Order | T Sort | G GO | V Thoughts"
+const HOTKEY_LEGEND: String = "LMB Select | RMB Order/Area | Shift+RMB Append | Ctrl+LMB Add | MMB Camera | Q/E Camera | Tab Team | B Breach | C Fire Arc | L LOS | Del Order | T Sort | G GO | V Thoughts | Pos1 Kamera zum Trupp"
 const ACTION_SELECT: StringName = &"tactical_select"
 const ACTION_SELECT_ADDITIVE: StringName = &"tactical_select_additive"
 const ACTION_ORDER: StringName = &"tactical_order"
 const ACTION_ORDER_APPEND: StringName = &"tactical_order_append"
 const ACTION_CYCLE_FIRETEAM_NEXT: StringName = &"tactical_cycle_fireteam_next"
+## Paket F „Kamera zum Trupp“ (Pos1), docs/tasks/PAKET_F_KAMERA_ZUM_TRUPP_2026_12_05.md.
+const ACTION_CAMERA_FOCUS_FIRETEAM: StringName = &"tactical_camera_focus_fireteam"
+const FIRETEAM_CAMERA_FOCUS = preload("res://scripts/mission/fireteam_camera_focus.gd")
+## Fokus gilt als „noch auf dem Trupp“, solange er weniger als so viele Felder vom letzten Ziel abweicht.
+const CAMERA_FOCUS_STILL_TILES: float = 0.75
 const ACTION_CYCLE_FIRETEAM_PREVIOUS: StringName = &"tactical_cycle_fireteam_previous"
 const ACTION_EXECUTE_ORDERS: StringName = &"tactical_execute_orders"
 const ACTION_DELETE_ORDER: StringName = &"tactical_delete_order"
@@ -542,6 +547,9 @@ var _current_arrival_mode: String:
 	set(value):
 		_cards.set_arrival_mode(value)
 var _selected_fireteam_ids: PackedStringArray = []
+## Paket F: zuletzt angefahrener Trupp und Fokusziel im Raster (nur Darstellungsmerker fürs Durchschalten).
+var _camera_focus_last_fireteam_id: String = ""
+var _camera_focus_last_grid: Vector2 = Vector2.INF
 var _default_fireteam_selection_initialized: bool = false
 var _focused_fireteam_id: String = ""
 var _fire_sector_overlay_enabled: bool = false
@@ -1368,6 +1376,11 @@ func get_mission_dropship_runtime_performance_snapshot() -> Dictionary:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	# Kamera ist Darstellung: „Kamera zum Trupp“ gilt auch, wenn gerade nicht geplant werden darf.
+	if event is InputEventKey and event.is_action_pressed(ACTION_CAMERA_FOCUS_FIRETEAM, false, true) and not _has_tactical_ui_focus():
+		focus_camera_on_next_fireteam()
+		get_viewport().set_input_as_handled()
+		return
 	if not _can_edit_planning():
 		return
 
@@ -22902,6 +22915,38 @@ func _try_select_fireteam_from_map_click(screen_position: Vector2, ctrl_pressed:
 		_last_command_text = "SELECT %s" % _get_fireteam_name().to_upper()
 	_update_ui()
 	return true
+
+
+## Paket F „Kamera zum Trupp“: fährt die Kamera zum gewählten Trupp (ohne Auswahl zum ersten); steht sie schon dort,
+## zum nächsten. Ein Trupp außerhalb der Auswahl wird gewählt wie beim Klick auf die Truppkarte. Ohne Trupp: nichts.
+## Gibt den angefahrenen Trupp zurück ("" ohne Ziel).
+func focus_camera_on_next_fireteam() -> String:
+	var view = _get_primary_3d_view()
+	if view == null or not view.has_method("glide_focus_to_world_position"):
+		return ""
+	var fireteam_ids: PackedStringArray = []
+	for fireteam_id_variant in _get_displayable_fireteam_ids():
+		var fireteam_id: String = String(fireteam_id_variant).strip_edges().to_lower()
+		if not fireteam_id.is_empty() and not fireteam_ids.has(fireteam_id) and _get_selection_anchor_for_fireteam(fireteam_id) != null:
+			fireteam_ids.append(fireteam_id)
+	var still_there: bool = false
+	if _camera_focus_last_grid != Vector2.INF:
+		still_there = bool(view.call("is_focus_gliding")) or Vector2(view.call("get_camera_focus_grid_position")).distance_to(_camera_focus_last_grid) < CAMERA_FOCUS_STILL_TILES
+	var target_id: String = FIRETEAM_CAMERA_FOCUS.pick_target(fireteam_ids, _selected_fireteam_ids, _camera_focus_last_fireteam_id, still_there)
+	if target_id.is_empty():
+		return ""
+	var anchor := _get_selection_anchor_for_fireteam(target_id)
+	if anchor == null:
+		return ""
+	if not _selected_fireteam_ids.has(target_id):
+		_set_selected_fireteams(PackedStringArray([target_id]))
+	_camera_focus_last_fireteam_id = target_id
+	_camera_focus_last_grid = Vector2(view.call("glide_focus_to_world_position", anchor.global_position))
+	return target_id
+
+
+func _on_camera_focus_fireteam_pressed() -> void:
+	focus_camera_on_next_fireteam()
 
 
 func _focus_primary_view_on_selected_fireteams() -> bool:

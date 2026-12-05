@@ -318,6 +318,7 @@ static func get_input_action_descriptors() -> Array:
 		{"action": "tactical_camera_rotate_drag", "label": "Kamera drehen", "prompt": "Mittlere Maustaste ziehen"},
 		{"action": "tactical_camera_zoom_in", "label": "Kamera zoomen", "prompt": "Mausrad hoch"},
 		{"action": "tactical_camera_zoom_out", "label": "Kamera herauszoomen", "prompt": "Mausrad runter"},
+		{"action": "tactical_camera_focus_fireteam", "label": "Kamera zum Trupp", "prompt": "Pos1"},
 		{"action": "tactical_select", "label": "Auswahl", "prompt": "Linksklick / ziehen"},
 		{"action": "tactical_select_additive", "label": "Auswahl erweitern", "prompt": "Strg + Linksklick"},
 		{"action": "tactical_order", "label": "Befehl", "prompt": "Rechtsklick / ziehen"},

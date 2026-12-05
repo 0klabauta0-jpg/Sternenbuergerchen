@@ -403,6 +403,15 @@ func _check_mission(window_size: Vector2i, deep: bool) -> void:
 	_check(" ".join(stat_words).contains("Trupp") and " ".join(stat_words).contains("verwundet"), p + "Kopfzeile zeigt Zahlen des Einsatzes: " + ", ".join(stat_words))
 	var funk := team.get_node_or_null("A5FunkSwitch") as Button
 	_check(funk != null and funk.icon != null and absf(funk.size.x - SHELL.ICON_BUTTON) <= 1.0, p + "Funk an der Truppkarte als Zeichen-Knopf")
+	# Paket F: „Kamera zum Trupp“ als vierter Zeichen-Knopf links vom Funk, ohne Überdeckung, Tooltip mit Pos1.
+	var camera_focus := team.get_node_or_null("A5CameraFocusButton") as Button
+	var camera_ok: bool = camera_focus != null and camera_focus.visible and camera_focus.text.is_empty() and camera_focus.tooltip_text.contains("Pos1") and absf(camera_focus.size.x - SHELL.ICON_BUTTON) <= 1.0
+	if camera_ok and funk != null:
+		camera_ok = camera_focus.get_global_rect().end.x <= funk.get_global_rect().position.x + 0.5
+	var identity_label := team.get_node_or_null("A5TeamIdentity") as Control
+	if camera_ok and identity_label != null:
+		camera_ok = identity_label.get_global_rect().end.x <= camera_focus.get_global_rect().position.x + 0.5
+	_check(camera_ok, p + "Kamera zum Trupp als Zeichen-Knopf links vom Funk")
 	_check(outside.is_empty(), p + "nichts ragt aus dem Bild: " + ", ".join(outside.slice(0, 6)))
 	var map_rect: Rect2 = shell.call("map_rect")
 	var probe := map_rect.get_center()

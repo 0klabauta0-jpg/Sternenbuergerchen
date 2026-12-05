@@ -6,6 +6,7 @@ const TERRAIN_TILE_CATALOG_SCRIPT: GDScript = preload("res://scripts/terrain/ter
 const WEAPON_DATA_SCRIPT: GDScript = preload("res://scripts/core/weapon_data.gd")
 const E2_OBJECT_RULES_SCRIPT: GDScript = preload("res://scripts/terrain/e2_object_rules.gd")
 const TACTICAL_UI_THEME_SCRIPT: GDScript = preload("res://scripts/ui/tactical_ui_theme.gd")
+const UI_MOTION: GDScript = preload("res://scripts/ui/ui_motion.gd")
 const FOG_OF_WAR_MODE_CONTRACT_SCRIPT: GDScript = preload("res://scripts/core/fog_of_war_mode_contract.gd")
 const AUDIO_EVENT_BUS_SCRIPT: GDScript = preload("res://scripts/audio/audio_event_bus.gd")
 const CONTACT_DENSITY_OVERLAY_SCRIPT: GDScript = preload("res://scripts/tactical/visuals/contact_density_overlay.gd")
@@ -100,6 +101,8 @@ const TILE_THICKNESS: float = 0.035
 const HEIGHT_STEP: float = 0.5
 const OBJECT_HEIGHT_STEP: float = 0.42
 const CAMERA_DEFAULT_SIZE: float = 34.0
+## Paket F "Kamera zum Trupp": Dauer der weichen Fahrt (UiTokens.T_300).
+const FOCUS_GLIDE_SECONDS: float = 0.3
 const DEFAULT_CAMERA_PITCH_DEGREES: float = 40.0 # Approximately 35 degrees elevation in the existing offset projection.
 const CAMERA_MIN_SIZE: float = 5.5
 const CAMERA_MAX_SIZE: float = 120.0
@@ -1097,6 +1100,8 @@ var _world_labels: Array[Label3D] = []
 var _world_label_scale: float = 1.0
 var _half_tile_height: float = DEFAULT_HALF_TILE_HEIGHT
 var _focus_grid_position: Vector2 = Vector2.ZERO
+## Paket F: laufende Fahrt "Kamera zum Trupp" (nur Darstellung).
+var _focus_glide_tween: Tween = null
 var _camera_size: float = CAMERA_DEFAULT_SIZE
 var _camera_yaw_degrees: float = 45.0
 var _camera_pitch_degrees: float = DEFAULT_CAMERA_PITCH_DEGREES
@@ -2940,8 +2945,45 @@ func _serialize_mission_status_signature_value(value: Variant) -> String:
 
 
 func focus_world_position(world_position: Vector2) -> void:
+	_stop_focus_glide()
 	_focus_grid_position = _world_to_grid_float(world_position)
+	_clamp_focus_to_map()
 	_update_camera_transform()
+
+
+## Paket F „Kamera zum Trupp“: fährt den Kamerafokus kurz und weich zum Weltpunkt (Zoom bleibt, Kartenrand gilt).
+## Mit „Bewegungen reduzieren“ springt die Kamera sofort. Gibt das (begrenzte) Fokusziel im Raster zurück.
+func glide_focus_to_world_position(world_position: Vector2, duration: float = FOCUS_GLIDE_SECONDS) -> Vector2:
+	_stop_focus_glide()
+	var start: Vector2 = _focus_grid_position
+	_focus_grid_position = _world_to_grid_float(world_position)
+	_clamp_focus_to_map()
+	var target: Vector2 = _focus_grid_position
+	if UI_MOTION.is_reduced() or duration <= 0.0 or not is_inside_tree() or start.is_equal_approx(target):
+		_update_camera_transform()
+		return target
+	_focus_grid_position = start
+	_focus_glide_tween = create_tween()
+	# Läuft auch in der Pause: Umsehen ist erlaubt, solange die Welt steht.
+	_focus_glide_tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	_focus_glide_tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	_focus_glide_tween.tween_method(_set_focus_grid_for_glide, start, target, duration)
+	return target
+
+
+func is_focus_gliding() -> bool:
+	return _focus_glide_tween != null and _focus_glide_tween.is_valid() and _focus_glide_tween.is_running()
+
+
+func _set_focus_grid_for_glide(grid_position: Vector2) -> void:
+	_focus_grid_position = grid_position
+	_update_camera_transform()
+
+
+func _stop_focus_glide() -> void:
+	if _focus_glide_tween != null and _focus_glide_tween.is_valid():
+		_focus_glide_tween.kill()
+	_focus_glide_tween = null
 
 
 ## Bodenabstand zweier 2D-Weltpunkte in Metern (Feldmaßstab der Figuren). 2D-Weltpunkte sind Isometrie-Pixel, keine Meter.
@@ -3107,6 +3149,7 @@ func pan_camera(input_direction: Vector2, delta_seconds: float = 1.0) -> void:
 	var grid_delta: Vector2 = (right * input_direction.x + forward * input_direction.y) * CAMERA_PAN_UNITS_PER_SECOND * delta_seconds
 	if _uses_hex_grid():
 		grid_delta = HEX_GRID_SCRIPT.plane_to_axial(grid_delta)
+	_stop_focus_glide()
 	_focus_grid_position += grid_delta
 	_clamp_focus_to_map()
 	_update_camera_transform()
@@ -3209,6 +3252,7 @@ func pan_camera_between_screen_positions(previous_position: Vector2, current_pos
 
 
 func _translate_camera_world_delta(world_delta: Vector2) -> void:
+	_stop_focus_glide()
 	var focus_world: Vector2 = _grid_float_to_world(_focus_grid_position)
 	_focus_grid_position = _world_to_grid_float(focus_world + world_delta)
 	_clamp_focus_to_map()
