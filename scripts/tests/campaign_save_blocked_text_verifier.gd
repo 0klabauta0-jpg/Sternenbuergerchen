@@ -119,5 +119,7 @@ func _run() -> void:
 	_check(locked_own.contains("neu starten") and not locked_own.contains("zweite laufende") and locked_own.length() <= MAX_LENGTH, "gesperrter Spielstand, eigener Lauf nach Fehler: Satz raet zum Neustart")
 	_check(not locked_plain.is_empty() and locked_plain != locked_other and locked_plain != locked_own, "gesperrter Spielstand ohne bekannten Besitzer behaelt den allgemeinen Satz")
 	_check(PROJECTION.blocked_text("checkpoint_write_locked", "recent_unknown") == locked_plain and PROJECTION.blocked_text("checkpoint_write_locked", "home") == locked_plain, "unbekannter Besitzer und Basis-Zusatz liefern den allgemeinen Satz")
+	# K3 (B6), Quelltext-Pin: meta_layer_flow.gd reicht den Besitzer ("holder") als detail an die Projektion weiter (kein Spielstart).
+	_check(FileAccess.get_file_as_string("res://scripts/meta/meta_layer_flow.gd").contains('if reason == "checkpoint_write_locked": detail = String(result.get("holder", ""))'), "K3: Speicherweg reicht den Besitzer der Sperre an den Hinweis weiter")
 	print("CAMPAIGN_SAVE_BLOCKED_TEXT passed=%d failed=%d" % [_passed, _failed])
 	quit(1 if _failed else 0)
