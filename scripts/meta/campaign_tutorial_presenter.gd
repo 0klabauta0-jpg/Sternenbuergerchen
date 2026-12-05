@@ -56,9 +56,14 @@ var _hint_arrows: RefCounted
 ## the target is followed in _process at most every hint_update_interval_msec (find_child is not free).
 var _hint_facts: Dictionary = {}
 var _hint_root: Node
-var _avoid_msec: int = -1000000
-## Hinweis, fuer den die Ausweichflaechen zuletzt gerechnet wurden (Schrittwechsel umgeht die 0,5-s-Drossel).
+## HB4 (05.12.2026): Die Ausweichflaechen werden nur neu gerechnet, wenn sich ihr Anlass aendert (_avoid_context_key: Bildschirm,
+## Fenstergroesse, offene Fenster, Hinweisstand, Ziel des Pfeils) oder _avoid_dirty gesetzt ist; vorher lief ein Baumabstieg alle 0,5 s.
+var _avoid_dirty: bool = true
+var _avoid_context_key: String = ""
+## Hinweis, fuer den die Ausweichflaechen zuletzt gerechnet wurden (Schrittwechsel rechnet sofort neu).
 var _avoid_hint_id: String = ""
+## Zahl der Rechnungen der Ausweichflaechen (fuer Pruefer).
+var _avoid_compute_count: int = 0
 ## Zahl der beim letzten Rechnen der Ausweichflaechen betretenen Knoten (Review HB4, fuer Pruefer).
 var _avoid_scan_nodes: int = 0
 var _hint_update_msec: int = -1000000
@@ -95,6 +100,7 @@ func _ready() -> void:
 	_service.set_help_mode(String(SETTINGS.load_settings().get("contextual_help_mode", "compact")))
 	_build_ui()
 	get_viewport().size_changed.connect(_layout)
+	get_viewport().size_changed.connect(_mark_arrow_avoid_dirty)
 	_layout()
 
 func configure(runtime: Node, flow: Node) -> void:
@@ -228,12 +234,53 @@ func _update_hint_arrows() -> void:
 		return
 	_apply_hint_arrows()
 
-## Text- und Bedienflaechen der Heimatbasis fuer den Hinweispfeil: sein Schild rutscht an eine freie Stelle (hoechstens alle 0,5 s gerechnet).
+## Erzwingt das Neurechnen der Ausweichflaechen beim naechsten Pfeil-Update (Fenstergroesse, neuer Schritt).
+func _mark_arrow_avoid_dirty() -> void:
+	_avoid_dirty = true
+
+
+## HB4: Billiger Schluessel fuer alles, was die Ausweichflaechen veraendert: welcher Bildschirm, Fenstergroesse, Ansicht der Basis,
+## offene Fenster und Ebenen, Hinweisstand (an/aus, aktiver Hinweis, Fakten) und Zielrechteck des Pfeils (gleitende Fenster).
+## Liest nur Felder und Sichtbarkeit, kein Baumabstieg.
+func _arrow_avoid_context_key() -> String:
+	var parts: Array = [_hint_screen_key(), get_viewport().get_visible_rect().size, bool(_hint_arrows.call("is_enabled")),
+		String(_hint_arrows.call("get_active_hint_id"))]
+	# Nur die stabilen Hinweisfakten: "runtime" und "operations" tragen laufende Uhren und aendern sich mit jedem Aufbau.
+	for fact: String in ["stage", "step", "view", "in_mission", "base_boarding"]:
+		parts.append(_hint_facts.get(fact))
+	if is_instance_valid(_hint_arrow):
+		parts.append(_hint_arrow.call("get_target_rect"))
+	if is_instance_valid(_flow):
+		var screen: Control = _flow.get_node_or_null("HomebaseScreen")
+		parts.append(screen != null and screen.is_visible_in_tree())
+		if screen != null:
+			parts.append(screen.get("_operations_mode"))
+			parts.append(screen.get("_character_sheet_open"))
+		var mission: Node = _flow.get("_active_mission")
+		if is_instance_valid(mission):
+			parts.append(mission.get_instance_id())
+			for child: Node in mission.get_children():
+				if child is CanvasLayer:
+					parts.append((child as CanvasLayer).visible)
+		var services: Node = _flow.get_node_or_null("SingleplayerServiceLayer/MissionServices")
+		parts.append(services is Control and (services as Control).is_visible_in_tree())
+		if _in_shell():
+			var drawer: Variant = _shell_ops.get("_shell_drawer")
+			if drawer is Control and is_instance_valid(drawer) and bool((drawer as Control).call("is_open")):
+				var panel: Variant = (drawer as Control).call("active_panel")
+				parts.append((panel as Object).get_instance_id() if panel is Object else 0)
+			parts.append(_shell_ops.call("get_shell_window_rect"))
+	return str(parts)
+
+
+## Text- und Bedienflaechen der Heimatbasis fuer den Hinweispfeil: sein Schild rutscht an eine freie Stelle (nur bei Anlass gerechnet, HB4).
 func _refresh_arrow_avoid() -> void:
-	var now: int = Time.get_ticks_msec()
-	if now - _avoid_msec < 500:
+	var key: String = _arrow_avoid_context_key()
+	if not _avoid_dirty and key == _avoid_context_key:
 		return
-	_avoid_msec = now
+	_avoid_dirty = false
+	_avoid_context_key = key
+	_avoid_compute_count += 1
 	var rects: Array[Rect2] = []
 	# B1: Infofelder und Kartenschilder (Text) der sichtbaren Bildschirme; nur die Karte weicht ihnen aus, nicht der Pfeil.
 	var info: Array[Rect2] = []
@@ -336,7 +383,7 @@ func _apply_hint_arrows() -> void:
 	var active_hint_id: String = String(_hint_arrows.call("get_active_hint_id"))
 	if active_hint_id != _avoid_hint_id:
 		_avoid_hint_id = active_hint_id
-		_avoid_msec = -1000000
+		_avoid_dirty = true
 		_refresh_arrow_avoid()
 		_hint_arrows.call("refresh", search_root, _hint_facts)
 	_keep_arrow_off_shell_window()

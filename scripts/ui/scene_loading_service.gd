@@ -20,6 +20,8 @@ const ESTIMATE_CAP: float = 0.85
 const BUILD_TITLE_SUFFIX: String = " – Spielwelt wird aufgebaut …"
 const HELP_CATALOG_PATH: String = "res://data/contextual_help_catalog.json"
 const LADEZEIT_LOG_PATH: String = "user://ladezeit.log"
+const WORLD_PREFETCH_SCENE_PATH: String = "res://scenes/meta/meta_layer_test.tscn"
+const BASE_NAV_PATH: String = "res://scripts/meta/base_interior_navigation.gd"
 const TARGET_TITLES: Dictionary = {
 	"campaign": "Kampagne wird geladen",
 	"kampagne": "Kampagne wird geladen",
@@ -129,6 +131,7 @@ func change_scene(path: String, options: Dictionary = {}) -> Error:
 	_progress = 0.0
 	_call_msec = Time.get_ticks_msec()
 	_pause_old_scene(tree)
+	_request_world_prefetch(path, tree)
 	set_process(true)
 	if bool(options.get("show_immediately", false)):
 		_show_overlay()
@@ -143,6 +146,10 @@ func register_background_cleanup(callback: Callable) -> void:
 
 
 func _exit_tree() -> void:
+	# D6: Beenden waehrend des Ladens: einen offenen Vorabbau der Basiskarte abwarten (ein laufender Worker-Auftrag beim Abbau stuerzt ab).
+	var base_nav: GDScript = load(BASE_NAV_PATH)
+	if bool(base_nav.call("has_pending_prefetch")):
+		base_nav.call("discard_prefetch")
 	for callback: Callable in _background_cleanups:
 		if callback.is_valid(): callback.call(true)
 	_background_cleanups.clear()
@@ -212,6 +219,16 @@ func _estimated_progress(elapsed_msec: int) -> float:
 	return LOAD_SHARE * ESTIMATE_CAP * (1.0 - pow(0.5, seconds / ESTIMATE_HALF_SECONDS))
 
 
+## D6: Die Meta-Szene baut beim Basisstart die feine Basiskarte (rund 4 s). Ihr Bau laeuft jetzt parallel zum Hintergrundladen der
+## Szene im WorkerThreadPool; die Basis uebernimmt das Ergebnis (BaseInteriorNavigation.load_map). Welche Starts eine Basis bauen,
+## entscheidet die Karte selbst nach der Startanfrage.
+func _request_world_prefetch(path: String, tree: SceneTree) -> void:
+	if path != WORLD_PREFETCH_SCENE_PATH:
+		return
+	if bool(load(BASE_NAV_PATH).call("request_prefetch_for_start", tree)):
+		ladezeit("Basiskarte: Vorabbau im Hintergrund angestossen")
+
+
 func _current_scene_id(tree: SceneTree) -> int:
 	if tree == null or not is_instance_valid(tree.current_scene): return 0
 	return tree.current_scene.get_instance_id()
@@ -221,6 +238,8 @@ func _current_scene_id(tree: SceneTree) -> int:
 ## Kartenbau). Dann gilt dessen Ziel: nicht mehr auf das alte Ziel umschalten, den Halt der alten Szene loesen, Ladebild schliessen.
 func _abandon_superseded_load() -> void:
 	ladezeit("Laden von %s verworfen: Szene wurde direkt gewechselt" % _path)
+	if _path == WORLD_PREFETCH_SCENE_PATH:
+		load(BASE_NAV_PATH).call("discard_prefetch")
 	_restore_pause(get_tree())
 	_loading = false
 	_phase = ""

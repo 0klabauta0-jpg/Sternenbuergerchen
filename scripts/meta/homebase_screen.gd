@@ -4990,9 +4990,16 @@ func _update_mission_briefing_panel() -> void:
 		_selected_mission_scenario_path, _selected_mission_map_path, "multiplayer_pvp")
 	var source_changed := source_signature != _mission_briefing_source_signature or _mission_briefing_panel_snapshot.is_empty()
 	if source_changed:
-		_mission_briefing_panel_snapshot = Dictionary(_mission_briefing_panel_presenter.call(
-			"build_snapshot_from_files", _selected_mission_scenario_path,
-			_selected_mission_map_path, "multiplayer_pvp"))
+		# Nur der Standard-Presenter (zustandslos) teilt den Cache; ein eingesetzter Presenter (Pruefer) sieht jeden Aufbau.
+		var cacheable: bool = _mission_briefing_panel_presenter is Object and (_mission_briefing_panel_presenter as Object).get_script() == MISSION_BRIEFING_PANEL_PRESENTER_SCRIPT
+		if cacheable and _briefing_snapshot_cache.has(source_signature):
+			_mission_briefing_panel_snapshot = Dictionary(_briefing_snapshot_cache[source_signature]).duplicate(true)
+		else:
+			_mission_briefing_panel_snapshot = Dictionary(_mission_briefing_panel_presenter.call(
+				"build_snapshot_from_files", _selected_mission_scenario_path,
+				_selected_mission_map_path, "multiplayer_pvp"))
+			if cacheable:
+				_cache_briefing_snapshot(source_signature, _mission_briefing_panel_snapshot)
 		_mission_briefing_source_signature = source_signature
 	panel.visible = bool(_mission_briefing_panel_snapshot.get("configured", false))
 	if not source_changed and _mission_briefing_rendered_panel != null and _mission_briefing_rendered_panel.get_ref() == panel:
@@ -5048,8 +5055,43 @@ func _mission_briefing_source_file_identity(path: String) -> Dictionary:
 	var normalized := path.strip_edges()
 	var exists := not normalized.is_empty() and FileAccess.file_exists(normalized)
 	return {"path": normalized, "exists": exists,
-		"sha256": FileAccess.get_sha256(normalized) if exists else "",
+		"sha256": _cached_source_sha256(normalized) if exists else "",
 		"resource_exists": not normalized.is_empty() and ResourceLoader.exists(normalized)}
+
+
+## D6 (Ladezeit, 05.12.2026): Die Quellsignatur des Briefings hasht bei jedem _update_mission_info alle Quelldateien, darunter Karten
+## mit 25 MB (rund 100 ms je Aufruf, beim Basisstart rund 20 Aufrufe). Die Pruefsumme gilt weiter, solange Aenderungszeit und Groesse
+## gleich sind UND die Datei schon vor der Sekunde des Hashens zuletzt geaendert war (wie Git bei "racy" Dateien): eine Aenderung in
+## derselben Sekunde mit gleicher Groesse (gm01_frontier_briefing_cache_verifier) wird so nie aus dem Cache beantwortet.
+static var _source_sha256_cache: Dictionary = {}
+## Diagnostik fuer Pruefer: Zahl der tatsaechlich gerechneten Pruefsummen.
+static var source_sha256_compute_count: int = 0
+
+
+static func _cached_source_sha256(path: String) -> String:
+	var modified := FileAccess.get_modified_time(path)
+	var stamp := "%d:%d" % [modified, FileAccess.get_size(path)]
+	var cached: Dictionary = _source_sha256_cache.get(path, {})
+	if bool(cached.get("trusted", false)) and String(cached.get("stamp", "")) == stamp:
+		return String(cached.get("sha256", ""))
+	source_sha256_compute_count += 1
+	var hashed_at := int(Time.get_unix_time_from_system())
+	var sha := FileAccess.get_sha256(path)
+	_source_sha256_cache[path] = {"stamp": stamp, "sha256": sha, "trusted": modified < hashed_at}
+	return sha
+
+
+## D6: Briefing-Schnappschuesse je Quellsignatur (sie enthaelt die Pruefsummen aller Quelldateien, gleiche Signatur = gleiche Eingaben;
+## die Presenter sind zustandslos). Ein erneuter Basisaufbau in derselben Sitzung (Fortsetzen aus dem Menue, Neuladen) baut die
+## Karte des Briefings nicht noch einmal (rund 6 s bei der Satellitenkarte). Hoechstens BRIEFING_SNAPSHOT_CACHE_MAX Eintraege.
+const BRIEFING_SNAPSHOT_CACHE_MAX := 6
+static var _briefing_snapshot_cache: Dictionary = {}
+
+
+static func _cache_briefing_snapshot(signature: String, snapshot: Dictionary) -> void:
+	if _briefing_snapshot_cache.size() >= BRIEFING_SNAPSHOT_CACHE_MAX and not _briefing_snapshot_cache.has(signature):
+		_briefing_snapshot_cache.erase(_briefing_snapshot_cache.keys()[0])
+	_briefing_snapshot_cache[signature] = snapshot.duplicate(true)
 
 
 func _update_pre_mission_readiness_panel() -> void:

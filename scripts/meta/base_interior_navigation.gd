@@ -18,7 +18,63 @@ const MODULAR_GEOMETRY = preload("res://scripts/meta/modular_base_geometry.gd")
 static var layout_file_read_count: int = 0
 static func supports(base_path: String) -> bool:
  return base_path.get_file() in ["campaign_intro_base.json", "homebase_frontier_exploration.json"]
+## D6 (Ladezeit, 05.12.2026): Die feine Basiskarte (27 MB, rund 150 000 Felder) kostet beim Basisaufbau rund 4 s auf dem Hauptfaden.
+## Der Ladedienst stoesst ihren Bau beim Szenenwechsel an; er laeuft im WorkerThreadPool parallel zum Hintergrundladen der Szene.
+## load_map uebernimmt das Ergebnis genau einmal (frisches Objekt wie bisher, die Aufrufer veraendern es). Nur reine Daten (Datei,
+## JSON, RefCounted), kein Szenenbaum.
+static var _prefetch_task_id: int = -1
+static var _prefetch_path: String = ""
+static var _prefetch_box: Array = []
+## Diagnostik: wie oft load_map ein vorab gebautes Ergebnis uebernommen hat.
+static var prefetch_hit_count: int = 0
+## Diagnostik: Dauer des letzten load_map-Aufrufs auf dem aufrufenden Faden (Mikrosekunden, Warten auf den Vorabbau eingeschlossen).
+static var last_load_map_usec: int = 0
+const START_REQUEST_META: StringName = &"game_start_request_v1"
+## Stoesst den Vorabbau an, wenn die anstehende Meta-Szene eine Basis mit Personal aufbaut (Kampagne, Skirmish mit Vorgabe oder
+## Punktekauf, siehe singleplayer_runtime_adapter.configure). Liest nur die Startanfrage am Baum. Rueckgabe: ob ein Bau laeuft.
+static func request_prefetch_for_start(tree: SceneTree) -> bool:
+ if tree == null or tree.root == null: return false
+ var request: Variant = tree.root.get_meta(START_REQUEST_META, {})
+ if not request is Dictionary: return false
+ var mode := String(request.get("mode", ""))
+ if mode != "campaign" and not (mode == "skirmish" and (request.has("preset_id") or request.has("points_draft"))): return false
+ return request_prefetch(CAMPAIGN_BASE_PATH)
+static func request_prefetch(base_path: String) -> bool:
+ if _prefetch_task_id >= 0 and _prefetch_path == base_path: return true
+ discard_prefetch()
+ var box: Array = [null]
+ _prefetch_box = box
+ _prefetch_path = base_path
+ _prefetch_task_id = WorkerThreadPool.add_task(func() -> void: box[0] = _build_map(base_path), false, "Basiskarte vorab")
+ return true
+## Verwirft einen nicht abgeholten Vorabbau (wartet ihn ab, jeder Auftrag muss einmal abgewartet werden).
+static func discard_prefetch() -> void:
+ if _prefetch_task_id >= 0: WorkerThreadPool.wait_for_task_completion(_prefetch_task_id)
+ _prefetch_task_id = -1
+ _prefetch_path = ""
+ _prefetch_box = []
+static func has_pending_prefetch() -> bool:
+ return _prefetch_task_id >= 0
+## Ob der angestossene Vorabbau fertig ist (load_map wartet dann nicht). Ohne Vorabbau false.
+static func is_prefetch_ready() -> bool:
+ return _prefetch_task_id >= 0 and WorkerThreadPool.is_task_completed(_prefetch_task_id)
 static func load_map(base_path: String):
+ var started := Time.get_ticks_usec()
+ var data = _take_or_build_map(base_path)
+ last_load_map_usec = Time.get_ticks_usec() - started
+ return data
+static func _take_or_build_map(base_path: String):
+ if _prefetch_task_id >= 0 and _prefetch_path == base_path:
+  WorkerThreadPool.wait_for_task_completion(_prefetch_task_id)
+  var prefetched = _prefetch_box[0] if not _prefetch_box.is_empty() else null
+  _prefetch_task_id = -1
+  _prefetch_path = ""
+  _prefetch_box = []
+  if prefetched != null:
+   prefetch_hit_count += 1
+   return prefetched
+ return _build_map(base_path)
+static func _build_map(base_path: String):
  var data = MAP.load_from_file(NAV_PATH if supports(base_path) else base_path)
  if base_path.get_file() == "campaign_intro_base.json":
   preload("res://scripts/terrain/homebase_rock_rules.gd").apply_fine(data)
