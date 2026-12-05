@@ -54,6 +54,10 @@ Unverändert. Alle Änderungen sind Anzeige oder vorhandene Auswahl-/Kamerabefeh
 - Bildbelege `docs/qa/usability_m1_paket_d_20261205/`
 - neu: `scripts/tests/usability_m1_paket_d_verifier.gd`, `scripts/tests/usability_m1_ladebild_probe.gd`, `scripts/tests/usability_m1_einsatz_capture_probe.gd`
 
+## Nachtrag E4-Rest (Bitte der dirigierenden Sitzung, nach Paket E)
+Paket E blendet beim Stationsbesuch `polisa_visit` die Kampfknöpfe aus, die Tasten 2 (Halten), 3 (Flanke) und 4 (Nehmen) gaben aber weiter Befehle. `mission_tactical_sandbox_controller.gd` prüft jetzt in `_unhandled_input` mit `_is_station_blocked_order_key` dasselbe Szenarioflag (`mission_a5_hud_layout.PEACEFUL_STATION_SCENARIOS`, nur im Kampagnen-Einzelspiel) und verschluckt diese drei Tasten. Taste 1 (Bewegen) und die Schiffsleiste (eigene Tastenbelegung, vorher behandelt) bleiben. Zustandsbesitz unverändert: keine neue Wahrheit, nur eine Eingabesperre aus vorhandener Missionskennung.
+Prüfer: `usability_m1_paket_d_verifier -- e4tasten` vorher 2/5 (Tasten 2, 3, 4 gaben DEFEND, FLANK, TAKE), nachher 5/5; `usability_e346_verifier` 16/0, `mission_hud_o10_verifier` grün.
+
 ## Lokale Prüfung
 Importcache im Worktree vollständig erzeugt (`--import`, 0 Fehler); unversionierte Texturen (Figuren, Frachtcontainer, Requisiten), die auch im Hauptcheckout nur lokal liegen, für die Bildläufe lokal ergänzt und nicht eingecheckt.
 

@@ -1,6 +1,7 @@
 extends SceneTree
 ## Usability Mission 1, Paket D (05.12.2026), Task docs/tasks/USABILITY_M1_PAKET_D_2026_12_05.md.
 ## D5: Randzeiger nennt echte Meter (nicht 2D-Weltpixel), das Ziel misst ab dem Trupp, ein Klick auf den Randzeiger holt die Kamera.
+## E4-Rest: Beim Stationsbesuch (polisa_visit) geben die Tasten 2, 3 und 4 keine Kampfbefehle; 1 bleibt.
 ## Aufruf: godot --headless --path . -s res://scripts/tests/usability_m1_paket_d_verifier.gd [-- d5|d4|d6|d9|d8]
 
 const MISSION_SCENE_PATH := "res://scenes/tests/mission_reactivity_test.tscn"
@@ -24,6 +25,8 @@ func _run() -> void:
 	if all or wanted.has("karte"):
 		await _check_objective_card(Vector2i(1920, 1080), true)
 		await _check_objective_card(Vector2i(1280, 720), false)
+	if all or wanted.has("e4tasten"):
+		await _check_station_order_keys()
 	for failure in _failed:
 		print("FAIL: ", failure)
 	print("=== RESULTS: %d passed, %d failed ===" % [_checks - _failed.size(), _failed.size()])
@@ -302,3 +305,35 @@ func _check_objective_card(window_size: Vector2i, deep: bool) -> void:
 	await _frames(3)
 	if deep:
 		_check(remembered is Vector2 and Vector2(remembered).is_finite(), p + "gezogene Position bleibt für die Sitzung gemerkt (%s)" % str(remembered))
+
+
+func _order_key(controller: Node, keycode: Key) -> String:
+	controller.set("_last_command_text", "PRUEFMARKE")
+	var key := InputEventKey.new()
+	key.physical_keycode = keycode
+	key.keycode = keycode
+	key.pressed = true
+	controller.call("_unhandled_input", key)
+	return String(controller.get("_last_command_text"))
+
+
+## E4-Rest: Tasten 2/3/4 folgen den ausgeblendeten Kampfknöpfen (gleiches Szenarioflag wie Paket E).
+func _check_station_order_keys() -> void:
+	var scene: Node = (load(MISSION_SCENE_PATH) as PackedScene).instantiate()
+	root.add_child(scene)
+	await _frames(20)
+	var controller: Node = scene.get_node("TacticalController")
+	var team_ids := PackedStringArray(controller.call("_get_displayable_fireteam_ids"))
+	controller.call("_set_selected_fireteams", PackedStringArray([team_ids[0]]), false)
+	await _frames(2)
+	var combat_defend := _order_key(controller, KEY_2)
+	_check(combat_defend != "PRUEFMARKE", "E4-Rest: im Kampfeinsatz gibt Taste 2 einen Befehl (%s)" % combat_defend)
+	scene.set_meta("campaign_ground_pilot_id", "pruef_pilot")
+	scene.set_meta("singleplayer_mission_identity", {"scenario_id": "polisa_visit"})
+	for spec in [[KEY_2, "2"], [KEY_3, "3"], [KEY_4, "4"]]:
+		var text := _order_key(controller, spec[0])
+		_check(text == "PRUEFMARKE", "E4-Rest: auf der Station gibt Taste %s keinen Kampfbefehl (%s)" % [spec[1], text])
+	var move := _order_key(controller, KEY_1)
+	_check(move != "PRUEFMARKE", "E4-Rest: auf der Station bleibt Taste 1 Bewegen (%s)" % move)
+	scene.queue_free()
+	await _frames(2)

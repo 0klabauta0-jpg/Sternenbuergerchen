@@ -1476,6 +1476,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not _ship_selected_craft_id.is_empty() and _handle_ship_band_hotkey(key_event):
 		get_viewport().set_input_as_handled()
 		return
+	if _is_station_blocked_order_key(key_event):
+		get_viewport().set_input_as_handled()
+		return
 	if key_event.is_action_pressed(ACTION_DELETE_ORDER):
 		if _delete_selected_order():
 			get_viewport().set_input_as_handled()
@@ -15289,6 +15292,17 @@ func _can_request_mission_dropship_return(card: Dictionary) -> bool:
 	if _has_live_drop_sequence_for_craft(craft_id):
 		return false
 	return String(card.get("state", "")).strip_edges().to_lower() == "waiting"
+
+
+## Usability E4: Beim friedlichen Stationsbesuch sind die Kampfknöpfe ausgeblendet; ihre Tasten 2/3/4 geben dann ebenfalls keinen Befehl.
+## Gleiches Szenarioflag wie die Anzeige (NATIVE_A5_HUD_LAYOUT_SCRIPT.PEACEFUL_STATION_SCENARIOS); Bewegen bleibt.
+func _is_station_blocked_order_key(key_event: InputEventKey) -> bool:
+	if not (key_event.is_action_pressed(ACTION_ISSUE_DEFEND) or key_event.is_action_pressed(ACTION_ISSUE_FLANK) or key_event.is_action_pressed(ACTION_ISSUE_TAKE)):
+		return false
+	if not _should_keep_campaign_dropship_landed():
+		return false
+	var scenario_id := String(Dictionary(get_parent().get_meta("singleplayer_mission_identity", {})).get("scenario_id", ""))
+	return NATIVE_A5_HUD_LAYOUT_SCRIPT.PEACEFUL_STATION_SCENARIOS.has(scenario_id)
 
 
 func _should_keep_campaign_dropship_landed() -> bool:
