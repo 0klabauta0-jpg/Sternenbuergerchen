@@ -12687,3 +12687,16 @@ Die Kenney `corridor_wallCorner_XX.png`-Dateien benennen die Innenseite der Kurv
   - Ablauf: Gleiten, Beschleunigen (Glühen heller, Streckung), Warp-Eintritt mit Warplinien, die zur Schiffslinie zusammenlaufen, dann Blitz.
   - Der gemalte Hintergrund mit Parallaxe trägt das Bild. Entermesser-Bild und Renderskript sind entfernt.
   - Prüfer: `transition_warp_e5_verifier` headless 31/0, mit Bildern 36/0. Tripo: 0 Credits.
+
+
+## Darstellung: Aschental-Fugen, Station-192-Requisiten, Kartenrand Offset-Karten (05.12.2026)
+
+Task `docs/tasks/DARSTELLUNG_RAND_2026_12_05.md`, Zweig `claude/darstellung-rand-b29eb4`. Nur Darstellung, keine Kartendaten.
+- Aschental: Referenznebel folgt dem Kameraabstand (ganz herausgezoomt keine lila Fugen, kein milchiges Viertel mehr);
+  Felder am Rand des Referenzgelaendes zeichnen eine abgesenkte Hexkappe mit Waenden, die Naht ist geschlossen.
+- Station 192: Ortsausstattung und Strassendecke folgen den geladenen Bodenstuecken des Sichtfensters.
+- GM02 und alle Offset-Rechteck-Karten mit Kulisse: Unterfuellung unter Randfeldern und den ersten zwei Ringfeldern,
+  ganz gedeckte Randstuecke bekommen ihren Ringblock; keine Himmelspunkte an der Hex-Treppe.
+- Pruefer `darstellung_rand_verifier` 21/0 (alter Code rot). Nachbarn unveraendert; vorbestehend rot:
+  `playtest_20261110_place_dressing_verifier` (1 FAIL), `landscape_kulisse_verifier` 47/1.
+- Bilder: `docs/tasks/darstellung_rand_2026_12_05/`.

@@ -1007,6 +1007,13 @@ var _reference_overview_grid: ShaderMaterial
 var _reference_spec: Dictionary = {}
 var _raised_pad_top_by_cell: Dictionary = {}
 var _reference_cell_centers: Dictionary = {}
+## DARSTELLUNG_RAND_2026_12_05: Felder des Referenzgelaendes, deren Hexflaeche ueber dessen geraden Rand hinausreicht
+## (Feld -> Hoehe der abgesenkten Hexkappe). Sie fuellen die Zacken zwischen Rand und Hextreppe von unten.
+var _reference_seam_tops: Dictionary = {}
+## Nebelbeginn/-ende der Referenzumgebung ohne Kameraverschiebung (Welteinheiten) und Kameraabstand, fuer den sie gelten.
+var _reference_fog_base := Vector2.ZERO
+var _reference_fog_camera_distance := 0.0
+var _reference_fog_camera_size := 0.0
 ## Eingaenge, mit denen die Umgebung zuletzt gesetzt wurde (leer = noch nie); gleich = nichts zu tun.
 var _environment_signature: Array = []
 
@@ -1416,6 +1423,9 @@ var _built_road_deck: MeshInstance3D = null
 var _visual_deck_lift_by_cell: Dictionary = {}
 var _place_dressing_signature := ""
 var _place_dressing_grids: Array[Vector2i]=[]
+## DARSTELLUNG_RAND_2026_12_05: Ankerstueck (8x8-Bodenstueck der Modellmitte) -> Kinder der Ortsausstattung; einmal je Aufbau.
+var _place_dressing_chunk_index: Dictionary = {}
+var _place_dressing_streamed := false
 var _arid_pebble_excluded_grids: Dictionary = {}
 var _arid_pebble_pad_bounds: Array[Rect2] = []
 var _frontier_art_profile = FRONTIER_ART_PROFILE_SCRIPT.new()
@@ -2067,6 +2077,7 @@ func render_map(terrain_map_data = null, initial_focus: Variant = null, initial_
 		_prof_step_usec = Time.get_ticks_usec()
 	_clear_children(_map_root)
 	_reference_cell_centers.clear()
+	_reference_seam_tops.clear()
 	_reference_surfaces.clear()
 	_hex_grid_parents.clear()
 	_hex_grid_dirty_chunks.clear()
@@ -2216,9 +2227,11 @@ func render_map(terrain_map_data = null, initial_focus: Variant = null, initial_
 			return
 		_prof_step_usec = Time.get_ticks_usec()
 	_add_reference_landscape()
-	_sync_built_road_deck(tiles)
+	var regional_path: bool = _uses_hex_grid() and _regional_height_step > 0.0 and not is_instance_valid(_authored_visual_layout_root)
+	if regional_path:
+		_sync_built_road_deck(tiles)
 	_prof_step("render_road_deck_usec")
-	if _uses_hex_grid() and _regional_height_step > 0.0 and not is_instance_valid(_authored_visual_layout_root):
+	if regional_path:
 		_visual_streaming_active = true
 		for tile in tiles:
 			var chunk := _get_ground_batch_chunk_position(tile.grid_position)
@@ -2272,7 +2285,10 @@ func render_map(terrain_map_data = null, initial_focus: Variant = null, initial_
 	else:
 		var render_tiles: Array = _select_tiles_for_visual_render(tiles)
 		_visual_streaming_skipped_tile_count = maxi(_map_total_tile_count - render_tiles.size(), 0)
+		# DARSTELLUNG_RAND_2026_12_05: Strassenband nur fuer die geladenen Stuecke (sonst schweben seine Stuecke ausserhalb).
+		_sync_built_road_deck(render_tiles)
 		_build_terrain_visuals(render_tiles, tiles if is_instance_valid(_authored_visual_layout_root) else render_tiles)
+		_sync_place_dressing_streaming()
 		_cache_fow_overlay_render_tiles(render_tiles)
 		_rebuild_fog_of_war_visuals()
 	prof_tail = Time.get_ticks_usec()
@@ -5018,12 +5034,16 @@ func _read_reference_landscape(presentation: Dictionary) -> void:
 	_reference_environment = source.duplicate() as Environment
 	_reference_environment.fog_depth_begin *= unit_scale
 	_reference_environment.fog_depth_end *= unit_scale
+	_reference_fog_base = Vector2(_reference_environment.fog_depth_begin, _reference_environment.fog_depth_end)
+	_reference_fog_camera_distance = (ASCHENTAL_REFERENCE_SURFACE.REFERENCE_CAMERA - ASCHENTAL_REFERENCE_SURFACE.REFERENCE_FOCUS).length() * unit_scale
+	_reference_fog_camera_size = ASCHENTAL_REFERENCE_SURFACE.REFERENCE_CAMERA_SIZE * unit_scale
 	_reference_environment.ssao_radius *= unit_scale
 	_reference_environment_scale = unit_scale
 
 
 func _add_reference_landscape() -> void:
 	_reference_cell_centers.clear()
+	_reference_seam_tops.clear()
 	if _reference_surface == null or _map_root == null:
 		return
 	var cell_size := _get_3d_cell_size()
@@ -5031,6 +5051,7 @@ func _add_reference_landscape() -> void:
 		var plane: Vector2 = HEX_GRID_SCRIPT.axial_to_plane(Vector2(tile.grid_position)) * cell_size
 		if _reference_covers(plane):
 			_reference_cell_centers[tile.grid_position] = plane
+	_collect_reference_seam_cells(cell_size)
 	if _terrain_resource_prefill_only:
 		return
 	var landscape := _reference_surface.scene.instantiate() as Node3D
@@ -5069,6 +5090,50 @@ func _add_reference_landscape() -> void:
 					material.set_shader_parameter("reference_world_offset", dressing.global_position)
 					material.set_shader_parameter("reference_world_scale", _reference_surface.metres_to_world)
 					batch.material_override = material
+
+
+## DARSTELLUNG_RAND_2026_12_05: Das Referenznetz endet an einem geraden Rechteck, die Hexfelder daneben an einer Zackenlinie.
+## Zwischen beiden blieben Dreiecke ohne Boden (helle Fugen). Felder des Referenzgelaendes, deren Sechseck den Rand kreuzt,
+## bekommen deshalb eine Hexkappe knapp unter der Referenzhoehe: Unter dem Referenznetz verdeckt, in den Zacken sichtbar.
+## Spielwahrheit (Hoehe, Sicht, Wege) bleibt unveraendert beim Referenzgelaende.
+func _collect_reference_seam_cells(cell_size: float) -> void:
+	_reference_seam_tops.clear()
+	var bounds: Rect2 = _reference_surface.plane_bounds
+	var reach: float = cell_size / sqrt(3.0) + 0.001
+	var height_step := _get_3d_height_step()
+	for grid: Vector2i in _reference_cell_centers:
+		var plane: Vector2 = _reference_cell_centers[grid]
+		var inset := minf(minf(plane.x - bounds.position.x, bounds.end.x - plane.x), minf(plane.y - bounds.position.y, bounds.end.y - plane.y))
+		if inset > reach:
+			continue
+		var tile = _render_tile_by_grid.get(grid)
+		if tile == null or String(tile.object_type_id) == "glut_bridge_deck":
+			continue
+		var level_y: float = TERRAIN_TILE_DATA_SCRIPT.stand_height(tile) * height_step
+		_reference_seam_tops[grid] = minf(level_y, _reference_surface.height_at(plane)) - 0.03
+
+
+## Zeichnet die Ansicht fuer dieses Feld Boden (eigene Hexkappe oder Nahtkappe)? Fuer Pruefer.
+func _reference_ground_drawn(tile) -> bool:
+	return not _reference_owns_tile(tile) or _reference_seam_tops.has(tile.grid_position)
+
+
+## DARSTELLUNG_RAND_2026_12_05: Das Referenzgelaende zeichnet ohne Nebel (fog_disabled), Hexfelder und Modelle mit. Der Nebel war
+## fuer die Referenzkamera eingestellt; beim Herauszoomen rueckt die Kamera weit zurueck und die Hexfelder versanken im Nebelton
+## (durchscheinendes Viertel). Weiter weg als die Referenzkamera haengt der Nebel deshalb am
+## Fokus und weicht mit dem Quadrat der Kameragroesse nach hinten: In der Uebersicht bleibt die Karte klar (sonst lagen die
+## Hexstreifen neben dem nebelfreien Referenzgelaende als lila Fugen da), ohne Sprung beim Zoomen. Naeher (Spielzoom) bleibt
+## der Nebel wie eingestellt.
+func _sync_reference_fog_to_camera(camera_distance: float) -> void:
+	if _reference_environment == null or _reference_fog_base == Vector2.ZERO:
+		return
+	if camera_distance <= _reference_fog_camera_distance:
+		_reference_environment.fog_depth_begin = _reference_fog_base.x
+		_reference_environment.fog_depth_end = _reference_fog_base.y
+		return
+	var spread := pow(maxf(_camera_size / maxf(_reference_fog_camera_size, 0.001), 1.0), 2.0)
+	_reference_environment.fog_depth_begin = camera_distance + (_reference_fog_base.x - _reference_fog_camera_distance) * spread
+	_reference_environment.fog_depth_end = camera_distance + (_reference_fog_base.y - _reference_fog_camera_distance) * spread
 
 
 func _sync_reference_overview_grid(overview: bool) -> void:
@@ -5140,6 +5205,7 @@ func _update_camera_transform() -> void:
 			camera_offset *= needed / current
 	_camera.global_position = focus_3d + camera_offset
 	_camera.look_at(focus_3d, Vector3.UP)
+	_sync_reference_fog_to_camera(camera_offset.length())
 	_request_viewport_redraw()
 	_queue_visual_streaming_refresh_if_needed()
 
@@ -5260,11 +5326,13 @@ func _set_regional_overview(enabled: bool) -> bool:
 		var height_step := _get_3d_height_step()
 		var batches = HEX_GROUND_BATCH_SCRIPT.new()
 		for tile in _render_tile_by_grid.values():
-			if _reference_owns_tile(tile):
+			var seam := _reference_seam_tops.has(tile.grid_position)
+			if _reference_owns_tile(tile) and not seam:
 				continue
 			var color: Color = _frontier_art_profile.surface_color(String(tile.surface_type)) if _frontier_art_enabled else _get_tile_color(tile)
 			var material: Material = _frontier_art_profile.surface_material_for(String(tile.surface_type)) if _frontier_art_enabled else _make_material(color)
-			batches.queue_tile(_grid_to_3d_position(Vector2(tile.grid_position), float(tile.height_level) * height_step),
+			var top_y: float = float(_reference_seam_tops[tile.grid_position]) if seam else float(tile.height_level) * height_step
+			batches.queue_tile(_grid_to_3d_position(Vector2(tile.grid_position), top_y),
 				color, cell_size, material, String(tile.object_type_id) == "glut_bridge_deck")
 		batches.flush(_regional_overview_root)
 		for batch: MultiMeshInstance3D in _regional_overview_root.get_children():
@@ -6571,12 +6639,14 @@ func _add_regional_cliff_faces(tiles: Array) -> void:
 	var cell_size := _get_3d_cell_size()
 	var height_step := _get_3d_height_step()
 	for tile in tiles:
-		if String(tile.object_type_id) == "glut_bridge_deck" or _reference_owns_tile(tile):
+		# DARSTELLUNG_RAND_2026_12_05: Nahtkappen am Referenzrand bekommen Waende nach unten wie gewoehnliche Hexkappen.
+		var seam := _reference_seam_tops.has(tile.grid_position)
+		if String(tile.object_type_id) == "glut_bridge_deck" or (_reference_owns_tile(tile) and not seam):
 			continue
 		var cell: Vector2i = tile.grid_position
 		var height := int(tile.height_level)
-		var center := _grid_to_3d_position(Vector2(cell), TERRAIN_TILE_DATA_SCRIPT.stand_height(tile) * height_step)
-		var profile := _regional_surface_profile(tile)
+		var center := _grid_to_3d_position(Vector2(cell), float(_reference_seam_tops[cell]) if seam else TERRAIN_TILE_DATA_SCRIPT.stand_height(tile) * height_step)
+		var profile := PackedFloat32Array() if seam else _regional_surface_profile(tile)
 		if not profile.is_empty():
 			var surface_type := String(tile.surface_type)
 			if not ramps.has(surface_type):
@@ -6588,12 +6658,15 @@ func _add_regional_cliff_faces(tiles: Array) -> void:
 		for edge in range(6):
 			var neighbor = _render_tile_by_grid.get(REGIONAL_SURFACE.neighbor_cell(cell, edge))
 			var bridge_or_boundary := neighbor == null or String(neighbor.object_type_id) == "glut_bridge_deck"
-			var neighbor_y: float = -0.09 if bridge_or_boundary else TERRAIN_TILE_DATA_SCRIPT.stand_height(neighbor) * height_step
+			var neighbor_seam: bool = not bridge_or_boundary and _reference_seam_tops.has(neighbor.grid_position)
+			var neighbor_y: float = -0.09 if bridge_or_boundary else (float(_reference_seam_tops[neighbor.grid_position]) if neighbor_seam else TERRAIN_TILE_DATA_SCRIPT.stand_height(neighbor) * height_step)
 			if neighbor_y >= center.y + 2.0 * height_step:
 				continue
 			if neighbor_y == center.y and profile.is_empty():
 				continue
-			var neighbor_profile := PackedFloat32Array() if bridge_or_boundary else _regional_surface_profile(neighbor)
+			if seam and neighbor_y >= center.y:
+				continue
+			var neighbor_profile := PackedFloat32Array() if bridge_or_boundary or neighbor_seam else _regional_surface_profile(neighbor)
 			var opposite := (edge + 3) % 6 * 2
 			var first := edge * 2
 			if profile.is_empty() and neighbor_profile.is_empty():
@@ -6880,6 +6953,8 @@ func _add_tile_visual(tile_data) -> void:
 				hex_material = _make_material(hex_color)
 			if (not thin_cap and not TERRAIN_TILE_DATA_SCRIPT.is_explicit_ramp(tile_data)) or _regional_surface_profile(tile_data).is_empty():
 				_hex_ground_batch.queue_tile(_grid_to_3d_position(Vector2(tile_data.grid_position), top_y), hex_color, cell_size, hex_material, thin_cap)
+		elif _reference_seam_tops.has(tile_data.grid_position):
+			_hex_ground_batch.queue_tile(_grid_to_3d_position(Vector2(tile_data.grid_position), float(_reference_seam_tops[tile_data.grid_position])), hex_color, cell_size, hex_material, true)
 	elif owns_flat_ground:
 		pass # Continuous authored ground owns H0; saved tiles still own gameplay.
 	elif _uses_strict_3d_asset_mapping():
@@ -19989,6 +20064,8 @@ func _sync_place_reference_dressing() -> void:
 			_place_dressing_root.get_parent().remove_child(_place_dressing_root)
 			_place_dressing_root.queue_free()
 		_place_dressing_root=null
+		_place_dressing_chunk_index.clear()
+		_place_dressing_streamed=false
 		_place_dressing_signature=signature
 	if Array(presentation.get("structures",[])).is_empty() and Array(presentation.get("props",[])).is_empty() and Array(presentation.get("pads",[])).is_empty(): return
 	if not is_instance_valid(_place_dressing_root):
@@ -20007,6 +20084,40 @@ func _sync_place_reference_dressing() -> void:
 		if String(tile.object_type_id)=="frontier_scene_solid":
 			_external_terrain_object_visuals[tile.grid_position]=weakref(_place_dressing_root)
 			_place_dressing_grids.append(tile.grid_position)
+
+## DARSTELLUNG_RAND_2026_12_05: Auf grossen Karten ohne regionalen Pfad (z. B. station_outpost_192x192) laedt das Sichtfenster
+## nur einen Teil der Bodenstuecke. Modelle der Ortsausstattung (Gebaeude, Requisiten, Pads, Schilder) folgen derselben
+## Zuordnung wie die Felder: sichtbar genau dann, wenn das Stueck ihrer Mitte geladen ist. Kein Szenenbaum-Scan; die
+## Zuordnung entsteht einmal je Aufbau der Ausstattung und wird nur beim Wechsel des Fensters gelesen.
+func _sync_place_dressing_streaming() -> void:
+	if not is_instance_valid(_place_dressing_root):
+		return
+	var streamed: bool = _visual_streaming_active and _regional_tiles_by_chunk.is_empty()
+	if not streamed and not _place_dressing_streamed:
+		return
+	if _place_dressing_chunk_index.is_empty():
+		for child in _place_dressing_root.get_children():
+			if not child is Node3D:
+				continue
+			var anchor := (child as Node3D).position
+			var chunk := _get_ground_batch_chunk_position(_place_dressing_anchor_grid(Vector2(anchor.x, anchor.z)))
+			if not _place_dressing_chunk_index.has(chunk):
+				_place_dressing_chunk_index[chunk] = []
+			_place_dressing_chunk_index[chunk].append(child)
+	_place_dressing_streamed = streamed
+	for chunk: Vector2i in _place_dressing_chunk_index:
+		var shown: bool = not streamed or _visual_streaming_active_chunks.has(chunk)
+		for node: Node3D in _place_dressing_chunk_index[chunk]:
+			if is_instance_valid(node):
+				node.visible = shown
+
+
+func _place_dressing_anchor_grid(plane: Vector2) -> Vector2i:
+	var cell_size: float = _get_3d_cell_size()
+	if _uses_hex_grid():
+		return HEX_GRID_SCRIPT.round_axial(HEX_GRID_SCRIPT.plane_to_axial(plane / cell_size))
+	return Vector2i(roundi(plane.x / cell_size), roundi(plane.y / cell_size))
+
 
 func _collect_raised_pad_specs() -> Array:
 	var pads: Array = []
@@ -20434,7 +20545,7 @@ func _begin_terrain_resource_context(tiles: Array, tiles_digest: String = "") ->
 		art.append(FileAccess.get_sha256("res://scripts/terrain/aschental_reference_surface.gd"))
 	if _landscape_active:
 		# Paket L1: Betriebsart im Schluessel (Stuecke mit Landschaft haben keine Hexkappen/Klippen).
-		art.append_array(["landscape_l1", FileAccess.get_sha256("res://scripts/terrain/landscape_height_field.gd"), FileAccess.get_sha256("res://scripts/terrain/landscape_chunk_mesh.gd"),
+		art.append_array(["landscape_l1", FileAccess.get_sha256("res://scripts/terrain/landscape_height_field.gd"), FileAccess.get_sha256("res://scripts/terrain/landscape_chunk_mesh.gd"), FileAccess.get_sha256("res://scripts/terrain/landscape_ring.gd"),
 			"landscape_l4", FileAccess.get_sha256("res://scripts/terrain/landscape_kulisse.gd"), LANDSCAPE_KULISSE_SCRIPT.is_enabled()])
 	var grid := [_active_grid_topology, _get_3d_cell_size(), _get_3d_height_step(), _get_3d_ground_thickness(), _get_3d_ground_fill(), _hex_grid_visible,"surface_grid_v2",FileAccess.get_sha256("res://scripts/terrain/hex_surface_grid_projection.gd")]
 	var context := {"map_id": String(_terrain_map_data.call("get_map_name")), "terrain_revision": terrain_revision,

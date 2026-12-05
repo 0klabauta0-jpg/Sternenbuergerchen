@@ -21,6 +21,8 @@ const FAR_START := 2.0
 const FAR_END := 20.0
 const SINK := 0.03
 const EXT_SAMPLES := 13
+## Unterfuellung unter den Randfeldern: so weit unter der tiefsten Stufe der anliegenden Felder (Welteinheiten).
+const UNDERFILL_SINK := 0.12
 
 var field = null
 var rect := Rect2()
@@ -78,6 +80,7 @@ func configure(p_field) -> bool:
 	var q_lo := floori((lo.x - hi.y / ROW * 0.5) / float(CHUNK)) - 1
 	var q_hi := ceili((hi.x - lo.y / ROW * 0.5) / float(CHUNK)) + 1
 	var dist_of_block := {}
+	var counts := {}
 	for cy in range(r_lo, r_hi + 1):
 		for cx in range(q_lo, q_hi + 1):
 			var chunk := Vector2i(cx, cy)
@@ -86,7 +89,8 @@ func configure(p_field) -> bool:
 			var d := distance_to_rect(plane.x, plane.y)
 			if d > RING_CELLS + 6.0:
 				continue
-			if int(field.chunk_cell_count(chunk)) >= CHUNK * CHUNK:
+			# DARSTELLUNG_RAND_2026_12_05: ganz gedeckte Stuecke bleiben dabei, wenn sie am Kartenrand liegen (Unterfuellung).
+			if _cell_count(chunk, counts) >= CHUNK * CHUNK and not _touches_partial_chunk(chunk, counts):
 				continue
 			var key := Vector2i(floori(float(cx) / float(BLOCK)), floori(float(cy) / float(BLOCK)))
 			if not block_chunks.has(key):
@@ -102,6 +106,47 @@ func configure(p_field) -> bool:
 	enabled = not block_keys.is_empty()
 	prepare_usec = Time.get_ticks_usec() - started
 	return enabled
+
+
+func _cell_count(chunk: Vector2i, counts: Dictionary) -> int:
+	if not counts.has(chunk):
+		counts[chunk] = int(field.chunk_cell_count(chunk))
+	return counts[chunk]
+
+
+## Liegt neben dem Stueck eines, das nicht ganz von der Karte gedeckt ist? Dann kann es Randfelder tragen.
+func _touches_partial_chunk(chunk: Vector2i, counts: Dictionary) -> bool:
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			if (dx != 0 or dy != 0) and _cell_count(chunk + Vector2i(dx, dy), counts) < CHUNK * CHUNK:
+				return true
+	return false
+
+
+## DARSTELLUNG_RAND_2026_12_05: Kartenfeld am Rand (Abstand 1 oder 2 Felder zum ersten Feld ausserhalb der Karte)?
+## Unter diesen Feldern und unter dem ersten Ringfeld liegt eine abgesenkte Unterfuellung, damit an der Hex-Treppe kein Himmel
+## durch Spalten scheint (Luecken zwischen Sechseck- und Parallelogrammform, Hoehensprung zwischen Kartenkante und Ring).
+func is_underfill_cell(cell: Vector2i) -> bool:
+	if not field.tile_exists(cell):
+		return false
+	for dir: Vector2i in HEX.DIRECTIONS:
+		var next := cell + dir
+		if not field.tile_exists(next):
+			return true
+		for dir2: Vector2i in HEX.DIRECTIONS:
+			if not field.tile_exists(next + dir2):
+				return true
+	return false
+
+
+func _touches_map(cell: Vector2i) -> bool:
+	for dir: Vector2i in HEX.DIRECTIONS:
+		if field.tile_exists(cell + dir):
+			return true
+		for dir2: Vector2i in HEX.DIRECTIONS:
+			if field.tile_exists(cell + dir + dir2):
+				return true
+	return false
 
 
 func pending() -> int:
@@ -308,14 +353,43 @@ func block_arrays(key: Vector2i) -> Dictionary:
 			if not want.has(chunk):
 				continue
 			if field.tile_exists(cell):
+				if is_underfill_cell(cell):
+					_append_underfill_quad(cell, a, b, stride, heights, m, vertices, normals, colors, custom, indices)
 				continue
 			var v00 := b * stride + a
 			var v10 := v00 + 1
 			var v01 := v00 + stride
 			var v11 := v01 + 1
 			indices.append_array(PackedInt32Array([v00, v10, v01, v10, v11, v01]))
+			# Auch unter dem ersten Ringfeld: Liegt der Ring hoeher als die Kartenkante, sieht die Kamera sonst unter seiner Kante durch.
+			if _touches_map(cell):
+				_append_underfill_quad(cell, a, b, stride, heights, m, vertices, normals, colors, custom, indices)
 	return {"vertices": vertices, "normals": normals, "colors": colors, "custom": custom, "indices": indices,
 		"usec": Time.get_ticks_usec() - started}
+
+
+## Eigenes Viereck (eigene Punkte, damit der Ring daneben unveraendert bleibt) unter einem Randfeld der Karte.
+## Hoehe je Ecke: tiefste Stufe der vier anliegenden Felder bzw. die Ringhoehe, abzueglich UNDERFILL_SINK. Die Karte deckt es
+## damit von oben; sichtbar wird es nur dort, wo zwischen Kartennetz und Ring eine Luecke waere.
+func _append_underfill_quad(cell: Vector2i, a: int, b: int, stride: int, heights: PackedFloat32Array, m: int,
+		vertices: PackedVector3Array, normals: PackedVector3Array, colors: PackedColorArray, custom: PackedFloat32Array,
+		indices: PackedInt32Array) -> void:
+	var base := vertices.size()
+	for corner: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
+		var v := (b + corner.y) * stride + (a + corner.x)
+		var k := (b + corner.y + 1) * m + (a + corner.x + 1)
+		var low := heights[k]
+		var tip := cell + corner
+		for touch: Vector2i in [Vector2i(-1, -1), Vector2i(0, -1), Vector2i(-1, 0), Vector2i(0, 0)]:
+			low = minf(low, float(field.stand_ext_of(tip + touch)) * height_step)
+		low -= UNDERFILL_SINK
+		var point := vertices[v]
+		vertices.append(Vector3(point.x, low, point.z))
+		normals.append(normals[v])
+		var tint := colors[v]
+		colors.append(Color(tint.r, tint.g, tint.b, clampf(low / (max_level * height_step), 0.0, 1.0)))
+		custom.append_array(PackedFloat32Array([low - (heights[k] - custom[v * 3]), custom[v * 3 + 1], custom[v * 3 + 2]]))
+	indices.append_array(PackedInt32Array([base, base + 1, base + 2, base + 1, base + 3, base + 2]))
 
 
 func get_debug_snapshot() -> Dictionary:
