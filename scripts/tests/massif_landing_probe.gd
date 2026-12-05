@@ -14,7 +14,8 @@ const LAYOUT = preload("res://scripts/terrain/massif_layout.gd")
 const LOS = preload("res://scripts/core/los_system.gd")
 const CONNECTIVITY = preload("res://scripts/terrain/terrain_connectivity.gd")
 const FIELD = preload("res://scripts/mission/field_landing_contract.gd")
-const PAD := Vector2i(7, 11)
+## Bodenbezug = Landefeld 01 (Marker spawn_alpha seit 05.12.2026), nicht mehr das alte Pad (7, 11).
+const PAD := Vector2i(25, -22)
 
 var _site: Dictionary = {}
 var _gegenprobe_done := false
@@ -71,7 +72,9 @@ func _run() -> void:
 	var leader_id: String = _crew_ids[0]
 	if not await _wait(func():
 		var s: Dictionary = sim.call("get_hex_unit_state", leader_id)
-		return not s.is_empty() and HEX.distance(s.grid, edge) <= 1 and layout.kind_at(s.grid) == LAYOUT.K_EDGE, 60000, "Truppfuehrer steht auf einem Randfeld an der Plateaukante"): await _finish(); return
+		return not s.is_empty() and HEX.distance(s.grid, edge) <= 1 and layout.kind_at(s.grid) == LAYOUT.K_EDGE, 60000, "Truppfuehrer steht auf einem Randfeld an der Plateaukante"):
+		print("INFO Randfeld-Diagnose: Soll %s Fuehrer %s Zugang %s Komponente %d Zustand %s Befehl %s" % [str(edge), str(Dictionary(sim.call("get_hex_unit_state", leader_id)).get("grid")), str(access_cell), link.connected(edge, access_cell), str(sim.call("get_hex_unit_state", leader_id)), String(controller.get("_last_command_text"))])
+		await _finish(); return
 	var leader_grid: Vector2i = Dictionary(sim.call("get_hex_unit_state", leader_id)).grid
 	var los_gd = LOS.new()
 	if los_gd.has_method("set_native_visibility_enabled"): los_gd.set_native_visibility_enabled(false)
@@ -150,7 +153,7 @@ func _landing_target(map) -> Vector2:
 	var registry: Node = mission.get_node("SimulationRoot").call("get_hex_ground_terrain_registry")
 	var layout = LAYOUT.for_registry(registry)
 	var link = CONNECTIVITY.for_registry(registry)
-	_site = _pick_site(registry, layout, link)
+	_site = _pick_site(registry, layout, link, controller)
 	if _site.is_empty():
 		return map.get_marker_position("spawn_alpha")
 	if not _gegenprobe_done:
@@ -208,8 +211,9 @@ func _gegenprobe(controller: Node, registry: Node, layout, ground: Vector2i) -> 
 
 
 ## Landemitte eines Massivs mit Landeflaeche, am naechsten zum Landepad, mit einem Randfeld (gleiche Stufe, bis 12 Felder von der Mitte) und einem
+## Seit 05.12.2026 muss die Landemitte zusaetzlich die Pruefung des Spiels bestehen (_validate_campaign_field_lz: Schiffspose/Rumpf, Ausstieg), nicht nur den festen Radius 3.
 ## Bodenfeld unten (Stufe 0, vom Pad aus zu Fuss erreichbar, 4 bis 9 Felder in einer der sechs Richtungen) mit freier Sichtlinie.
-func _pick_site(registry: Node, layout, link) -> Dictionary:
+func _pick_site(registry: Node, layout, link, controller: Node) -> Dictionary:
 	var los = LOS.new()
 	if los.has_method("set_native_visibility_enabled"): los.set_native_visibility_enabled(false)
 	var ids: Array = []
@@ -219,7 +223,7 @@ func _pick_site(registry: Node, layout, link) -> Dictionary:
 	var centers := {}
 	for c: Vector2i in layout.land_cells:
 		var mi: int = layout.massif_at(c)
-		if mi >= 0 and (not centers.has(mi) or HEX.distance(c, PAD) < HEX.distance(centers[mi], PAD)) and _hull_free(registry, c):
+		if mi >= 0 and (not centers.has(mi) or HEX.distance(c, PAD) < HEX.distance(centers[mi], PAD)) and _hull_free(registry, c) and bool(controller.call("_validate_campaign_field_lz", registry.call("grid_to_world", c)).get("ok", false)):
 			centers[mi] = c
 	ids = ids.filter(func(i): return centers.has(i))
 	ids.sort_custom(func(a, b): return HEX.distance(centers[a], PAD) < HEX.distance(centers[b], PAD))

@@ -1,10 +1,10 @@
 extends SceneTree
 ## Paket A4 Schritt 3: Pruefer fuer die Terrassen-Massive der Satelliten-Karte (maps/satellite_crash_site.json). Kopflos, aendert nichts.
-## 1. Einteilung (massif_layout.gd): Massive gefunden, Terrassenstufen nur 9/6/4 (Sockel 1 gehoert nicht dazu), mehrere Massive mit Landeflaeche
-##    (>= 7 Felder mit Ring >= 7), Kulisse-Massive; Ringdaten stimmen (Halde/Krone/Kern gesperrt + sichtsperrend, Randfeld begehbar + Sichtsperre
+## 1. Einteilung (massif_layout.gd): Massive gefunden, Terrassenstufen nur 7/5/3 (seit der Klippenrevision, vorher 9/6/4), mehrere Massive mit Landeflaeche
+##    (mindestens 4, vorher 8; >= 7 Felder mit Ring >= 7), Kulisse-Massive; Ringdaten stimmen (Halde/Krone/Kern gesperrt + sichtsperrend, Randfeld begehbar + Sichtsperre
 ##    + Deckung 25, Oberseite begehbar offen); kein Sperrfeld ausserhalb der Einteilung ohne Objekt.
-## 2. Erreichbarkeit mit TILE.allows_step vom Landepad: genau die vom Werkzeug geprueften 53 598 Felder (vorher 53 752; die 154 Felder der
-##    Oberseite von Nr. 3 sind weg), die bespielbaren Hochflaechen Nr. 1 und 5 (Stufen bis 8) bleiben erreichbar, keine Massiv-Terrasse ist
+## 2. Erreichbarkeit mit TILE.allows_step vom Landepad: genau die gemessenen 98 381 Felder (Stand 05.12.2026 nach der Klippenrevision; vorher 53 598), die Hochflaechen ab Stufe 4
+##    (62 674 Felder, ueber Rampen) bleiben erreichbar, keine Massiv-Terrasse ist
 ##    vom Boden aus erreichbar, jede Terrasse ist eine Insel.
 ## 3. Marker (spawn, Ziel, Daten, Schiff, Haendler), Patrouillenpunkte und Landepad liegen nicht auf Massivfeldern und sind vom Pad aus erreichbar.
 ## 4. Komponenten-Vergleich (terrain_connectivity.gd) auf der echten Karte: Aufbauzeit, Boden -> Oberseite unter 50 ms.
@@ -15,9 +15,12 @@ const LAYOUT = preload("res://scripts/terrain/massif_layout.gd")
 const REG = preload("res://scripts/terrain/terrain_registry.gd")
 const CONNECTIVITY = preload("res://scripts/terrain/terrain_connectivity.gd")
 const MAP := "res://maps/satellite_crash_site.json"
-## Vom Werkzeug tools/massive_setzen_a4.py geprueft und ausgegeben (vorher 53 752, nachher 53 598).
-const REACHABLE_AFTER := 53598
-const REACHABLE_LOST := 154
+## Gemessen am 05.12.2026 auf der Aschental-Karte (vorher mit tools/massive_setzen_a4.py: 53 598). Neu eichen, wenn die Karte geaendert wird.
+const REACHABLE_AFTER := 98381
+const HIGH_REACHED := 62674
+## Terrassenstufen der Massive nach der Klippenrevision (Aschental-Umbau 04./05.12.2026): vorher 9/6/4, jetzt 7/5/3.
+const MASSIF_LEVELS := [7, 5, 3]
+const PAD_FELD := Vector2i(25, -22)
 
 var _passed := 0
 var _failed := 0
@@ -68,17 +71,17 @@ func _run() -> void:
 	var level_bad := 0
 	for m: Dictionary in lay.massifs:
 		for lv in m["levels"]:
-			if not int(lv) in [9, 6, 4]:
+			if not int(lv) in MASSIF_LEVELS:
 				level_bad += 1
 		if not bool(m["kulisse"]):
 			landing_centers += int(m["land_centers"])
 	for m: Dictionary in landing:
-		if int(m["top_level"]) == 9:
+		if int(m["top_level"]) == MASSIF_LEVELS[0]:
 			big_landing += 1
 	_check(lay.massifs.size() >= 15, "mindestens 15 Massive gefunden (%d)" % lay.massifs.size())
-	_check(landing.size() >= 8, "mindestens 8 Massive mit Landeflaeche (%d; davon Hauptplateau 9: %d; Landemitten %d)" % [landing.size(), big_landing, landing_centers])
+	_check(landing.size() >= 4, "mindestens 4 Massive mit Landeflaeche (%d; davon Hauptplateau %d: %d; Landemitten %d)" % [landing.size(), MASSIF_LEVELS[0], big_landing, landing_centers])
 	_check(kulisse.size() >= 3, "Kulisse-Massive (ohne Landeflaeche): %d" % kulisse.size())
-	_check(level_bad == 0, "Terrassenstufen der Massive nur 9, 6, 4 (abweichend %d)" % level_bad)
+	_check(level_bad == 0, "Terrassenstufen der Massive nur 7, 5, 3 (abweichend %d)" % level_bad)
 	# Ringdaten
 	var bad := 0
 	var kinds := {}
@@ -92,9 +95,9 @@ func _run() -> void:
 			LAYOUT.K_HALDE_OUT, LAYOUT.K_HALDE_IN, LAYOUT.K_CROWN, LAYOUT.K_CORE:
 				ok = not bool(tile.walkable) and bool(tile.blocks_los) and not has_object
 			LAYOUT.K_EDGE:
-				ok = has_object or (bool(tile.walkable) and bool(tile.blocks_los) and int(tile.cover_value) == 25 and int(tile.height_level) in [9, 6, 4])
+				ok = has_object or (bool(tile.walkable) and bool(tile.blocks_los) and int(tile.cover_value) == 25 and int(tile.height_level) in MASSIF_LEVELS)
 			LAYOUT.K_TOP:
-				ok = has_object or (bool(tile.walkable) and not bool(tile.blocks_los) and int(tile.cover_value) == 0 and int(tile.height_level) in [9, 6, 4])
+				ok = has_object or (bool(tile.walkable) and not bool(tile.blocks_los) and int(tile.cover_value) == 0 and int(tile.height_level) in MASSIF_LEVELS)
 		if not ok:
 			bad += 1
 			if bad <= 5:
@@ -107,10 +110,11 @@ func _run() -> void:
 	_check(stray == 0, "kein Sperrfeld ohne Objekt ausserhalb der Massive (%d)" % stray)
 
 	# Erreichbarkeit vom Landepad
-	var pad := Vector2i(7, 11)
+	# Seit 05.12.2026 (Aschental-Umbau) ist der Marker spawn_alpha das Landefeld 01 (25, -22); das alte Pad (7, 11) liegt nicht mehr dort.
+	var pad := PAD_FELD
 	var pads: Array = Dictionary(map.get_singleplayer_site()).get("landing_pads", []) if map.has_method("get_singleplayer_site") else []
 	if not pads.is_empty():
-		var g: Array = pads[0].get("grid", [7, 11])
+		var g: Array = pads[0].get("grid", [PAD_FELD.x, PAD_FELD.y])
 		pad = Vector2i(int(g[0]), int(g[1]))
 	var seen := {pad: true}
 	var queue: Array[Vector2i] = [pad]
@@ -125,7 +129,7 @@ func _run() -> void:
 			if TILE.allows_step(by_cell[c], by_cell[n]):
 				seen[n] = true
 				queue.append(n)
-	_check(seen.size() == REACHABLE_AFTER, "vom Landepad erreichbar: %d Felder (Soll %d, vorher %d, verloren %d = Oberseite Nr. 3)" % [seen.size(), REACHABLE_AFTER, REACHABLE_AFTER + REACHABLE_LOST, REACHABLE_LOST])
+	_check(seen.size() == REACHABLE_AFTER, "vom Landepad erreichbar: %d Felder (Soll %d; mit den Rampen der Klippenrevision, vorher 53 598)" % [seen.size(), REACHABLE_AFTER])
 	var high_reached := 0
 	var massif_reached := 0
 	for c in seen.keys():
@@ -133,9 +137,9 @@ func _run() -> void:
 			high_reached += 1
 		if lay.kind_at(c) != LAYOUT.K_NONE:
 			massif_reached += 1
-	# Nr. 1 (Aufgang W) und Nr. 5 (Aufgang N): ueber die Aufgaenge ist nur ein Teil der Terrassen erreichbar (vorher 1052 Felder ab Stufe 4, nachher 988:
-	# die 64 Felder gehoerten zur Oberseite von Nr. 3, deren Aufgang O entfaellt)
-	_check(high_reached == 988, "bespielbare Hochflaechen Nr. 1 und 5 bleiben erreichbar (Felder ab Stufe 4: %d, Soll 988)" % high_reached)
+	# Seit der Klippenrevision (Aschental-Umbau 04./05.12.2026) liegt das Landefeld selbst auf Stufe 4 und die Rampen erschliessen grosse Hochflaechen:
+	# 62 674 Felder ab Stufe 4 (vorher 988 ueber die Aufgaenge Nr. 1 und 5). Massivfelder bleiben davon ausgenommen (naechste Pruefung).
+	_check(high_reached == HIGH_REACHED, "bespielbare Hochflaechen bleiben erreichbar (Felder ab Stufe 4: %d, Soll %d)" % [high_reached, HIGH_REACHED])
 	_check(massif_reached == 0, "keine Massivfeld (Halde, Krone, Randfeld, Oberseite) ist vom Boden aus erreichbar (%d)" % massif_reached)
 	# jede Terrasse eine Insel
 	var island_of := {}

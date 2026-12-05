@@ -22,7 +22,7 @@ BILDER = r"C:\dev\SternenBuergerchen-builds\gelaende-2026-11-29\a4\orte"
 DIRS = [(1, 0), (1, -1), (0, -1), (-1, 0), (-1, 1), (0, 1)]
 SQ3 = math.sqrt(3.0)
 S2 = math.sqrt(2.0)
-PAD = (7, 11)
+PAD = (25, -22)  # Landefeld 01 (Marker spawn_alpha) seit 05.12.2026; vorher (7, 11), siehe docs/tasks/ASCHENTAL_SPAWN_ALPHA_LANDBAR_2026_12_05.md
 # Vorschlag (Bjoern bestaetigt): Mittelpunkte der Gruppen nach der Verschiebung (Achsenfeld)
 SAT_ALT, SAT_ZIEL = (18, 38), (-85, 4)        # Marke objective_point / satellite_data
 WRACK_ALT, WRACK_ZIEL = (31, 15), (112, -27)  # Ressource freighter_wreck_01
