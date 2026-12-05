@@ -126,11 +126,11 @@
 			"szene": "res://scenes/terrain/editor_e4/basis_home_pod_4k_01.tscn",
 			"hoehenstauchung": 1.0,
 			"drehung_grad": 0.0,
-			"massstab_quelle": "Massstab wie der Wohn-Pod an der Relaisstation (outpost_structure_models.json#relay_ridge)",
+			"massstab_quelle": "Massstab wie der Wohn-Pod an der Relaisstation (outpost_structure_models.json#relay_ridge, sichtbares Kartenmass 13,6 = Editor 3,4)",
 			"footprint_quelle": {
 				"datei": "data/visual/structure_model_overrides.json",
 				"eintrag": "home_pod",
-				"art": "block_rects (Vereinigung) relativ zur Modellmitte, mal K",
+				"art": "block_rects (Vereinigung) relativ zur Modellmitte, mal Vorschaufaktor / Heimatbasis-Faktor",
 				"anker": [
 					12.5,
 					6.06217782649
@@ -145,7 +145,7 @@
 			"sichtsperre_im_editor": true,
 			"sperrt_im_spiel": true,
 			"sperre_hinweis": "Spiel (Heimatbasis): block_rects aus structure_model_overrides.json; der Innenraum des Pods ist im Spiel begehbar, im Editor ist der Pod ein geschlossener Block.",
-			"hoehe_m": 5.95,
+			"hoehe_m": 5.22,
 			"hoehe_soll_m": [
 				5.0,
 				7.0

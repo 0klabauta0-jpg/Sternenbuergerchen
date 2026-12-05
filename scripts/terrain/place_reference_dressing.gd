@@ -3,7 +3,7 @@ extends RefCounted
 const SHELL = preload("res://scripts/terrain/frontier_closed_buildings.gd")
 const PAD = preload("res://scripts/terrain/frontier_outpost_pad.gd")
 const ROUNDED_ROOF = preload("res://scripts/terrain/frontier_rounded_roof.gd")
-const FIELD_SCALE = preload("res://scripts/terrain/field_asset_scale.gd")
+const PLACE_SCALE = preload("res://scripts/terrain/place_model_scale.gd")
 const REFERENCE_ROOFS = preload("res://scripts/terrain/frontier_reference_roofs.gd")
 ## Grafikpass R2 (user decision 14.11.2026): landing pads are low raised
 ## objects again, not ground paint. Visual height only; the view lifts grid
@@ -51,15 +51,16 @@ static func build(parent: Node3D, presentation: Dictionary) -> Dictionary:
 		var bounds:=AABB(Vector3(float(center[0])-size.x*.5,elevation,float(center[1])-size.z*.5),size)
 		# Optional own exterior model (14.11.2026, Freihafen kit): same footprint, front towards +Z.
 		var model_path:=String(spec.get("model",""))
-		if model_path!="" and ResourceLoader.exists(model_path) and (spec.has("model_scale") or spec.has("model_rotation_y_deg")):
+		if model_path!="" and ResourceLoader.exists(model_path) and (spec.has("model_scale") or spec.has("model_rotation_y_deg") or bool(spec.get("field_metres",false))):
+			var model_scale: float=PLACE_SCALE.world_scale(spec,"model_scale","model")
 			var placed: Node3D=(load(model_path) as PackedScene).instantiate(); placed.name=String(spec.get("id","Building")); root.add_child(placed)
 			placed.position=Vector3(float(center[0]),elevation,float(center[1]))
 			placed.rotation_degrees.y=float(spec.get("model_rotation_y_deg",0.0))
-			placed.scale=Vector3.ONE*float(spec.get("model_scale",1.0))
+			placed.scale=Vector3.ONE*model_scale
 			_apply_dust(placed,spec,"outpost")
 			if not reference_roofs or not REFERENCE_ROOFS.fit_building(placed, model_path):
 				_add_rounded_roof(placed, spec.get("rounded_roof", []))
-			_register_roof(root,roof_holder,model_path,index,center,float(spec.get("model_scale",1.0)),float(spec.get("model_rotation_y_deg",0.0)),placed)
+			_register_roof(root,roof_holder,model_path,index,center,model_scale,float(spec.get("model_rotation_y_deg",0.0)),placed)
 			var front:=Label3D.new(); front.name="ExteriorIdentification_"+placed.name; front.text=String(spec.get("name",""))
 			front.font_size=48; front.pixel_size=size.x*0.00040; front.outline_size=0; front.modulate=Color("3a4a4c")
 			# Schild an der echten Front des Modells (+Z-Kante der Huelle), Hoehe 0,9 x Modellhoehe ueber dem Gelaende
@@ -88,9 +89,8 @@ static func build(parent: Node3D, presentation: Dictionary) -> Dictionary:
 		var prop: Node3D=scene.instantiate(); root.add_child(prop)
 		var position: Array=spec.get("center",[0,0])
 		prop.position=Vector3(float(position[0]),float(spec.get("elevation",0.0)),float(position[1]))
-		var scale_factor := float(spec.get("scale", 1.0))
-		if bool(spec.get("field_metres", false)):
-			scale_factor *= FIELD_SCALE.UNITS_PER_METER
+		# Katalogmass (field_metres) oder Altbestand der Karte: place_model_scale.gd (model_scale_contract.md).
+		var scale_factor: float = PLACE_SCALE.world_scale(spec)
 		prop.scale = Vector3(scale_factor, scale_factor * float(spec.get("vertical_scale", 1.0)), scale_factor)
 		var site_id := String(spec.get("resource_site_id", ""))
 		if not site_id.is_empty():

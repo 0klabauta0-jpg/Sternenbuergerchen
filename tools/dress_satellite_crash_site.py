@@ -224,6 +224,9 @@ def main() -> None:
                                        "furrow_plane": [list(FURROW[0]), list(FURROW[1])], "tool": "tools/dress_satellite_crash_site.py"}
     data["singleplayer_site"]["visual_status"] = "dressed 14.11.2026 (pad, road, wreck, furrow, sites); no user style approval"
     (ROOT / MAP).write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+    # Restplan Modellgroessen Teil 2: Kartenskalen in den Katalog (field_metres), idempotenter In-place-Schritt.
+    import place_scales_to_catalog
+    place_scales_to_catalog.migrate_file(ROOT / MAP)
     changed = sum(1 for c in solids) + len(rocks)
     print("props", len(props), "new blocked cells", changed, "rocks", len(rocks), "furrow cells", len(furrow), "reachable", len(seen))
     for name, (x, z) in points.items():

@@ -15,7 +15,6 @@ const CONFIG_PATH: String = "res://data/visual/personnel_tripo_soldiers.json"
 const FAMILY: String = "tripo_soldier"
 const FIELD_SCALE := preload("res://scripts/terrain/field_asset_scale.gd")
 ## Uebergang fuer terrain_map_3d_view.gd (Altmass x FACTOR, Restplan Schritt 3); neue Leser nutzen metres_per_unit.
-const FIELD_SCALE_FACTOR := FIELD_SCALE.FACTOR
 const ARMOR_IDS: PackedStringArray = ["suit", "light", "medium", "heavy"]
 const DEFAULT_SHADER_PATH: String = "res://shaders/personnel_tripo_team.gdshader"
 const MATERIAL_CACHE_LIMIT: int = 8
@@ -174,10 +173,10 @@ static func resolve_entry(entry: Dictionary, armor_id: String, friendly: bool, p
 	var model: Dictionary = Dictionary(Dictionary(data.get("models", {})).get(model_armor, {}))
 	var result := entry.duplicate(true)
 	result["model_path"] = String(model.get("path", ""))
-	# Katalogmass in Metern je Modelleinheit (Vertrag model_scale_contract). "scale" ist das Altmass fuer die
-	# Einsatzansicht, die selbst noch mit FACTOR multipliziert; gleiche sichtbare Groesse wie vorher.
+	# Katalogmass in Metern je Modelleinheit (Vertrag model_scale_contract). Den Weltfaktor rechnet der Leser je
+	# Rahmen (field_asset_scale.gd world_scale); ein "scale" des Basiseintrags gilt fuer den Tripo-Satz nicht.
 	result["metres_per_unit"] = float(model.get("metres_per_unit", 0.0))
-	result["scale"] = FIELD_SCALE.legacy_scale(float(result.metres_per_unit))
+	result.erase("scale")
 	result["rotation_degrees_y"] = float(data.get("rotation_degrees_y", 270.0))
 	result["model_family"] = FAMILY
 	result["model_armor_id"] = model_armor
@@ -276,7 +275,7 @@ static func _resolve_blaster_attachment(entry: Dictionary, model: Dictionary, pr
 		attachment["texture_path"] = texture_path
 	var lengths: Dictionary = Dictionary(data.get("weapon_length_m", {}))
 	attachment["length_m"] = float(lengths.get(loadout, data.get("default_weapon_length_m", 0.85)))
-	attachment["units_per_meter"] = FIELD_SCALE.LEGACY_UNITS_PER_METER
+	attachment["units_per_meter"] = FIELD_SCALE.UNITS_PER_METER
 	attachment.erase("inherit_defaults")
 	return attachment
 

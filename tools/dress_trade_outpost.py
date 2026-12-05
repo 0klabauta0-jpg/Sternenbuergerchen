@@ -270,6 +270,9 @@ def main() -> None:
                                        "tool": "tools/dress_trade_outpost.py"}
     data["singleplayer_site"]["visual_status"] = "dressed 14.11.2026 (kit pieces, ore outcrops, sandstone); no user style approval"
     (ROOT / MAP).write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+    # Restplan Modellgroessen Teil 2: Kartenskalen in den Katalog (field_metres), idempotenter In-place-Schritt.
+    import place_scales_to_catalog
+    place_scales_to_catalog.migrate_file(ROOT / MAP)
     print("props", len(props), "new blocked cells", len(solids) + len(rocks), "rocks", len(rocks), "rocks swapped", swapped, "reachable", len(seen))
     for name, (x, z) in points.items():
         print(" ", name, cell_at(x, z), "ok")

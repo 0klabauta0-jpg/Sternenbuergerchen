@@ -122,9 +122,16 @@ func _hull_from_game(entry: Dictionary) -> Array:
 	var off: Array = source.get("anker_versatz", [0, 0, 0])
 	var cx: float = float(anchor[0]) + float(off[0])
 	var cz: float = float(anchor[1]) + float(off[2])
-	var relay: Dictionary = _entry_by_id(outposts.get("entries", []), "relay_ridge")
-	var k: float = FIELD_SCALE.legacy_scale(float(relay.get("metres_per_unit", 1.0))) / float(Dictionary(relay.get("scale_from_home_pod", {})).get("home_scale", 1.0))
+	var k: float = _home_hull_factor(entry, e)
 	return [(u.position.x - cx) * k, (u.position.y - cz) * k, (u.end.x - cx) * k, (u.end.y - cz) * k]
+
+
+## Heimatbasis-Sperrrechtecke -> Editorhuelle: Faktor der Vorschau / Faktor der Heimatbasis. Lager und Tank: K
+## (field_asset_scale.gd); Wohn-Pod: Vorschau im Einsatzmass 3,4 / 4,5 (Restplan Teil 2), die Huelle folgt dem Modell.
+func _home_hull_factor(registry_entry: Dictionary, home_entry: Dictionary) -> float:
+	var preview: Vector2 = E4_MODEL.catalog_scale(str(registry_entry.get("modell", "")))
+	var home_scale := float(home_entry.get("scale", 0.0))
+	return preview.x / home_scale if home_scale > 0.0 else E4_MODEL.home_to_editor_factor()
 
 
 func _nav_asset_plane(asset_id: String) -> Array:
@@ -419,8 +426,7 @@ func _phase_blocking(map) -> void:
 			var e: Dictionary = _entry_by_id(overrides.get("entries", []), String(entry.footprint_quelle.eintrag))
 			var anchor: Array = entry.footprint_quelle.anker
 			var off: Array = entry.footprint_quelle.anker_versatz
-			var relay: Dictionary = _entry_by_id(outposts.get("entries", []), "relay_ridge")
-			var k: float = FIELD_SCALE.legacy_scale(float(relay.metres_per_unit)) / float(relay.scale_from_home_pod.home_scale)
+			var k: float = _home_hull_factor(entry, e)
 			for r in e.get("block_rects", []):
 				var x0: float = (float(r[0]) - float(anchor[0]) - float(off[0])) * k
 				var z0: float = (float(r[1]) - float(anchor[1]) - float(off[2])) * k

@@ -282,10 +282,16 @@ static func _read_packed_polisa(path: String, expected_bytes: int, expected_sha:
 	return source if source.sha256_text() == expected_sha else ""
 
 
+const OUTPOST_LEGACY_SCALE_KEY := "outpost_legacy_scale"
+
+
 static func _restore(source: Dictionary, path: String, reference: Dictionary, fields: Array) -> TerrainMapData:
 	if not _apply_patch(source.tiles, reference.tiles, fields):
 		return null
-	source["place_presentation"] = reference.presentation
+	source["place_presentation"] = Dictionary(reference.presentation).duplicate(true)
+	# Vorgaengerrevisionen zeigten die Aussenposten im Altmass; die Marke haelt ihre Huellen und Fingerabdruecke gleich
+	# (outpost_structure_models.gd, Restplan Modellgroessen Teil 2 Punkt 5).
+	source.place_presentation[OUTPOST_LEGACY_SCALE_KEY] = true
 	var map := MAP.load_from_dictionary(source, path)
 	return null if map.has_load_issue() else map
 

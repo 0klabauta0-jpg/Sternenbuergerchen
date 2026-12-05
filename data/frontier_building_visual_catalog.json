@@ -79,14 +79,14 @@
 	},
 	"basis_home_pod_4k_01": {
 		"max": [
-			1.931698,
-			1.729922,
-			1.290514
+			1.696222,
+			1.519043,
+			1.133199
 		],
 		"min": [
-			-1.871467,
+			-1.643334,
 			0.0,
-			-0.989664
+			-0.869023
 		],
 		"model_path": "res://scenes/terrain/editor_e4/basis_home_pod_4k_01.tscn",
 		"source_model": "res://art/tripo_models_20261124/basis_home_pod_4k_01.glb",
@@ -95,14 +95,14 @@
 	},
 	"basis_lager_werkstatt_01": {
 		"max": [
-			2.3232,
-			1.052502,
-			1.176935
+			2.320899,
+			1.051459,
+			1.175769
 		],
 		"min": [
-			-2.3232,
+			-2.320899,
 			0.0,
-			-1.180683
+			-1.179513
 		],
 		"model_path": "res://scenes/terrain/editor_e4/basis_lager_werkstatt_01.tscn",
 		"source_model": "res://art/tripo_models_20261124/basis_lager_werkstatt_01.glb",
@@ -111,14 +111,14 @@
 	},
 	"basis_treibstofftank_01": {
 		"max": [
-			0.932162,
-			1.455707,
-			0.567368
+			0.931239,
+			1.454265,
+			0.566806
 		],
 		"min": [
-			-0.932162,
+			-0.931239,
 			0.0,
-			-0.579991
+			-0.579416
 		],
 		"model_path": "res://scenes/terrain/editor_e4/basis_treibstofftank_01.tscn",
 		"source_model": "res://art/tripo_models_20261124/basis_treibstofftank_01.glb",

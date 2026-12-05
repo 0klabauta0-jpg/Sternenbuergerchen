@@ -194,11 +194,9 @@ const WALL_CORNER_NW: Texture2D = preload("res://Assets/kenney_space-kit/Isometr
 const ROCK_SMALL_TEXTURE: Texture2D = preload("res://Assets/kenney_space-kit/Isometric/rock_SW.png")
 const ROCK_LARGE_TEXTURE: Texture2D = preload("res://Assets/kenney_space-kit/Isometric/rock_largeB_SW.png")
 const DEFAULT_DROPSHIP_TEXTURE: Texture2D = preload("res://Assets/kenney_space-kit/Isometric/craft_speederB_SE.png")
-const FRIENDLY_UNIT_TEXTURE: Texture2D = preload("res://Assets/kenney_space-kit/Isometric/astronautA_SW.png")
-const ENEMY_UNIT_TEXTURE: Texture2D = preload("res://Assets/kenney_space-kit/Isometric/astronautB_SW.png")
+const MODEL_ERROR_MARKER = preload("res://scripts/terrain/model_error_marker.gd")
 const TEXTURE_CARD_PIXEL_SIZE: float = 0.0154
 const TILE_TEXTURE_PIXEL_SIZE: float = 0.0154
-const UNIT_TEXTURE_PIXEL_SIZE: float = 0.0150
 const DROPSHIP_TEXTURE_PIXEL_SIZE: float = 0.0152
 const STATUS_LABEL_PIXEL_SIZE: float = 0.018
 const STATUS_LABEL_HEIGHT: float = 1.16
@@ -274,8 +272,6 @@ const STATIC_PROP_MULTIMESH_MODEL_KEYS: PackedStringArray = [
 	"nature_cactus_cover",
 	"nature_deco_logs",
 ]
-const FRIENDLY_UNIT_MODEL_NAME: String = "astronautA"
-const ENEMY_UNIT_MODEL_NAME: String = "astronautB"
 const DROPSHIP_MODEL_NAME: String = "craft_speederB"
 const UNIT_MODEL_SCALE: float = 0.66
 const UNIT_FALLBACK_BODY_RADIUS: float = 0.18
@@ -5023,7 +5019,7 @@ func _read_reference_landscape(presentation: Dictionary) -> void:
 	_frontier_art_profile.set_reference_painted_palette(_reference_style)
 	if not _reference_style:
 		return
-	var unit_scale := _reference_surface.metres_to_world if _reference_surface != null else 1.1632
+	var unit_scale := _reference_surface.metres_to_world if _reference_surface != null else FIELD_ASSET_SCALE.UNITS_PER_METER
 	if _reference_environment != null and is_equal_approx(unit_scale, _reference_environment_scale):
 		return
 	if not ResourceLoader.exists(REFERENCE_ENVIRONMENT_PATH, "Environment"):
@@ -15522,7 +15518,8 @@ func _get_dropship_mesh_scale(entry: Dictionary, payload: Dictionary) -> float:
 	var landing: Variant = payload.get("lz_position", payload.get("dropship_target_position"))
 	if _field_station_craft or _field_free_craft or (landing is Vector2 and _is_field_craft_pad(landing)):
 		return FRONTIER_SHIP_VISUALS_SCRIPT.physical_ground_scale(entry, FIELD_ASSET_SCALE.UNITS_PER_METER)
-	return float(entry.get("scale", 0.22))
+	# Ausserhalb der Feldlandung steht das Schiff weiter im alten Einsatzmassstab (Cutlass 0,22).
+	return FRONTIER_SHIP_VISUALS_SCRIPT.physical_ground_scale(entry, FIELD_ASSET_SCALE.LEGACY_UNITS_PER_METER)
 
 
 func _is_field_craft_pad(world_position: Vector2) -> bool:
@@ -16798,27 +16795,8 @@ func _create_unit_proxy(unit: Node, identity: Dictionary = {}) -> Node3D:
 		if not unit_visual_entry.is_empty():
 			root.set_meta("unit_visual_error", true)
 	elif not bool(root.get_meta("uses_kenney_model", false)):
-		var unit_texture := _get_unit_visual_texture(unit)
-		if unit_texture != null:
-			var unit_card := _add_texture_card(root, unit_texture, Vector3(0.0, 0.34, 0.0), "UnitTexture", UNIT_TEXTURE_PIXEL_SIZE)
-			if unit_card != null:
-				root.set_meta("uses_unit_texture", true)
-				root.set_meta("unit_body_visual_visible", true)
-				root.set_meta("unit_body_visual_kind", "texture_card")
-				var weapon_texture := _get_unit_weapon_visual_texture(unit)
-				if weapon_texture != null:
-					_add_texture_card(root, weapon_texture, Vector3(0.0, 0.36, 0.0), "UnitWeaponTexture", UNIT_TEXTURE_PIXEL_SIZE, _get_unit_weapon_visual_offset(unit))
-
-	if not bool(root.get_meta("uses_kenney_model", false)) and not bool(root.get_meta("uses_unit_texture", false)) and not bool(root.get_meta("missing_unit_model", false)):
-		var body := MeshInstance3D.new()
-		var mesh := CapsuleMesh.new()
-		mesh.radius = UNIT_FALLBACK_BODY_RADIUS
-		mesh.height = UNIT_FALLBACK_BODY_HEIGHT
-		body.mesh = mesh
-		body.material_override = _make_material(_get_unit_color(unit))
-		root.add_child(body)
-		root.set_meta("unit_body_visual_visible", true)
-		root.set_meta("unit_body_visual_kind", "fallback_capsule")
+		# model_scale_contract.md: keine 2D-Notfallkarte und keine Kapsel mehr, sondern die sichtbare Fehlermarke.
+		_add_unit_model_error_marker(root, unit, "kein ladbares Modell: %s" % _get_unit_visual_name(unit, unit_visual_entry))
 	if _get_unit_team_id(unit) != "team_alpha" and not bool(root.get_meta("uses_kenney_model", false)) and root.get_node_or_null("UnitBodyReadabilityCore") == null:
 		_add_unit_body_readability_core(root, unit)
 		if String(root.get_meta("unit_body_visual_kind", "")).strip_edges().is_empty():
@@ -16845,6 +16823,15 @@ func _create_unit_proxy(unit: Node, identity: Dictionary = {}) -> Node3D:
 	root.set_meta("unit_team_base_alpha", base_color.a)
 	root.set_meta("unit_team_base_y", base.position.y)
 	return root
+
+
+func _add_unit_model_error_marker(root: Node3D, unit: Node, reason: String) -> void:
+	var marker: Node3D = MODEL_ERROR_MARKER.build(reason, FIELD_ASSET_SCALE.UNITS_PER_METER)
+	root.add_child(marker)
+	root.set_meta("unit_body_visual_visible", true)
+	root.set_meta("unit_body_visual_kind", MODEL_ERROR_MARKER.KIND)
+	root.set_meta("unit_visual_error", true)
+	root.set_meta("unit_model_error_reason", reason)
 
 
 func _add_unit_body_readability_core(root: Node3D, unit: Node) -> void:
@@ -18124,7 +18111,7 @@ func _fit_unit_blaster_to_world_length(blaster_instance: Node3D, attachment_entr
 	var chain: float = model_scale * _get_unit_skeleton_chain_scale(model_instance, String(attachment_entry.get("bone_name_hint", "RightHand")))
 	if raw_length <= 0.0001 or chain <= 0.0001:
 		return false
-	var length_units: float = float(attachment_entry.get("length_m", 0.85)) * float(attachment_entry.get("units_per_meter", 0.2908))
+	var length_units: float = float(attachment_entry.get("length_m", 0.85)) * float(attachment_entry.get("units_per_meter", FIELD_ASSET_SCALE.LEGACY_UNITS_PER_METER))
 	var weapon_scale: float = length_units / (raw_length * chain)
 	blaster_instance.scale = Vector3.ONE * weapon_scale
 	var grip_fraction: Vector3 = _get_vector3_from_variant(attachment_entry.get("grip_fraction", Vector3(0.5, 0.3, 0.7)), Vector3(0.5, 0.3, 0.7))
@@ -19410,12 +19397,9 @@ func _get_unit_visual_entry(unit: Node, identity: Dictionary = {}) -> Dictionary
 	if not entry.is_empty() and PERSONNEL_MODELS.is_enabled():
 		var armor_id: String = String(unit.call("get_armor_id")) if unit != null and unit.has_method("get_armor_id") else "suit"
 		entry = PERSONNEL_MODELS.resolve_entry(entry, armor_id, _get_unit_team_id(unit) == "team_alpha", _get_unit_blaster_attachment_entry(entry))
-	# Resolve the legacy authoring scale once, at the tactical model boundary.
+	# Katalogmeter x Einsatzrahmen, einmal an der Modellgrenze (field_asset_scale.gd, model_scale_contract.md).
 	if entry.get("model_family", "") == PERSONNEL_MODELS.FAMILY:
-		entry["scale"] = float(entry.scale) * PERSONNEL_MODELS.FIELD_SCALE_FACTOR
-		var weapon: Dictionary = entry.get("blaster_attachment", {})
-		if weapon.has("units_per_meter"):
-			weapon["units_per_meter"] = float(weapon.units_per_meter) * PERSONNEL_MODELS.FIELD_SCALE_FACTOR
+		entry["scale"] = FIELD_ASSET_SCALE.world_scale(float(entry.get("metres_per_unit", 0.0)))
 	return entry
 
 
@@ -19604,7 +19588,8 @@ func _merge_unit_visual_entry(base_entry: Dictionary, override_entry: Dictionary
 func _get_unit_model_scene(unit: Node, unit_visual_entry: Dictionary) -> PackedScene:
 	if not unit_visual_entry.is_empty():
 		return _get_asset_model_scene_by_path(String(unit_visual_entry.get("model_path", "")).strip_edges())
-	return _get_asset_model_scene_by_name(_get_unit_model_name(unit))
+	# Ohne Modelleintrag kein Ersatzmodell nach Namen (frueher Kenney-Astronaut); die Fehlermarke zeigt den Fehler.
+	return null
 
 
 func _get_unit_visual_name(unit: Node, unit_visual_entry: Dictionary) -> String:
@@ -19841,40 +19826,8 @@ func _get_unit_base_color(unit: Node) -> Color:
 	return Color(color.r, color.g, color.b, alpha)
 
 
-func _get_unit_visual_texture(unit: Node) -> Texture2D:
-	if unit != null:
-		var visual := unit.get_node_or_null("Visual") as Sprite2D
-		if visual != null and visual.texture != null:
-			return visual.texture
-	return FRIENDLY_UNIT_TEXTURE if _get_unit_team_id(unit) == "team_alpha" else ENEMY_UNIT_TEXTURE
-
-
-func _get_unit_weapon_visual_texture(unit: Node) -> Texture2D:
-	if unit == null:
-		return null
-	var visual := unit.get_node_or_null("Visual") as Sprite2D
-	if visual == null:
-		return null
-	var weapon_visual := visual.get_node_or_null("WeaponVisual") as Sprite2D
-	if weapon_visual == null or weapon_visual.texture == null:
-		return null
-	return weapon_visual.texture
-
-
-func _get_unit_weapon_visual_offset(unit: Node) -> Vector2:
-	if unit == null:
-		return Vector2.ZERO
-	var visual := unit.get_node_or_null("Visual") as Sprite2D
-	if visual == null:
-		return Vector2.ZERO
-	var weapon_visual := visual.get_node_or_null("WeaponVisual") as Sprite2D
-	if weapon_visual == null:
-		return Vector2.ZERO
-	return weapon_visual.position
-
-
-func _get_unit_model_name(unit: Node) -> String:
-	return FRIENDLY_UNIT_MODEL_NAME if _get_unit_team_id(unit) == "team_alpha" else ENEMY_UNIT_MODEL_NAME
+func _get_unit_model_name(_unit: Node) -> String:
+	return MODEL_ERROR_MARKER.KIND
 
 
 func _get_unit_id(unit: Node) -> String:

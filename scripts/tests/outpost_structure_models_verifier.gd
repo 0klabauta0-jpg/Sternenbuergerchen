@@ -88,11 +88,8 @@ func _run() -> void:
 		var offset_len := center.distance_to(Vector2(marker_3d.x, marker_3d.z))
 		_check(offset_len <= float(entry.get("max_offset", 0.0)) + 0.001, "Gebaeude steht am Marker: Abstand %.2f <= %.2f: %s" % [offset_len, float(entry.get("max_offset", 0.0)), id])
 		# Menschenmass
-		var expected_scale: float = ratio
-		var home_ref: Dictionary = Dictionary(entry.get("scale_from_home_pod", {}))
-		if not home_ref.is_empty():
-			# Modell nicht in Metern (Wohn-Pod der Heimatbasis): Faktor der Heimatbasis x Figur hier / Figur dort
-			expected_scale = float(home_ref.get("home_scale", 0.0)) * figure / float(home_ref.get("home_figure", 1.0))
+		# Modell nicht in Metern (Wohn-Pod): metres_per_unit aus dem Katalog; GLB in Metern: 1,0.
+		var expected_scale: float = ratio * float(entry.get("metres_per_unit", 1.0))
 		_check(absf(holder.scale.x - expected_scale) <= 0.01 and absf(holder.scale.x - load("res://scripts/terrain/field_asset_scale.gd").legacy_scale(float(entry.get("metres_per_unit", -1.0)))) <= 0.0005, "Faktor %.4f = erwartet %.4f (Figur/1,8 m = %.4f): %s" % [holder.scale.x, expected_scale, ratio, id])
 		var sy: float = float(entry.get("scale_y_factor", 1.0))
 		_check(absf(holder.scale.y - holder.scale.x * sy) <= 0.0005, "Hoehen-Stauchung: Y-Skala %.4f = Faktor %.4f x %.2f: %s" % [holder.scale.y, holder.scale.x, sy, id])

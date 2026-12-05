@@ -18,7 +18,7 @@ static func spawn(parent: Node3D, view: Node, armor: String, origin: Vector3, fa
 	proxy.position = origin
 	proxy.rotation.y = heading
 	var model_root := proxy.find_child("UnitModel_*", false, false) as Node3D
-	model_root.scale *= factor / CAT.FIELD_SCALE_FACTOR
+	model_root.scale *= factor / CAT.FIELD_SCALE.FACTOR
 	for i in 8:
 		view.call("_update_unit_visual_animation", proxy, false, false, 0.05, "lowered", "idle")
 	var player: AnimationPlayer = view.call("_find_unit_visual_animation_player", proxy)

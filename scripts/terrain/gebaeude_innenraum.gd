@@ -19,6 +19,7 @@ extends RefCounted
 const CONFIG_PATH: String = "res://data/visual/gebaeude_innenraum.json"
 const HEX_GRID_SCRIPT: GDScript = preload("res://scripts/terrain/hex_grid.gd")
 const TILE_SCRIPT: GDScript = preload("res://scripts/terrain/terrain_tile_data.gd")
+const PLACE_SCALE: GDScript = preload("res://scripts/terrain/place_model_scale.gd")
 
 static var _config_cache: Dictionary = {}
 
@@ -51,7 +52,7 @@ static func buildings(presentation: Dictionary) -> Array:
 		if not entry.is_empty():
 			var center: Array = spec.get("center", [0, 0])
 			result.append({"id": "%s_%d" % [String(entry.get("id", "")), index], "entry": entry, "center": Vector2(float(center[0]), float(center[1])),
-				"scale": float(spec.get("model_scale", 1.0)), "rotation_deg": float(spec.get("model_rotation_y_deg", 0.0))})
+				"scale": float(PLACE_SCALE.world_scale(spec, "model_scale", "model")), "rotation_deg": float(spec.get("model_rotation_y_deg", 0.0))})
 		index += 1
 	for spec_variant in Array(presentation.get("props", [])):
 		var spec: Dictionary = spec_variant
@@ -59,7 +60,7 @@ static func buildings(presentation: Dictionary) -> Array:
 		if not entry.is_empty():
 			var center: Array = spec.get("center", [0, 0])
 			result.append({"id": "%s_%d" % [String(entry.get("id", "")), index], "entry": entry, "center": Vector2(float(center[0]), float(center[1])),
-				"scale": float(spec.get("scale", 1.0)), "rotation_deg": float(spec.get("rotation_degrees", 0.0))})
+				"scale": float(PLACE_SCALE.world_scale(spec)), "rotation_deg": float(spec.get("rotation_degrees", 0.0))})
 		index += 1
 	return result
 
@@ -73,7 +74,7 @@ static func wall_mode_cells_for_prop(spec: Dictionary, cell: float = 1.0) -> Dic
 		return {}
 	var center: Array = spec.get("center", [0, 0])
 	return cells({"id": String(entry.get("id", "")), "entry": entry, "center": Vector2(float(center[0]), float(center[1])),
-		"scale": float(spec.get("scale", 1.0)), "rotation_deg": float(spec.get("rotation_degrees", 0.0))}, cell)
+		"scale": float(PLACE_SCALE.world_scale(spec)), "rotation_deg": float(spec.get("rotation_degrees", 0.0))}, cell)
 
 
 ## ED5 Nacharbeit (05.12.2026): reine Abfrage fuer den Karteneditor (die Laufzeit nutzt sie nicht). Innenfelder aus cells(),

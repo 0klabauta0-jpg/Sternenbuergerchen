@@ -12823,3 +12823,14 @@ Task `docs/tasks/HAUPTMENUE_LESBARKEIT_GEFECHT_FELD_2026_12_05.md`, Zweig `claud
   - `air_defense_role_verifier` 76/0
   - `air_sortie_checkpoint_verifier` 249/0
 - Offen für den Playtest: Anflug über GM02-Gelände, tatsächliche Kontaktzeit, Sichtbarkeit des Haltens. Task: `docs/tasks/FREIBEUTER_ANFLUG_2026_12_05.md`.
+
+## Modellgrößen zentral, Teil 2 (05.12.2026)
+- Wohn-Pod einheitlich: Relaisgrat-Katalog und Editorvorschau zeigen ihn sichtbar 13,6 Einheiten groß (11,6919 m je Modelleinheit). Der Editorfaktor K (0,8596) kommt aus einer Stelle (`editor_e4_catalog_model.gd`, `home_to_editor_factor`).
+- Ortsausstattung (`place_presentation`) misst aus dem Katalog: Platzierungen mit `field_metres` lesen `data/visual/place_model_metres.json` (Leser `scripts/terrain/place_model_scale.gd`), die Karte trägt nur noch einen Faktor ≠ 1. Werkzeug `tools/place_scales_to_catalog.py` (idempotent), die Generatoren rufen es auf, GM02 über `--place-scales`. Migriert: GM02, Händlerposten, Windbruch, Absturzstelle; übrige Karten bleiben Altbestand.
+- Außenposten ohne Kartenwert messen in Metern; Checkpoint-Vorgängerrevisionen behalten das Altmaß (`outpost_legacy_scale`). Alte Spielstände dürfen sonst verfallen.
+- `terrain_map_3d_view.gd` liest `metres_per_unit` direkt; Übergangs-`scale` und `FIELD_SCALE_FACTOR` entfernt, Literal-Baseline 0.
+- Figuren ohne Modell zeigen den Fehlermarker (`model_error_marker.gd`) statt der 2D-Karten und der Kapsel; Altfiguren-Baseline 0.
+- Fußstaub nicht umgestellt. Bildpaar heute/umgestellt liegt zur Entscheidung vor; Empfehlung: umstellen (Staub dann 0,6 m wie in der Heimatbasis statt ein Viertel).
+- Prüfer: `model_scale_contract_verifier` 89/0 (vorher 73/0), `field_outpost_sites_verifier` 18/0, `editor_e4_modelle_verifier` 276/0, `base_figures_d5_verifier` 54/0, `personnel_model_catalog_verifier` 666/0, `frontier_main_ship_adoption_verifier` 86/0. Vorbestehend rot: `task_171_npc_model_replacement_verifier` 24/2. `outpost_structure_models_verifier` nicht gelaufen (über 100 s).
+- Bildbeleg 1920×1080 vorher/nachher (GM02-Kern, Heimatbasis): sichtbar gleich, Maße identisch.
+- Offen für den Playtest: Einsätze GM02, Händlerposten, Windbruch, Absturzstelle im Spielablauf; Editor mit neuer Pod-Vorschau. Task: `docs/tasks/MODELLGROESSEN_ZENTRAL_2026_12_05.md`.

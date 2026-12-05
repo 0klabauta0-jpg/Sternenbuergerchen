@@ -7,7 +7,8 @@ extends Node3D
 ##  - Modelle der Aussenposten (Gebaeude, Frachtaufzug, Wohn-Pod der Relaisstation): outpost_structure_models.json,
 ##    metres_per_unit im Altmass (field_asset_scale.gd legacy_scale), Hoehenstauchung scale_y_factor.
 ##  - Modelle nur der Heimatbasis (Lager/Werkstatt, Treibstofftank): structure_model_overrides.json scale x K,
-##    K = Wohn-Pod im Einsatz / Wohn-Pod in der Heimatbasis (relay_ridge.scale_from_home_pod).
+##    K = LEGACY_UNITS_PER_METER / HOME_UNITS_PER_METER (field_asset_scale.gd, physikalisches Verhaeltnis der Rahmen;
+##    Restplan Teil 2 Punkt 6, vorher 0,8604 aus dem Wohn-Pod abgeleitet).
 ## Die Vorschau steht im alten Editormassstab (0,2908 je Meter); die Karte setzt sie mit ihrem Platzierungsfaktor.
 ## Der Knoten "Modell" wird nicht gespeichert (kein owner).
 const REGISTRY_PATH := "res://data/visual/editor_e4_modelle.json"
@@ -71,12 +72,14 @@ static func catalog_scale(model_path: String) -> Vector2:
 			if String(part.get("model", "")) == model_path and part.has("metres_per_unit"):
 				return Vector2(FIELD_SCALE.legacy_scale(float(part.metres_per_unit)), float(part.get("scale_y_factor", 1.0)))
 	var home := _entry(_read(OVERRIDES_PATH).get("entries", []), "model", model_path)
-	var relay := _entry(outposts.get("entries", []), "id", "relay_ridge")
-	var home_pod_scale := float(Dictionary(relay.get("scale_from_home_pod", {})).get("home_scale", 0.0))
-	if home.is_empty() or home_pod_scale <= 0.0:
+	if home.is_empty():
 		return Vector2.ZERO
-	var k := FIELD_SCALE.legacy_scale(float(relay.get("metres_per_unit", 0.0))) / home_pod_scale
-	return Vector2(float(home.get("scale", 0.0)) * k, 1.0)
+	return Vector2(float(home.get("scale", 0.0)) * home_to_editor_factor(), 1.0)
+
+
+## K: Faktor der Heimatbasis (HOME_UNITS_PER_METER je Meter) -> Editormassstab (LEGACY_UNITS_PER_METER je Meter).
+static func home_to_editor_factor() -> float:
+	return FIELD_SCALE.LEGACY_UNITS_PER_METER / FIELD_SCALE.HOME_UNITS_PER_METER
 
 
 static func _entry(entries: Array, key: String, value: String) -> Dictionary:

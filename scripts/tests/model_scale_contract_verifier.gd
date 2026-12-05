@@ -25,9 +25,8 @@ const SCENE_EXCEPTION_PREFIXES := [
 ]
 ## Altbestand verstreuter Massstabs-Literale (Stand 05.12.2026). Neue Stellen oder mehr Treffer machen den Pruefer rot.
 ## Restplan Teil 1 (05.12.): frontier_model_dust.gd und personnel_model_catalog.gd auf field_asset_scale.gd umgestellt.
-const LITERAL_BASELINE := {
-	"res://scripts/terrain/terrain_map_3d_view.gd": 2,
-}
+## Teil 2 (05.12.): terrain_map_3d_view.gd liest metres_per_unit direkt; keine Altstellen mehr.
+const LITERAL_BASELINE := {}
 ## Kataloge in Metern (Restplan Schritt 2): kein Altmass-Feld "scale" mehr im Katalog, Groesse als metres_per_unit.
 const METRE_CATALOGS := {
 	"res://data/visual/personnel_tripo_soldiers.json": "models",
@@ -37,21 +36,33 @@ const METRE_CATALOGS := {
 ## Vorher-Messung (Stand vor Schritt 2, eingefroren): sichtbare Groessen muessen gleich bleiben.
 const FIGURE_LEGACY_SCALE := {"suit": 0.5324, "light": 0.5254, "medium": 0.5194, "heavy": 0.5325}
 const SHIP_LEGACY_SCALE := 0.22
-const OUTPOST_LEGACY_SCALE := {"muellers_farm": 0.2908, "shady_lab": 0.2908, "templanon": 0.2908, "relay_ridge": 3.872, "lift": 0.2181}
+## Teil 2 Schritt 1: Wohn-Pod der Relaisstation auf das sichtbare Kartenmass 13,6 (Altmass 3,4) statt Katalog 3,872.
+const OUTPOST_LEGACY_SCALE := {"muellers_farm": 0.2908, "shady_lab": 0.2908, "templanon": 0.2908, "relay_ridge": 3.4, "lift": 0.2181}
 ## Basis (x-, y-, z-Spalte) des Knotens "Modell" in scenes/terrain/editor_e4/*.tscn vor Schritt 4.
+## Teil 2 (Punkt 1 und 6): Wohn-Pod 3,872 -> 3,4 wie im Spiel; Tank mit K = 0,2908/0,3383 (vorher 0,8604) 1,77352 -> 1,77179 (-0,1 %).
 const E4_OLD_BASIS := {
 	"aussenposten_muellers_farm_01": [-0.2908, 0.0, 0.0, 0.0, 0.2908, 0.0, 0.0, 0.0, -0.2908],
 	"aussenposten_shady_lab_01": [0.0, 0.0, -0.2908, 0.0, 0.2908, 0.0, 0.2908, 0.0, 0.0],
 	"aussenposten_templer_posten_01": [0.0, 0.0, -0.2908, 0.0, 0.238456, 0.0, 0.2908, 0.0, 0.0],
 	"basis_frachtaufzug_01": [0.2181, 0.0, 0.0, 0.0, 0.2181, 0.0, 0.0, 0.0, 0.2181],
-	"basis_home_pod_4k_01": [3.872, 0.0, 0.0, 0.0, 3.872, 0.0, 0.0, 0.0, 3.872],
+	"basis_home_pod_4k_01": [3.4, 0.0, 0.0, 0.0, 3.4, 0.0, 0.0, 0.0, 3.4],
 	"basis_lager_werkstatt_01": [0.0, 0.0, -0.2908302, 0.0, 0.2908302, 0.0, 0.2908302, 0.0, 0.0],
-	"basis_treibstofftank_01": [1.7735194, 0.0, 0.0, 0.0, 1.7735194, 0.0, 0.0, 0.0, 1.7735194],
+	"basis_treibstofftank_01": [1.7717912, 0.0, 0.0, 0.0, 1.7717912, 0.0, 0.0, 0.0, 1.7717912],
 }
 const CURRENT_FIGURE_DIR := "res://art/figuren_soldat_20261128/"
 const OLD_FIGURE_MARKERS := ["citizens_pass02", "characterMedium", "astronautA", "astronautB"]
 ## Vertrag, Ausnahmeliste: 2D-Notfallkarten fuer Einheiten ganz ohne Modelleintrag (nicht der regulaere Weg).
-const OLD_FIGURE_FALLBACK_BASELINE := {"res://scripts/terrain/terrain_map_3d_view.gd": 2}
+## Teil 2 Schritt 1: Einsatzkarten ohne eigene Modellskalen. Vorher-Stand (05.12.2026, Summe der Weltfaktoren aller
+## props / structures je Karte) bleibt sichtbar gleich.
+const PLACE_SCALE = preload("res://scripts/terrain/place_model_scale.gd")
+const PLACE_MAPS := {
+	"res://maps/Ground_Mission02_128x128.json": [69, 101.7841, 0, 0.0],
+	"res://maps/trade_outpost.json": [107, 137.3654, 4, 29.5264],
+	"res://maps/windbruch_outpost.json": [142, 263.7472, 0, 0.0],
+	"res://maps/satellite_crash_site.json": [104, 106.0982, 1, 1.1632],
+}
+## Teil 2 (05.12.): Notfallkarten durch model_error_marker.gd ersetzt; keine Ausnahme mehr.
+const OLD_FIGURE_FALLBACK_BASELINE := {}
 
 var _passed := 0
 var _failed := 0
@@ -94,6 +105,7 @@ func _run() -> void:
 	_check_metre_catalogs()
 	_check_editor_previews()
 	_check_error_marker()
+	_check_place_presentation()
 	print("=== RESULTS: %d passed, %d failed ===" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
 
@@ -276,16 +288,17 @@ func _check_metre_catalogs() -> void:
 	# Figuren: Einsatzweg bekommt dasselbe Altmass wie vorher; Baustein rechnet nur metres_per_unit x Rahmen.
 	for armor in FIGURE_LEGACY_SCALE:
 		var entry: Dictionary = CAT.figure_entry(armor, true)
-		var legacy := float(entry.get("scale", 0.0))
-		_check(absf(legacy - float(FIGURE_LEGACY_SCALE[armor])) < 0.0001 and absf(legacy * FIELD_SCALE.FACTOR - float(FIGURE_LEGACY_SCALE[armor]) * 4.0) < 0.0004,
-			"Figur %s: Einsatzfaktor %.4f wie vorher %.4f (metres_per_unit %.4f)" % [armor, legacy * FIELD_SCALE.FACTOR, float(FIGURE_LEGACY_SCALE[armor]) * 4.0, float(entry.get("metres_per_unit", 0.0))])
+		var field := FIELD_SCALE.world_scale(float(entry.get("metres_per_unit", 0.0)))
+		_check(not entry.has("scale") and absf(field - float(FIGURE_LEGACY_SCALE[armor]) * 4.0) < 0.0004,
+			"Figur %s: Einsatzfaktor %.4f wie vorher %.4f (metres_per_unit %.4f, kein Uebergangsfeld scale)" % [armor, field, float(FIGURE_LEGACY_SCALE[armor]) * 4.0, float(entry.get("metres_per_unit", 0.0))])
 	# Schiffe: Feldprojektion 0,88 und Heimatbasis-Faktor wie vorher, Rumpf 12,1 m.
 	for ship_id in ["cutlass_01", "buccaneer_01"]:
 		var ship: Dictionary = SHIPS.get_ship(ship_id)
 		var field := SHIPS.physical_ground_scale(ship, FIELD_SCALE.UNITS_PER_METER)
 		var home := SHIPS.home_ground_scale(ship)
-		_check(absf(field - SHIP_LEGACY_SCALE * 4.0) < 0.0005 and absf(home - SHIP_LEGACY_SCALE * FIELD_SCALE.HOME_UNITS_PER_METER / FIELD_SCALE.LEGACY_UNITS_PER_METER) < 0.0005 and absf(float(ship.get("scale", 0.0)) - SHIP_LEGACY_SCALE) < 0.0001,
-			"Schiff %s: Feld %.4f (vorher 0,88), Heimatbasis %.4f, Altmass %.4f" % [ship_id, field, home, float(ship.get("scale", 0.0))])
+		var legacy := SHIPS.physical_ground_scale(ship, FIELD_SCALE.LEGACY_UNITS_PER_METER)
+		_check(absf(field - SHIP_LEGACY_SCALE * 4.0) < 0.0005 and absf(home - SHIP_LEGACY_SCALE * FIELD_SCALE.HOME_UNITS_PER_METER / FIELD_SCALE.LEGACY_UNITS_PER_METER) < 0.0005 and absf(legacy - SHIP_LEGACY_SCALE) < 0.0001 and not ship.has("scale"),
+			"Schiff %s: Feld %.4f (vorher 0,88), Heimatbasis %.4f, Altmass %.4f, kein Uebergangsfeld scale" % [ship_id, field, home, legacy])
 	var cutlass: Dictionary = SHIPS.get_ship("cutlass_01")
 	var length_m: float = float(Array(cutlass.get("bounds_size", [0, 0, 0]))[2]) * float(cutlass.get("metres_per_unit", 0.0))
 	_check(absf(length_m - 12.1) < 0.1, "Schiff Entermesser: Rumpf %.2f m (Soll 12,1)" % length_m)
@@ -297,10 +310,16 @@ func _check_metre_catalogs() -> void:
 			if extra.has("metres_per_unit"):
 				_check(absf(OUTPOSTS.world_scale(extra) - float(OUTPOST_LEGACY_SCALE.lift) * 4.0) < 0.002, "Aussenposten %s: Weltfaktor %.4f (vorher 0,8724)" % [extra.id, OUTPOSTS.world_scale(extra)])
 	_check(is_equal_approx(OUTPOSTS.world_scale({"metres_per_unit": 1.0, "scale": 13.6}), 13.6), "Aussenposten: Kartenwert (Altbestand) gewinnt vor dem Katalog")
+	var gm02 := TerrainMapData.load_from_file("res://maps/Ground_Mission02_128x128.json")
+	for entry: Dictionary in OUTPOSTS.entries_for_map(gm02):
+		var want_scale := 13.6 if String(entry.id) == "relay_ridge" else FIELD_SCALE.UNITS_PER_METER
+		_check(absf(OUTPOSTS.world_scale(entry) - want_scale) < 0.0005, "Aussenposten %s auf GM02 ohne Kartenwert: Weltfaktor %.4f (Katalog in Metern, vorher Karte %.4f)" % [entry.id, OUTPOSTS.world_scale(entry), want_scale])
 
 
 ## 7. Editorvorschauen E4 aus dem Katalog: Szene ohne Faktor, gebaute Basis wie vorher.
 func _check_editor_previews() -> void:
+	var k: float = E4_MODEL.home_to_editor_factor()
+	_check(is_equal_approx(k, FIELD_SCALE.LEGACY_UNITS_PER_METER / FIELD_SCALE.HOME_UNITS_PER_METER), "Editor E4: K = Altmass / Heimatbasis je Meter (%.5f)" % k)
 	for id in E4_OLD_BASIS:
 		var path := "res://scenes/terrain/editor_e4/%s.tscn" % id
 		var text := FileAccess.get_file_as_string(path)
@@ -329,3 +348,59 @@ func _check_error_marker() -> void:
 	_check(String(marker.get_meta("unit_body_visual_kind", "")) == ERROR_MARKER.KIND and absf(height_m - 1.8) < 0.05 and absf(bounds.position.y) < 0.01,
 		"Fehlermarke: %.2f m hoch, Fuss am Boden, Art %s" % [height_m, String(marker.get_meta("unit_body_visual_kind", ""))])
 	marker.free()
+	# Einsatzansicht: Einheit ohne Modelleintrag bekommt die Fehlermarke, kein altes Modell, keine Karte, keine Kapsel.
+	var view: Node = load("res://scripts/terrain/terrain_map_3d_view.gd").new()
+	root.add_child(view)
+	var dummy := Node3D.new()
+	_check(view.call("_get_unit_model_scene", dummy, {}) == null, "Einsatzansicht: ohne Modelleintrag kein Ersatzmodell nach Namen")
+	var proxy: Node3D = Node3D.new()
+	view.call("_add_unit_model_error_marker", proxy, dummy, "Pruefer")
+	var sprites := proxy.find_children("*", "Sprite3D", true, false)
+	_check(String(proxy.get_meta("unit_body_visual_kind", "")) == ERROR_MARKER.KIND and proxy.get_node_or_null("ModelErrorMarker") != null and sprites.is_empty(),
+		"Einsatzansicht: Fehlermarke statt Notfallkarte/Kapsel (Art %s, Karten %d)" % [String(proxy.get_meta("unit_body_visual_kind", "")), sprites.size()])
+	proxy.free()
+	dummy.free()
+	view.free()
+
+
+## 9. Ortsausstattung (Teil 2 Schritt 1): Karten tragen nur noch field_metres + Faktor (1 entfaellt), keine
+## Aussenposten-Skalen; Weltfaktoren wie vorher; Katalog ohne Gebaeudekatalog-Modelle, Wohn-Pod gleich Relaisstation.
+func _check_place_presentation() -> void:
+	PLACE_SCALE.reset_cache()
+	for path: String in PLACE_MAPS:
+		var pp: Dictionary = Dictionary(_read_json(path).get("place_presentation", {}))
+		var want: Array = PLACE_MAPS[path]
+		var legacy: Array[String] = []
+		var sum_props := 0.0
+		var sum_structures := 0.0
+		for spec: Dictionary in pp.get("props", []):
+			sum_props += PLACE_SCALE.world_scale(spec)
+			var file := String(spec.get("path", ""))
+			if not bool(spec.get("field_metres", false)) and float(spec.get("scale", 1.0)) != 1.0 and not file.ends_with(".tscn"):
+				legacy.append("%s=%s" % [file.get_file(), str(spec.get("scale"))])
+		for spec: Dictionary in pp.get("structures", []):
+			sum_structures += PLACE_SCALE.world_scale(spec, "model_scale", "model")
+			if not bool(spec.get("field_metres", false)) and spec.has("model_scale"):
+				legacy.append("%s=%s" % [String(spec.get("model", "")).get_file(), str(spec.get("model_scale"))])
+		var sites: Dictionary = pp.get("outpost_field_sites", {})
+		var site_scales := sites.values().filter(func(v: Variant) -> bool: return v is Dictionary and Dictionary(v).has("scale"))
+		_check(legacy.is_empty() and site_scales.is_empty(), "Karte %s: keine eigenen Modellskalen (Altbestand %s, Aussenposten %d)" % [path.get_file(), str(legacy), site_scales.size()])
+		_check(Array(pp.get("props", [])).size() == int(want[0]) and absf(sum_props - float(want[1])) < 0.002
+			and Array(pp.get("structures", [])).size() == int(want[2]) and absf(sum_structures - float(want[3])) < 0.002,
+			"Karte %s: Weltfaktoren wie vorher (Requisiten %.4f / %.4f, Gebaeude %.4f / %.4f)" % [path.get_file(), sum_props, float(want[1]), sum_structures, float(want[3])])
+	var catalog: Dictionary = Dictionary(_read_json(PLACE_SCALE.CATALOG_PATH).get("models", {}))
+	var editor_metre_paths: Array = []
+	for item: Variant in _read_json("res://data/frontier_building_visual_catalog.json").values():
+		if item is Dictionary and bool(Dictionary(item).get("field_metres", false)):
+			editor_metre_paths.append(String(Dictionary(item).get("model_path", "")))
+	var clash := catalog.keys().filter(func(k: Variant) -> bool: return editor_metre_paths.has(k))
+	_check(clash.is_empty(), "Ortsausstattung: Katalog ohne Modelle des Gebaeudekatalogs (field_metres = 1,0) %s" % str(clash))
+	var relay: Dictionary = {}
+	for entry: Dictionary in _read_json("res://data/visual/outpost_structure_models.json").get("entries", []):
+		if String(entry.get("id", "")) == "relay_ridge":
+			relay = entry
+	var pod := PLACE_SCALE.metres_per_unit("res://art/tripo_models_20261124/basis_home_pod_4k_01_geschlossen.glb")
+	_check(is_equal_approx(pod, float(relay.get("metres_per_unit", 0.0))) and absf(FIELD_SCALE.world_scale(pod) - 13.6) < 0.0005,
+		"Wohn-Pod: Ortsausstattung %.4f = Relaisstation %.4f m je Modelleinheit (Karte 13,6)" % [pod, float(relay.get("metres_per_unit", 0.0))])
+	_check(is_equal_approx(PLACE_SCALE.world_scale({"path": "x.glb", "scale": 7.0858}), 7.0858) and is_equal_approx(PLACE_SCALE.world_scale({"path": "x.glb", "field_metres": true}), FIELD_SCALE.UNITS_PER_METER),
+		"Ortsausstattung: Altbestand ohne field_metres gilt unveraendert, field_metres ohne Faktor = Katalogmass")

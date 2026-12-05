@@ -25,7 +25,8 @@ weil er beim nächsten Umbau (z. B. Hochskalieren einer Karte) stehen bleibt und
 
 Kataloge tragen `metres_per_unit` (Meter je Modelleinheit; GLB in Metern = 1,0). Umrechnung nur über
 `field_asset_scale.gd`: `world_scale(metres_per_unit, units_per_meter)` für den Rahmen, `legacy_scale(metres_per_unit)`
-für Leser, die noch selbst mit `FACTOR` multiplizieren (Einsatzansicht, Editor-Vorschau E4; Umzug Restplan Teil 2).
+nur noch für die Editor-Vorschau E4 (alter Editormaßstab) und die Vorgängerrevisionen alter Checkpoints. Die Einsatzansicht
+liest `metres_per_unit` direkt (Restplan Teil 2, 05.12.2026); Kataloge liefern kein Übergangsfeld `scale` mehr.
 
 Neue Konstanten mit diesen Zahlen in anderen Dateien sind verboten; dort `field_asset_scale.gd` laden.
 
@@ -46,7 +47,8 @@ Neue Konstanten mit diesen Zahlen in anderen Dateien sind verboten; dort `field_
 2. **Sonst genau ein zentraler Katalogeintrag je Asset**, in Metern oder als Faktor auf Modelleinheiten:
    `personnel_tripo_soldiers.json` (Figuren), `structure_model_overrides.json` und `outpost_structure_models.json`
    (Gebäude), `frontier_ship_visual_catalog.json` (Schiffe), `terrain_3d_asset_mapping.json` (Requisiten, Felsen,
-   Plateaus), `frontier_building_visual_catalog.json` (`field_metres`).
+   Plateaus), `frontier_building_visual_catalog.json` (`field_metres`), `place_model_metres.json`
+   (Ortsausstattung der Einsatzkarten, nur Modelle, die nicht in Metern vorliegen; sonst 1,0 bzw. Schiffskatalog).
 3. Der Darstellungscode multipliziert nur noch: Katalogmaß × `*_UNITS_PER_METER` des Rahmens × erlaubte Variation.
 
 ## Erlaubte Variation an der Platzierung
@@ -54,10 +56,11 @@ Neue Konstanten mit diesen Zahlen in anderen Dateien sind verboten; dort `field_
 | Asset / Familie | Feld | Bereich | Grund |
 |---|---|---|---|
 | Tile-Objekte allgemein | `object_scale` in Kartendaten | 1,0 (Altbestand: Editor-Größenfaktor, 0,25–2,5 geklemmt) | Editor-Aktion „skalieren“; Altkarten bleiben ladbar |
+| Ortsausstattung (`place_presentation.props` / `structures`) mit `"field_metres": true` | `scale` bzw. `model_scale` = Platzierungsfaktor, fehlt bei 1 | 0,25–2,5 (Editor-Größenfaktor; Felsbrocken der Absturzstelle 0,47–0,76) | Weltfaktor = Faktor × `metres_per_unit` × `UNITS_PER_METER` (`scripts/terrain/place_model_scale.gd`); ohne `field_metres` ist der Wert Altbestand (fertiger Weltfaktor) |
 | Plateau `spacekit_rock_large_a` (Referenzort) | aus Katalog `size_variation` | ±20 % deterministisch je Feld | natürliche Form, ohne Kartendaten |
 | Kulissenfelsen `landscape_kulisse.gd` | Zufall im Code | 1,6–3,7 | Landschaftsring; als Altbestand geführt, Umzug in Katalog offen |
 
-Kartenfelder wie `object_scale`, `scale`, `model_scale` sind Altbestand. Beim Umspeichern einer Karte setzt der
+Kartenfelder wie `object_scale`, `scale`, `model_scale` ohne `field_metres` sind Altbestand. Beim Umspeichern einer Karte setzt der
 Kartenbesitzer sie auf 1, sobald der Katalog die Größe trägt (Liste im Task).
 
 ## Verboten
@@ -75,11 +78,12 @@ Kartenbesitzer sie auf 1, sobald der Katalog die Größe trägt (Liste im Task).
 |---|---|
 | `scripts/terrain/homebase_rock_visual.gd` | Deckungsfels stellt genau eine Hexzelle mit Spielhöhe dar (Sicht/Deckung) |
 | `scripts/terrain/frontier_place_props.gd` kleine Requisiten (Konsole, Container, Fässer, Schüssel) | prozedural in Metern gebaut |
-| 2D-Notfallkarten `astronautA/B` in `terrain_map_3d_view.gd` | nur für Einheiten ganz ohne Modelleintrag; Prüfer friert die Zahl ein. Ersatz `scripts/terrain/model_error_marker.gd` steht bereit, Einhängen offen (Teil 2) |
-| Altliterale in `terrain_map_3d_view.gd` | Bestand 05.12.; Prüfer friert die Zahl ein, Umzug offen (Teil 2). `frontier_model_dust.gd` und `personnel_model_catalog.gd` sind umgestellt |
+| Einheit ohne Modell in `terrain_map_3d_view.gd` | zeigt `scripts/terrain/model_error_marker.gd` (1,8 m, „Modell fehlt“); keine 2D-Notfallkarte, keine Kapsel, kein Ersatz nach Namen (Teil 2) |
+| Fußstaub im Einsatz (`frontier_model_dust.gd`) | rechnet die Fußhöhe noch im Altmaß 0,2908; Umstellung ist sichtbar und wartet auf die Entscheidung des Nutzers (Bildpaar im Task) |
+| Ortsausstattung mit Wert 1,0 (Freihafen-Bausatz `fh_*` in `trade_outpost`), Szenen `.tscn` (`station_outpost_*` 0,85) und `fortified_outpost` (Gebäude ein Viertel bis ein Drittel des Einsatzmaßes) | Altbestand ohne `field_metres`; Angleichen wäre sichtbar und braucht eine Entscheidung |
 | Szenen unter `scenes/terrain/polisa_station_tripo_*_assembly.tscn`, `scenes/terrain/editor_polisa/*` | nicht-uniforme Baukasten-Anpassung (Deckplatten), kein Modellmaß |
 | Landschaftsring `landscape_kulisse.gd` | siehe Variation |
-| Außenposten ohne Kartenwert (`outpost_structure_models.entries_for_map`) | Rückfall im Altmaß `legacy_scale`, damit Vorgängerrevisionen für Checkpoints gleiche Sperrhüllen behalten; Umzug mit Restplan Schritt 1 |
+| Vorgängerrevisionen alter Checkpoints (`field_scale_checkpoint_map._restore`) | tragen die Marke `outpost_legacy_scale`; `outpost_structure_models.entries_for_map` zeigt die Außenposten dort im Altmaß, damit Hüllen und Fingerabdrücke gleich bleiben. Aktuelle Karten: Katalog in Metern |
 
 ## Sichtbare Größe und Sperren
 
@@ -98,4 +102,8 @@ Radius aus dem Katalog (seed = `q * 1709 + r * 73`). Die Darstellung verändert 
 - ein Katalog (Figuren, Schiffe, Außenposten) wieder ein Altmaß-Feld `scale` statt `metres_per_unit` trägt oder sich die
   sichtbaren Größen gegenüber dem eingefrorenen Vorher-Stand ändern (Figur, Schiffe 0,88, Außenposten, Editor-E4-Basen),
 - eine Szene unter `scenes/terrain/editor_e4/` wieder einen eigenen Faktor trägt (Vorschau baut `editor_e4_catalog_model.gd`),
+- eine Einsatzkarte (GM02, Händlerposten, Windbruch, Absturzstelle) wieder eigene Modellskalen ohne `field_metres` oder
+  Außenposten-Skalen trägt, sich die Summe der Weltfaktoren ihrer Ausstattung ändert oder `place_model_metres.json` ein
+  Modell des Gebäudekatalogs führt,
+- eine Einheit ohne Modell etwas anderes als die Fehlermarke zeigt,
 - die gemessenen Referenzgrößen (Figur, Plateau) außerhalb der Sollmaße liegen.

@@ -9,10 +9,7 @@ static func get_ship(asset_id: String) -> Dictionary:
 	var canonical_id: String = asset_id.strip_edges().to_lower().trim_suffix(".glb")
 	var ships: Dictionary = Dictionary(_read_catalog().get("ships",{}))
 	var ship: Dictionary = Dictionary(ships.get(canonical_id,{})).duplicate(true)
-	# Katalog in Metern je Modelleinheit (docs/dev/model_scale_contract.md). "scale" = Altmass fuer Leser, die noch
-	# selbst umrechnen (Einsatzansicht ausserhalb der Feldlandung, Vorschau); gleiche sichtbare Groesse wie vorher.
-	if ship.has("metres_per_unit"):
-		ship["scale"] = FIELD_SCALE.legacy_scale(float(ship.metres_per_unit))
+	# Katalog in Metern je Modelleinheit (docs/dev/model_scale_contract.md); Weltfaktor je Rahmen: physical_ground_scale.
 	return ship
 
 ## Weltgroesse im Darstellungsrahmen: Katalogmeter x Welteinheiten je Meter (Einsatz, Station, Heimatbasis).

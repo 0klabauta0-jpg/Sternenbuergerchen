@@ -120,7 +120,7 @@ Zustandsbesitz unverändert: nur Darstellungskataloge und ihre Leser, keine Navi
   Meta `unit_body_visual_kind = model_error_marker`. Das Ersetzen der 2D-Karten `astronautA/B` und der Kapsel sitzt
   vollständig in `terrain_map_3d_view.gd` (Zeilen um 197, 277, 16739) und ist deshalb Teil 2.
 
-### Restplan Teil 2 (offen)
+### Restplan Teil 2 (Plan; umgesetzt siehe unten)
 
 1. Schritt 1 wie oben (`place_presentation` in `maps/*`). Dabei klären: GM02 setzt den Wohn-Pod der Relaisstation auf
    13,6 Einheiten (11,69 m je Modelleinheit), der Katalog führt das alte Maß 3,872 Altmaß = 15,488 Einheiten
@@ -153,6 +153,68 @@ Zustandsbesitz unverändert: nur Darstellungskataloge und ihre Leser, keine Navi
   [`modellgroessen_zentral_2026_12_05/teil1/`](modellgroessen_zentral_2026_12_05/teil1): `basis_nah_vorher/nachher.png`,
   `einsatz_tuer_dropship_vorher/nachher.png`. Pixelvergleich: 51 bzw. 39 Pixel weichen um mehr als 24 Stufen ab
   (Idle-Animation); keine weißen oder pinken Fehlflächen. Selbst angesehen, keine Abnahme durch Björn.
+
+### Restplan Teil 2 (05.12.2026, umgesetzt)
+
+Zustandsbesitz: nur Darstellung und ihre Kataloge. Spielwirksam bleiben Sperrhüllen (Außenposten, Gebäude-Innenraum);
+sie behalten ihre Werte (gleiche Weltfaktoren aus dem Katalog). `mission_tactical_sandbox_controller.gd` unverändert.
+
+1. **Wohn-Pod und Faktor K (Punkte 1, 6).** `outpost_structure_models.json#relay_ridge.metres_per_unit` 13,315 → 11,6919
+   (= sichtbares Kartenmaß 13,6 / 1,1632), der Pod wächst also nicht. `scale_from_home_pod` entfällt.
+   `editor_e4_catalog_model.home_to_editor_factor()` = `LEGACY_UNITS_PER_METER / HOME_UNITS_PER_METER` (0,85959 statt
+   0,86044 aus dem Pod). Editor-Vorschau Wohn-Pod 3,872 → 3,4 (wie im Spiel, −12 % in der Vorschau), Tank 1,77352 →
+   1,77179 und Lager −0,1 % (unsichtbar). Gebäudekatalog-Hüllen (`frontier_building_visual_catalog.json`) mit demselben
+   Verhältnis nachgezogen; der Editor-Prüfer rechnet die Hülle je Eintrag als Vorschaufaktor / Heimatbasis-Faktor.
+   Seine Testkarte `maps/editor_e4_testkarte.json` erzeugt er neu (kleinere Pod-Hülle sperrt dort zwei Felder weniger).
+2. **Kartenskalen in den Katalog (Schritt 1, Punkt 5).** Neuer Leser `scripts/terrain/place_model_scale.gd`, Katalog
+   `data/visual/place_model_metres.json` (Wohn-Pod geschlossen 11,6919, Tank 6,0916, Satellit 1,4, Solarfragment 0,9;
+   Schiffe aus dem Schiffskatalog; sonst 1,0). Platzierung mit `"field_metres": true`: Weltfaktor = Faktor ×
+   `metres_per_unit` × `UNITS_PER_METER`, Faktor 1 entfällt („Karte speichert 1“). Ohne `field_metres` ist ein Wert
+   Altbestand und gilt unverändert; ein wörtliches `scale: 1` wäre zweideutig (alte Karten meinen damit das Rohmodell),
+   deshalb entfällt das Feld statt 1 zu speichern. Leser: `place_reference_dressing.gd` (Requisiten und Gebäude),
+   `gebaeude_innenraum.gd` (Innenraum-Sperren). Werkzeug `tools/place_scales_to_catalog.py` (idempotent, schreibt nur
+   den Teilbaum `place_presentation`, Rest bytegleich); die Generatoren `build_windbruch_outpost.py`,
+   `dress_satellite_crash_site.py`, `dress_trade_outpost.py` rufen es als letzten Schritt, GM02 über
+   `build_ground_mission02.py --place-scales`. Umgeschrieben: GM02 69 Requisiten + 4 Außenposten-Skalen, Händlerposten
+   71 + 4 Gebäude + 2, Windbruch 142 + 2, Absturzstelle 104 + 1. Bewusst Altbestand (sichtbar abweichend, Entscheidung
+   offen): Freihafen-Bausatz `fh_*` (1,0), `station_outpost_*` (Szenen 0,85), `fortified_outpost` (Gebäude ein Viertel
+   bis ein Drittel des Einsatzmaßes). `aschental_reference.scale` ist ein Umrechnungswert der Referenzlandschaft, kein
+   Modellmaß; unverändert.
+   **Punkt 5:** Außenposten ohne Kartenwert stehen jetzt im Katalogmaß in Metern (vorher Altmaß). Die
+   Vorgängerrevisionen alter Checkpoints bringen ihren Wert selbst mit: `field_scale_checkpoint_map._restore` setzt die
+   Marke `outpost_legacy_scale`, `entries_for_map` zeigt dort das Altmaß. Einfachste korrekte Lösung: eine Zeile statt
+   eines Umbaus der Checkpoint-Historie; ohne Marke wären die Fingerabdrücke der Revisionen falsch
+   (`field_outpost_sites_verifier` rot, gemessen). Alte Spielstände dürfen verfallen; diese Revisionen bleiben trotzdem
+   rekonstruierbar, weil ihr Prüfer grün bleiben soll.
+3. **Einsatzansicht liest Meter (Schritt 3).** `terrain_map_3d_view.gd`: Figuren `world_scale(metres_per_unit)`,
+   Waffenlänge mit `UNITS_PER_METER` aus dem Katalog, Schiff außerhalb der Feldlandung
+   `physical_ground_scale(…, LEGACY_UNITS_PER_METER)` (0,22 wie vorher), Literal 1,1632 → `UNITS_PER_METER`, 0,2908 →
+   `LEGACY_UNITS_PER_METER`. Übergangsfelder entfernt: `scale` in `personnel_model_catalog.resolve_entry` (gelöscht,
+   auch ein `scale` des Basiseintrags) und `frontier_ship_visuals.get_ship`, Konstante `FIELD_SCALE_FACTOR`.
+   Literal-Baseline 0.
+4. **Fehlermarke (Schritt 5).** Einheiten ohne ladbares Modell zeigen `model_error_marker.gd` (Meta
+   `unit_body_visual_kind = model_error_marker`, `unit_visual_error`). Notfallkarten `astronautA/B`, Kapsel und das
+   Laden eines Ersatzmodells nach Namen sind entfernt. `OLD_FIGURE_FALLBACK_BASELINE` leer.
+5. **Fußstaub (Punkt 4) nicht umgestellt.** Bildpaar gleiche Kamera (GM02 Relaisstation nah): `gm02_staub_heute.png`
+   (Altmaß 0,2908 je Meter) und `gm02_staub_umgestellt.png` (1,1632 je Meter, nur in der Probe gesetzt). Empfehlung:
+   umstellen – erst dann reicht der Staub wie in der Heimatbasis 0,6 m hoch; heute ist er ein Viertel davon.
+
+#### Prüfung Teil 2
+
+Kurze Prüfer je Schritt rot → grün (Läufe unter 60 s):
+`model_scale_contract_verifier` 89/0 (vorher 73/0), `field_outpost_sites_verifier` 18/0,
+`editor_e4_modelle_verifier` 276/0, `base_figures_d5_verifier` 54/0, `personnel_model_catalog_verifier` 666/0,
+`frontier_main_ship_adoption_verifier` 86/0. `task_171_npc_model_replacement_verifier` 24/2 vorbestehend
+(Datenprüfungen in `npc_unit_visual_mapping.json`, unabhängig). `outpost_structure_models_verifier` läuft über 100 s
+und wurde nicht ausgeführt (vorbestehend 49/16); seine Erwartung des Pod-Faktors liest jetzt `metres_per_unit`.
+Nicht geprüft (Playtest): Einsätze GM02, Händlerposten, Windbruch, Absturzstelle im echten Spielablauf; Editor mit
+neuer Pod-Vorschau.
+
+Bildbeleg 1920 × 1080 (Forward+, nicht kopflos, `scripts/tests/model_scale_teil2_capture_probe.gd`), Ordner
+`side-session-notes/…/modellgroessen_teil2/`: `gm02_kern_vorher/nachher.png`, `basis_nah_vorher/nachher.png`,
+`gm02_staub_heute.png`, `gm02_staub_umgestellt.png`. Vorher/nachher sichtbar gleich (Masse identisch: Relaisstation
+13,6, Ausstattung 73 Stück Summe 105,7841); Pixelabweichung nur durch Animation (GM02 104 px am Freibeuter, Heimatbasis
+520 px Leerlauf). Keine weißen oder pinken Böden.
 
 ## Relevante Verträge / Dokumente
 

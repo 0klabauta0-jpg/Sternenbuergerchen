@@ -857,6 +857,9 @@ def main() -> None:
         "tiles": tiles,
     }
     OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+    # Restplan Modellgroessen Teil 2: Kartenskalen in den Katalog (field_metres), idempotenter In-place-Schritt.
+    import place_scales_to_catalog
+    place_scales_to_catalog.migrate_file(OUT)
     counts = {}
     for t in tiles:
         counts[t["height_level"]] = counts.get(t["height_level"], 0) + 1

@@ -27,8 +27,13 @@ verifiers): a later pass that shifts the content (resize) must shift these entri
 05.12.2026 (GM02_WACHSEN_512X256): the map grows to the regional size 512 x 256 (odd-r, columns -152..359, rows
 -64..191), around the outside only, no shift, again in place:
       python3 tools/build_ground_mission02.py --grow-512x256
-Run order of the shipped map: main -> --reshape-offset -> --landing-sites -> --grow-512x256 (a plain rebuild loses
-the decks, outposts, L2 sites and the grown country).
+Run order of the shipped map: main -> --reshape-offset -> --landing-sites -> --grow-512x256 -> --place-scales (a plain
+rebuild loses the decks, outposts, L2 sites and the grown country).
+
+05.12.2026 (MODELLGROESSEN_ZENTRAL, Restplan Teil 2): model sizes move from the map into the catalogue, in place:
+      python3 tools/build_ground_mission02.py --place-scales
+Rewrites only place_presentation (props[].scale -> field_metres + factor, outpost_field_sites scales removed) with the
+shared tools/place_scales_to_catalog.py; visible sizes stay the same. Idempotent.
 """
 import json
 import math
@@ -947,5 +952,8 @@ if __name__ == "__main__":
         landing_sites()
     elif "--grow-512x256" in sys.argv:
         grow_512x256()
+    elif "--place-scales" in sys.argv:
+        import place_scales_to_catalog
+        print(OUT.name, place_scales_to_catalog.migrate_file(OUT))
     else:
         main()

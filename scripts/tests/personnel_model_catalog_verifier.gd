@@ -12,9 +12,9 @@ const VIEW := preload("res://scripts/terrain/terrain_map_3d_view.gd")
 const PREVIEW := preload("res://scripts/ui/components/personnel_body_preview.gd")
 const TEST_UNIT := preload("res://scripts/npc/test_unit.gd")
 const MAP_DATA: GDScript = preload("res://scripts/terrain/terrain_map_data.gd")
-const FIELD_UNITS_PER_METER := 0.2908 * CAT.FIELD_SCALE_FACTOR
+const FIELD_UNITS_PER_METER := 0.2908 * 4.0
 const TARGET_HEIGHT := 0.5235
-const FIELD_TARGET_HEIGHT := TARGET_HEIGHT * CAT.FIELD_SCALE_FACTOR
+const FIELD_TARGET_HEIGHT := TARGET_HEIGHT * 4.0
 const HEIGHT_TOLERANCE := 0.008
 ## Hoehe/Breite einer Waffe hoechstens so viel (Meter); blaster-a als 0,85-m-Gewehr hatte 0,48 (S6: "Kiste").
 ## 0,40 statt 0,35: der Tripo-Schwerblaster ist in echter Laenge 1,05 m mit Tragegriff 0,39 m hoch (Bjoern: echte

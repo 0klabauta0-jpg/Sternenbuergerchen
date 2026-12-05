@@ -61,7 +61,7 @@ func _builder_alone() -> void:
 			continue
 		root.add_child(figure)
 		var model_root: Node3D = figure.get_node("FigureModel") as Node3D
-		var want_scale := float(entry.get("scale", 0.0)) * SCALE.HOME_UNITS_PER_METER / SCALE.LEGACY_UNITS_PER_METER
+		var want_scale: float = SCALE.world_scale(float(entry.get("metres_per_unit", 0.0)), SCALE.HOME_UNITS_PER_METER)
 		check(is_equal_approx(model_root.scale.x, want_scale) and is_equal_approx(model_root.rotation_degrees.y, float(entry.get("rotation_degrees_y", 0.0))), "Figur %s: Basismassstab %.4f und Katalogdrehung %.0f" % [armor_id, model_root.scale.x, model_root.rotation_degrees.y])
 		var bounds: Dictionary = BUILDER.local_visual_bounds(figure)
 		var low: float = Vector3(bounds.min).y

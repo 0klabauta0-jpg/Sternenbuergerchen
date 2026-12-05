@@ -22,7 +22,10 @@ static func entries_for_map(map_data) -> Array[Dictionary]:
 	var config := load_config()
 	if map_data == null or not bool(config.get("enabled", true)):
 		return result
-	var overrides: Dictionary = map_data.get_place_presentation().get("outpost_field_sites", {})
+	var presentation: Dictionary = map_data.get_place_presentation()
+	var overrides: Dictionary = presentation.get("outpost_field_sites", {})
+	# Vorgaengerrevision fuer alte Checkpoints (field_scale_checkpoint_map.gd): Altmass wie damals.
+	var legacy_revision: bool = bool(presentation.get("outpost_legacy_scale", false))
 	var marker_ids: PackedStringArray = map_data.get_marker_ids()
 	for source: Dictionary in config.get("entries", []):
 		if source.get("map_name") != map_data.get_map_name() or not marker_ids.has(source.get("marker_id", "")):
@@ -31,17 +34,17 @@ static func entries_for_map(map_data) -> Array[Dictionary]:
 		resolved.merge(overrides.get(source.id, {}), true)
 		for extra: Dictionary in resolved.get("extras", []):
 			extra.merge(overrides.get(extra.id, {}), true)
-		# Ohne Kartenwert zeigte das Spiel den Katalog bisher im Altmass (z. B. Vorgaengerrevisionen fuer Checkpoints);
-		# so bleiben Huellen und Checkpoint-Fingerabdruecke gleich. Umzug mit Restplan Schritt 1.
+		# Restplan Teil 2: die Karten tragen keinen Wert mehr; der Katalog in Metern gilt (world_scale).
 		for part: Dictionary in [resolved] + Array(resolved.get("extras", [])):
 			if part.has("metres_per_unit") and not part.has("scale"):
-				part["scale"] = FIELD_SCALE.legacy_scale(float(part.metres_per_unit))
+				var metres := float(part.metres_per_unit)
+				part["scale"] = FIELD_SCALE.legacy_scale(metres) if legacy_revision else FIELD_SCALE.world_scale(metres)
 		result.append(resolved)
 	return result
 
 
 ## Weltfaktor eines Eintrags (Gebaeude oder Zusatzmodell): Katalogmeter x UNITS_PER_METER (field_asset_scale.gd).
-## Ein scale aus place_presentation.outpost_field_sites der Karte ist Altbestand und gewinnt (Restplan Schritt 1).
+## Ein scale aus place_presentation.outpost_field_sites einer alten Karte ist Altbestand und gewinnt.
 static func world_scale(entry: Dictionary) -> float:
 	if entry.has("scale"):
 		return float(entry.get("scale", 1.0))

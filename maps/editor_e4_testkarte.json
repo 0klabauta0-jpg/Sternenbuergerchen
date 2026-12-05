@@ -48,22 +48,6 @@
 	"place_presentation": {
 		"building_authoring": {
 			"base_tiles": {
-				"1,17": {
-					"blocks_los": false,
-					"cover_value": 0,
-					"edge_type": "cliff",
-					"explicit_hex_ramps": false,
-					"height_level": 0,
-					"object_height": 0,
-					"object_rotation_degrees": 0.0,
-					"object_scale": 1.0,
-					"object_type_id": "",
-					"ramp_direction": -1,
-					"regional_grade": false,
-					"surface_type": "ground",
-					"type_id": "ground_flat",
-					"walkable": true
-				},
 				"10,2": {
 					"blocks_los": false,
 					"cover_value": 0,
@@ -1376,22 +1360,6 @@
 					"type_id": "ground_flat",
 					"walkable": true
 				},
-				"2,17": {
-					"blocks_los": false,
-					"cover_value": 0,
-					"edge_type": "cliff",
-					"explicit_hex_ramps": false,
-					"height_level": 0,
-					"object_height": 0,
-					"object_rotation_degrees": 0.0,
-					"object_scale": 1.0,
-					"object_type_id": "",
-					"ramp_direction": -1,
-					"regional_grade": false,
-					"surface_type": "ground",
-					"type_id": "ground_flat",
-					"walkable": true
-				},
 				"2,9": {
 					"blocks_los": false,
 					"cover_value": 0,
@@ -2576,22 +2544,6 @@
 					"type_id": "ground_flat",
 					"walkable": true
 				},
-				"3,17": {
-					"blocks_los": false,
-					"cover_value": 0,
-					"edge_type": "cliff",
-					"explicit_hex_ramps": false,
-					"height_level": 0,
-					"object_height": 0,
-					"object_rotation_degrees": 0.0,
-					"object_scale": 1.0,
-					"object_type_id": "",
-					"ramp_direction": -1,
-					"regional_grade": false,
-					"surface_type": "ground",
-					"type_id": "ground_flat",
-					"walkable": true
-				},
 				"3,7": {
 					"blocks_los": false,
 					"cover_value": 0,
@@ -2944,22 +2896,6 @@
 					"type_id": "ground_flat",
 					"walkable": true
 				},
-				"4,17": {
-					"blocks_los": false,
-					"cover_value": 0,
-					"edge_type": "cliff",
-					"explicit_hex_ramps": false,
-					"height_level": 0,
-					"object_height": 0,
-					"object_rotation_degrees": 0.0,
-					"object_scale": 1.0,
-					"object_type_id": "",
-					"ramp_direction": -1,
-					"regional_grade": false,
-					"surface_type": "ground",
-					"type_id": "ground_flat",
-					"walkable": true
-				},
 				"4,5": {
 					"blocks_los": false,
 					"cover_value": 0,
@@ -3089,22 +3025,6 @@
 					"walkable": true
 				},
 				"5,16": {
-					"blocks_los": false,
-					"cover_value": 0,
-					"edge_type": "cliff",
-					"explicit_hex_ramps": false,
-					"height_level": 0,
-					"object_height": 0,
-					"object_rotation_degrees": 0.0,
-					"object_scale": 1.0,
-					"object_type_id": "",
-					"ramp_direction": -1,
-					"regional_grade": false,
-					"surface_type": "ground",
-					"type_id": "ground_flat",
-					"walkable": true
-				},
-				"5,17": {
 					"blocks_los": false,
 					"cover_value": 0,
 					"edge_type": "cliff",
@@ -4590,20 +4510,12 @@
 				"path": "res://scenes/terrain/editor_e4/basis_home_pod_4k_01.tscn",
 				"reserved_grids": [
 					[
-						1,
-						17
-					],
-					[
 						2,
 						15
 					],
 					[
 						2,
 						16
-					],
-					[
-						2,
-						17
 					],
 					[
 						3,
@@ -4618,10 +4530,6 @@
 						16
 					],
 					[
-						3,
-						17
-					],
-					[
 						4,
 						14
 					],
@@ -4634,10 +4542,6 @@
 						16
 					],
 					[
-						4,
-						17
-					],
-					[
 						5,
 						14
 					],
@@ -4648,10 +4552,6 @@
 					[
 						5,
 						16
-					],
-					[
-						5,
-						17
 					],
 					[
 						6,
@@ -5453,19 +5353,18 @@
 			"walkable": true
 		},
 		{
-			"blocks_los": true,
-			"cover_value": 80,
+			"blocks_los": false,
+			"cover_value": 0,
 			"edge_type": "cliff",
 			"grid_position": {
 				"x": 1,
 				"y": 17
 			},
 			"height_level": 0,
-			"object_height": 3,
-			"object_type_id": "frontier_scene_solid",
+			"object_height": 0,
 			"surface_type": "ground",
 			"type_id": "ground_flat",
-			"walkable": false
+			"walkable": true
 		},
 		{
 			"blocks_los": false,
@@ -5794,19 +5693,18 @@
 			"walkable": false
 		},
 		{
-			"blocks_los": true,
-			"cover_value": 80,
+			"blocks_los": false,
+			"cover_value": 0,
 			"edge_type": "cliff",
 			"grid_position": {
 				"x": 2,
 				"y": 17
 			},
 			"height_level": 0,
-			"object_height": 3,
-			"object_type_id": "frontier_scene_solid",
+			"object_height": 0,
 			"surface_type": "ground",
 			"type_id": "ground_flat",
-			"walkable": false
+			"walkable": true
 		},
 		{
 			"blocks_los": false,
@@ -6138,19 +6036,18 @@
 			"walkable": false
 		},
 		{
-			"blocks_los": true,
-			"cover_value": 80,
+			"blocks_los": false,
+			"cover_value": 0,
 			"edge_type": "cliff",
 			"grid_position": {
 				"x": 3,
 				"y": 17
 			},
 			"height_level": 0,
-			"object_height": 3,
-			"object_type_id": "frontier_scene_solid",
+			"object_height": 0,
 			"surface_type": "ground",
 			"type_id": "ground_flat",
-			"walkable": false
+			"walkable": true
 		},
 		{
 			"blocks_los": false,
@@ -6484,19 +6381,18 @@
 			"walkable": false
 		},
 		{
-			"blocks_los": true,
-			"cover_value": 80,
+			"blocks_los": false,
+			"cover_value": 0,
 			"edge_type": "cliff",
 			"grid_position": {
 				"x": 4,
 				"y": 17
 			},
 			"height_level": 0,
-			"object_height": 3,
-			"object_type_id": "frontier_scene_solid",
+			"object_height": 0,
 			"surface_type": "ground",
 			"type_id": "ground_flat",
-			"walkable": false
+			"walkable": true
 		},
 		{
 			"blocks_los": false,
@@ -6833,19 +6729,18 @@
 			"walkable": false
 		},
 		{
-			"blocks_los": true,
-			"cover_value": 80,
+			"blocks_los": false,
+			"cover_value": 0,
 			"edge_type": "cliff",
 			"grid_position": {
 				"x": 5,
 				"y": 17
 			},
 			"height_level": 0,
-			"object_height": 3,
-			"object_type_id": "frontier_scene_solid",
+			"object_height": 0,
 			"surface_type": "ground",
 			"type_id": "ground_flat",
-			"walkable": false
+			"walkable": true
 		},
 		{
 			"blocks_los": false,
