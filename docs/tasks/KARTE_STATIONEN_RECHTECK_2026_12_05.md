@@ -173,3 +173,29 @@ dann die Nachbarn aus der Tabelle (kurze Läufe). Bildbelege mit eigener Importa
   Die Ladezeit kann knapper werden; wird gemessen.
 - Name `station_outpost_192x192` passt nicht mehr zur Größe 242×192 (Entscheidung beim Dirigenten).
 - Die Generatoren bleiben Altbestand. Ein Neulauf würde die Karten zerstören; der Kopfhinweis warnt davor.
+
+## Ergebnis (Phase 2, 05.12.2026)
+
+- Umgeformt mit `reshape_station_outpost_offset_rows.py`: 64er 3584 behalten / 512 neu / 512 entfernt; 192er 35722 / 10742 / 1142.
+  Python-Abgleich gegen die Altdateien: 0 veränderte Bestandsfelder; außer `tiles` ändern sich nur `place_world` (und beim 192er `grid_size`).
+  Die Feldreihenfolge der Altdatei (nach q, dann r) bleibt, das Tab-Format ist im Rundlauf bytegleich.
+- Prüfer (Wegwerfprofil unter `%TEMP%\sb_*`, Importablage nur lesend als Junction auf den Cache der Sitzung basis-karte-rechteck):
+
+| Prüfer | vorher | nachher |
+|---|---|---|
+| `station_outpost_offset_rows_verifier` (neu) | 13/8 | 21/0 |
+| `task_494_station_outpost_64_map` | 32/1 (Rohre) | 32/1 (gleich) |
+| `task_504_startmap_expansion_performance_pass` | 30/5 | 30/5 (gleiche 5: Mittelsektor, Marker, Fabrik, Rohre) |
+| `review_completion_station_layout_verifier` | 26/8 | 26/8 (gleich, inkl. SCRIPT ERROR `grid`) |
+| `review_completion_station_building_verifier` | 282/0 | 282/0 |
+| `review_completion_station_restore_verifier` | 32/2 | 32/2 (gleich) |
+| `review_completion_cliff_station_revision_verifier` | 3357/2 | 3357/2 (gleich) |
+| `frontier_building_migration_verifier` | 26/1 | 26/1 (gleich) |
+| `homebase_pads_testmaps_verifier` | 86/1 | 86/1 (gleich) |
+| `task_726_one_screen_multiplayer_station_scenario_drill` | 30/0 | 30/0 |
+
+  „vorher“ lief mit den Altkarten und dem alten `task_504`. Alle FAIL-Zeilen der Nachbarn sind vorher und nachher identisch.
+  Fehlende Modelltexturen (Soldat, Basismodelle) in `homebase_pads_testmaps` und `task_726` kommen aus der geliehenen Importablage, nicht aus den Karten.
+- Bildbelege (1920×1080, Vulkan, Iso-Standardkamera Gier 45°, ganze Karte; für den Beleg alle Chunks geladen):
+  `karte_stationen_rechteck_2026_12_05/station_64_weit_{vorher,nachher}.png`, `station_192_weit_{vorher,nachher}.png`.
+  Vorher schräg zur Wand, nachher parallel. Keine reinweißen oder pinken Pixel. Die hellbeigen Flächen im 192er sind Landedeck-Böden, vorher genauso.

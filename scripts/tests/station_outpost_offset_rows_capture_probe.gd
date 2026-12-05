@@ -11,6 +11,16 @@ const SHOTS := [
 	{"id": "station_192", "map": "res://maps/station_outpost_192x192.json", "size": 210.0},
 ]
 
+## Nur fuer den Beleg: alle Boden-Chunks laden, sonst zeigt das Streaming bei grossen Karten nur den Kamerakreis.
+class FullMapView extends "res://scripts/terrain/terrain_map_3d_view.gd":
+	func _build_active_visual_chunk_lookup() -> Dictionary:
+		var result: Dictionary = {}
+		_visual_streaming_chunk_radius = VISUAL_STREAMING_MAX_CHUNK_RADIUS
+		for tile in _terrain_map_data.get_tiles():
+			result[_get_ground_batch_chunk_position(Vector2i(tile.grid_position))] = true
+		return result
+
+
 var _output := ""
 var _tag := ""
 
@@ -63,7 +73,7 @@ func _run() -> void:
 			var p: Vector2 = tile.world_position
 			rect = Rect2(p, Vector2.ZERO) if first else rect.expand(p)
 			first = false
-		var view = VIEW.new()
+		var view = FullMapView.new()
 		root.add_child(view)
 		view.set_authoring_markers_visible(false)
 		view.configure_from_map(map, rect.get_center(), 30.0)
