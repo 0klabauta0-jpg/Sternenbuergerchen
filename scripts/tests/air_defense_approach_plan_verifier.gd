@@ -55,7 +55,11 @@ func _run() -> void:
 	var hagel: Dictionary = {}
 	for vehicle in vehicles:
 		if String(vehicle.unit_id) == "hagel": hagel = vehicle
-	check(not hagel.is_empty() and Vector2i(hagel.cell) == HEX.round_axial(HEX.plane_to_axial(Vector2(138.6, 74.4))), "prop centre (plane x,z) converts to its hex cell")
+	var hagel_centre := Vector2.INF
+	for prop in props:
+		if String(Dictionary(prop).get("asset", "")) == "hagel":
+			hagel_centre = Vector2(float(prop.center[0]), float(prop.center[1]))
+	check(not hagel.is_empty() and Vector2i(hagel.cell) == HEX.round_axial(HEX.plane_to_axial(hagel_centre)), "prop centre (plane x,z) converts to its hex cell: " + str(hagel_centre))
 
 	var scenario: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(SCENARIO_PATH))
 	var authoring: Dictionary = scenario.get("tactical_authoring", {})
@@ -75,7 +79,11 @@ func _run() -> void:
 		quiet = quiet and bool(west.ok) and not bool(west.engaged) and bool(west.landing_allowed) and Array(west.result.events).is_empty()
 	check(quiet, "approaches from NW and SW to the west landing field stay outside every envelope: no events, landing as before")
 
+	# L2: the approach ends on the open landing site in front of the Hagel ("Freifeld vor Hagel", read from the map).
 	var near_corner := Vector2(126.0, 76.0)
+	for site in Array(Dictionary(map.get("place_presentation", {})).get("air_defense_landing_sites", [])):
+		if String(site.id) == "gm02_hagel_offen":
+			near_corner = Vector2(float(site.center[0]), float(site.center[1]))
 	var start: Vector2 = near_corner + inbound_offset(Vector2(-180.0, -112.0))
 	# Fix-Runde 2: kein Stil = normal fliegt unter Beschuss weiter und bricht erst unter 50 % Rumpf ab; das Schiff startet daher mit 40 % (vorher 100 %, Abbruch beim ersten Beschuss).
 	var hot: Dictionary = run_plan(vehicles, start, near_corner, true, "corner", 40)

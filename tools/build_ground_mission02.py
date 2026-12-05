@@ -443,5 +443,217 @@ def reshape_offset() -> None:
     print("GM02 odd-r", stats, "band", len(band), "band cells re-evaluated", replaced, "protected", len(protected))
 
 
+# ------------------------------------------------------------ L2: two landing sites in reach of the flak "Hagel"
+# Task docs/tasks/LOBBY_LANDEPRUEFUNG_2026_12_05.md (L2). Run once on the shipped map (idempotent):
+#       python3 tools/build_ground_mission02.py --landing-sites
+# Hagel moves to the east edge of the relay plateau. Then
+#   site 1 "offen"   : the open plateau ground west of Hagel, same level, nothing in between (the small knoll that
+#                      stood there is levelled; the relay dish keeps its own place north of it),
+#   site 2 "gedeckt" : the low basin south-east below the plateau, behind a rock crest at the plateau foot.
+# The crest hides the basin from Hagel's gun mount for a low approach (path "tief", terrain masking). A normal
+# approach has no terrain masking today (air_defense_approach_plan.build_volleys): there the two sites differ by
+# distance and approach line only.
+# Decorative props that stood on a clearing or in Hagel's new place are moved to the nearest free spot; roads,
+# ramps, decks, the relay objective and the other markers stay where they are; the AA crew markers move with Hagel.
+LANDING_SITES = [
+    # id, name, centre cell (axial q, r), ground level
+    {"id": "gm02_hagel_offen", "name": "Freifeld vor Hagel", "cell": (96, 83), "level": 2},
+    {"id": "gm02_hagel_gedeckt", "name": "Senke hinter dem Felskamm", "cell": (108, 99), "level": 0},
+]
+# Rock crest at the plateau foot between Hagel and the basin: ground in this plane box (one hex row) is raised to level 4,
+# except next to the east ramp, on the clearings and on roads.
+CREST_BOX = ((151.0, 166.0), (75.8, 76.7))
+CREST_LEVEL = 4
+# Measured hull raster of the field-scale dropship (all four approaches, cutlass/buccaneer): it fits a plane box
+# of +-8.0 x +-7.8 around the landing cell. One ring more keeps the exit and the landing scatter on clear ground.
+SITE_HALF = (8.0, 7.8)
+SITE_RING = 1
+# Axial cell offsets the two vehicles travel (whole cells, so their blocked cells move with them unchanged).
+BATTERY_MOVES = {"hagel": (16, -1)}
+AA_MARKERS = ("spawn_enemy_air_defense", "objective_ridge_aa")   # the battery crew moves with Hagel
+MOVABLE_DECOR = ("crates", "barrels", "power", "solar", "container_orange", "container_petrol",
+                 "container_stack", "container_stack_oben", "fuel_unit")
+
+
+def hex_distance(a, b):
+    dq, dr = a[0] - b[0], a[1] - b[1]
+    return (abs(dq) + abs(dr) + abs(dq + dr)) // 2
+
+
+def site_cells(cell):
+    cx, cz = plane(*cell)
+    box = set()
+    for dr in range(-12, 13):
+        for dq in range(-20, 21):
+            x, z = plane(cell[0] + dq, cell[1] + dr)
+            if abs(x - cx) <= SITE_HALF[0] + 1e-6 and abs(z - cz) <= SITE_HALF[1] + 1e-6:
+                box.add((cell[0] + dq, cell[1] + dr))
+    for _ in range(SITE_RING):
+        box |= {(q + dq, r + dr) for q, r in box for dq, dr in DIRS}
+    return box
+
+
+def prop_cells(data, tiles):
+    """Blocked cells of every prop: solid scene cells that lie within 4 plane units of a prop centre, nearest centre wins."""
+    props = data["place_presentation"]["props"]
+    owned = {i: set() for i in range(len(props))}
+    for cell, t in tiles.items():
+        if t.get("object_type_id") != "frontier_scene_solid":
+            continue
+        x, z = plane(*cell)
+        best = min(range(len(props)), key=lambda i: math.hypot(props[i]["center"][0] - x, props[i]["center"][1] - z))
+        if math.hypot(props[best]["center"][0] - x, props[best]["center"][1] - z) <= 4.0:
+            owned[best].add(cell)
+    # stacked props (same centre) share their cells
+    for i, p in enumerate(props):
+        for j, o in enumerate(props):
+            if i != j and p["center"] == o["center"]:
+                owned[i] |= owned[j]
+    return owned
+
+
+def world_of_plane(x, z):
+    return 64.0 * (x - z), 32.0 * (x + z)
+
+
+def landing_sites() -> None:
+    data = offset_rows.load_json(OUT)
+    if data["place_world"].get("landing_sites"):
+        print("GM02 landing sites already built")
+        return
+    wb.ORIGIN = (0.0, 0.0)
+    tiles = {offset_rows.tile_key(t): t for t in data["tiles"]}
+    props = data["place_presentation"]["props"]
+    owned = prop_cells(data, tiles)
+    clear = {}
+    for site in LANDING_SITES:
+        clear[site["id"]] = site_cells(site["cell"])
+    all_clear = set().union(*clear.values())
+    margin = set(all_clear)
+    for _ in range(2):
+        margin |= {(q + dq, r + dr) for q, r in margin for dq, dr in DIRS}
+
+    def marker_cell(m):
+        return cell_at(m["x"] / 128.0 + m["y"] / 64.0, m["y"] / 64.0 - m["x"] / 128.0)
+
+    def release(cell):
+        t = tiles[cell]
+        for key in ("object_height", "object_type_id", "object_rotation_degrees", "object_scale"):
+            t.pop(key, None)
+        t.update({"walkable": True, "blocks_los": False, "cover_value": 0})
+
+    # 1) the two vehicles travel by whole cells; their crew markers travel with Hagel
+    moved = {}
+    for i, p in enumerate(props):
+        if p["asset"] in BATTERY_MOVES:
+            moved[i] = BATTERY_MOVES[p["asset"]]
+    for i, p in enumerate(props):
+        if p["asset"] in MOVABLE_DECOR and owned[i] & margin:
+            moved[i] = None                                      # placed below
+    battery_targets = set()
+    for i, offset in moved.items():
+        if offset is not None:
+            battery_targets |= {(q + offset[0], r + offset[1]) for q, r in owned[i]}
+    for i, p in enumerate(props):
+        if i not in moved and p["asset"] in MOVABLE_DECOR and owned[i] & battery_targets:
+            moved[i] = None
+    snapshot = {i: {c: dict(tiles[c]) for c in owned[i]} for i in moved}
+    for i in moved:
+        for c in owned[i]:
+            release(c)
+    all_owned = set().union(*owned.values())
+    for c in all_clear:                                         # rocks and stale prop-less solids leave the clearings
+        obj = tiles[c].get("object_type_id")
+        if obj == "glut_sandstone_04" or (obj == "frontier_scene_solid" and c not in all_owned):
+            release(c)
+    for site in LANDING_SITES:
+        for c in clear[site["id"]]:
+            t = tiles[c]
+            if t["ramp_direction"] >= 0 or t.get("object_type_id"):
+                raise SystemExit("landing site %s blocked at %s" % (site["id"], c))
+            t["height_level"] = site["level"]
+            if t["surface_type"] == "rock":
+                t["surface_type"] = "ground"
+    ramps = {c for c, t in tiles.items() if t["ramp_direction"] >= 0}
+    near_ramp = {(q + dq, r + dr) for q, r in ramps for dq, dr in DIRS + [(0, 0)]}
+    (x0, x1), (z0, z1) = CREST_BOX
+    crest = 0
+    for c, t in tiles.items():
+        x, z = plane(*c)
+        if x0 <= x <= x1 and z0 <= z <= z1 and t["height_level"] in (0, 2) and c not in near_ramp and c not in all_clear                 and t["surface_type"] != "road" and t.get("object_type_id", "glut_sandstone_04") == "glut_sandstone_04" and border(*c) >= 2:
+            release(c)
+            t["height_level"] = CREST_LEVEL
+            t["surface_type"] = "rock"
+            crest += 1
+    markers = {marker_cell(m) for m in data["markers"].values()}
+    markers |= {marker_cell(p) for pts in data["patrol_paths"].values() for p in pts}
+    route = {c for c, t in tiles.items() if t["surface_type"] in ("road", "sand") or t["ramp_direction"] >= 0}
+    taken = {c for c, t in tiles.items() if t.get("object_type_id")}
+
+    def free(cells, level):
+        for c in cells:
+            t = tiles.get(c)
+            if t is None or t["height_level"] != level or c in margin or c in route or c in markers or border(*c) < 3:
+                return False
+            if any((c[0] + dq, c[1] + dr) in taken for dq, dr in DIRS + [(0, 0)]):
+                return False
+        return True
+
+    def place(i, offset):
+        p = props[i]
+        cells = {(q + offset[0], r + offset[1]): snapshot[i][(q, r)] for q, r in owned[i]}
+        for c, old in cells.items():
+            t = tiles[c]
+            for key in ("walkable", "blocks_los", "cover_value", "object_height", "object_type_id", "object_rotation_degrees", "object_scale"):
+                if key in old:
+                    t[key] = old[key]
+            taken.add(c)
+        dx, dz = plane(*offset)
+        p["center"] = [round(p["center"][0] + dx, 7), round(p["center"][1] + dz, 7)]
+
+    done = {}
+    for i in sorted(moved, key=lambda i: (moved[i] is None, i)):
+        p = props[i]
+        key = tuple(p["center"])
+        if key in done:                                          # stacked twin: same move, cells already placed
+            dx, dz = plane(*done[key])
+            p["center"] = [round(p["center"][0] + dx, 7), round(p["center"][1] + dz, 7)]
+            continue
+        level = tiles[cell_at(*p["center"])]["height_level"] if owned[i] else 0
+        offset = moved[i]
+        if offset is not None:
+            target = {(q + offset[0], r + offset[1]) for q, r in owned[i]}
+            if target & all_clear or any(tiles[c]["height_level"] != level or c in route for c in target):
+                raise SystemExit("%s cannot move to %s" % (p["asset"], offset))
+        else:
+            q0, r0 = cell_at(*p["center"])
+            options = sorted(((dq, dr) for dq in range(-30, 31) for dr in range(-30, 31)),
+                             key=lambda o: (hex_distance((0, 0), o), o))
+            offset = next((o for o in options if free({(q + o[0], r + o[1]) for q, r in owned[i]}, level)), None)
+            if offset is None:
+                raise SystemExit("no free spot for %s at %s" % (p["asset"], p["center"]))
+        place(i, offset)
+        done[key] = offset
+    hagel_offset = BATTERY_MOVES["hagel"]
+    dx, dz = plane(*hagel_offset)
+    for name in AA_MARKERS:
+        m = data["markers"][name]
+        x, z = m["x"] / 128.0 + m["y"] / 64.0, m["y"] / 64.0 - m["x"] / 128.0
+        m["x"], m["y"] = world_of_plane(x + dx, z + dz)
+    data["place_presentation"]["air_defense_landing_sites"] = [
+        {"id": s["id"], "name": s["name"], "cell": list(s["cell"]), "center": [round(v, 7) for v in plane(*s["cell"])], "level": s["level"]}
+        for s in LANDING_SITES]
+    data["place_world"]["landing_sites"] = "L2 2026-12-05: zwei Landestellen in Hagel-Reichweite, Flugabwehr-Ecke an die Plateaukante versetzt"
+    offset_rows.save_json(OUT, data)
+    print("landing sites", [(s["id"], s["cell"]) for s in LANDING_SITES], "crest cells", crest, "props moved", len(moved))
+    for i in sorted(moved):
+        print("  moved", props[i]["asset"], props[i]["center"])
+
+
 if __name__ == "__main__":
-    reshape_offset() if "--reshape-offset" in sys.argv else main()
+    if "--reshape-offset" in sys.argv:
+        reshape_offset()
+    elif "--landing-sites" in sys.argv:
+        landing_sites()
+    else:
+        main()

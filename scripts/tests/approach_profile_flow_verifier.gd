@@ -4,6 +4,8 @@ extends SceneTree
 const MISSION = preload("res://scenes/tests/mission_reactivity_test.tscn")
 const MP_CONTRACT = preload("res://scripts/multiplayer/multiplayer_command_contract.gd")
 const PLAN = preload("res://scripts/mission/air_defense_approach_plan.gd")
+const FIELD_LANDING = preload("res://scripts/mission/field_landing_contract.gd")
+const LANDING_POINTS = preload("res://scripts/tests/gm02_landing_points.gd")
 const MAP_PATH := "res://maps/Ground_Mission02_128x128.json"
 const SCENARIO_PATH := "res://data/mission_scenarios/ground_mission02_128x128.json"
 var passed := 0
@@ -37,9 +39,10 @@ func _open_mission() -> Dictionary:
 	var first_ids: Array = _unit_ids(controller.call("_get_fireteam_units", String(teams[0]), true))
 	var second_ids: Array = _unit_ids(controller.call("_get_fireteam_units", String(teams[1]), true))
 	var registry: Node = controller.call("_get_terrain_registry")
-	var hot_lz: Vector2 = registry.call("grid_to_world", Vector2i(90, 85))
+	# L2: open site in front of the Hagel (flown into over the battery, SE); quiet approaches on the west deck.
 	var map = load("res://scripts/terrain/terrain_map_data.gd").load_from_file(MAP_PATH)
-	var quiet_lz: Vector2 = map.get_marker_position("spawn_alpha")
+	var hot_lz: Vector2 = registry.call("grid_to_world", LANDING_POINTS.site_cell(map.get_place_presentation(), LANDING_POINTS.OFFEN))
+	var quiet_lz: Vector2 = registry.call("grid_to_world", LANDING_POINTS.pad_cell(map.get_place_presentation()))
 	var state: Dictionary = controller.call("get_planning_state")
 	var cards: Array = [_card("craft_a", String(teams[0]), first_ids, hot_lz, "cutlass", ""), _card("craft_b", String(teams[1]), second_ids, quiet_lz, "cutlass", "")]
 	state.merge({"mission_drop_source": "homebase_direct", "mission_drop_craft_id": "craft_a", "mission_drop_state": "waiting", "drop_ship_staged": true,
@@ -55,7 +58,9 @@ func _open_mission() -> Dictionary:
 func _run() -> void:
 	await _ui_and_commands()
 	await _accident_run("tief")
-	await _accident_run("steil")
+	# L2: the field-scale hull stands on few GM02 spots; the only one whose fixed seed rolls a steil accident is the open
+	# flak site in front of the Hagel, so steil runs without the air-defence vehicles (accident sentence alone).
+	await _accident_run("steil", true)
 	await _accident_run("tief", true)
 	await _hot_tief_run()
 	print("APPROACH_PROFILE_FLOW passed=%d failed=%d" % [passed, failed])
@@ -158,54 +163,82 @@ func _accident_run(path: String, no_props: bool = false) -> void:
 	controller.call("_set_selected_fireteams", PackedStringArray([team]), false)
 	var chosen: bool = bool(controller.call("apply_authoritative_dropship_command", {"command_type": "set_dropship_approach_path", "craft_id": "craft_b", "fireteam_id": team, "approach_path": path}))
 	check(chosen and String(controller.get("_current_approach_path")) == path, tag + ": the path is chosen through the command path")
-	var base_grid: Vector2i = registry.call("world_to_grid", env.quiet_lz)
+	var candidates: Array = _accident_landings(controller, registry, mission.get_node("MissionSetup").get("_loaded_terrain_map_data"), env.quiet_lz, path)
+	print(tag, ": fixed-seed accident landings (nearest the west deck first): ", candidates.size())
 	var simulation_root: Node = mission.get_node("SimulationRoot")
 	var done := false
 	var control_checked := false
-	for dx in range(-5, 6):
-		for dy in range(-5, 6):
-			if done:
-				break
-			var lz: Vector2 = registry.call("grid_to_world", base_grid + Vector2i(dx, dy))
-			controller.set("_lz_position", lz)
-			controller.set("_has_lz_position", true)
-			# The air defence seed is craft id + the LZ the approach flies to: the field-resolved LZ in a
-			# campaign mission, the set LZ itself in a plain mission like this scene.
-			var landing_lz: Vector2 = lz
-			if bool(controller.call("_should_keep_campaign_dropship_landed")):
-				var resolved: Dictionary = controller.call("_resolve_campaign_field_lz")
-				if not bool(resolved.get("ok", false)):
-					continue
-				landing_lz = Vector2(resolved.resolved_lz_position)
-			var seed_text: String = "craft_b" + str(landing_lz) + ":air_defense"
-			var expected: Dictionary = PLAN.accident_check(path, 0.5, seed_text)
-			if not bool(expected.occurred):
+	for lz: Vector2 in candidates:
+		if done:
+			break
+		controller.set("_lz_position", lz)
+		controller.set("_has_lz_position", true)
+		# The air defence seed is craft id + the LZ the approach flies to: the field-resolved LZ in a
+		# campaign mission, the set LZ itself in a plain mission like this scene.
+		var landing_lz: Vector2 = lz
+		if bool(controller.call("_should_keep_campaign_dropship_landed")):
+			var resolved: Dictionary = controller.call("_resolve_campaign_field_lz")
+			if not bool(resolved.get("ok", false)):
 				continue
-			if not control_checked:
-				# Same LZ, path Normal: no roll, no message, no stored status.
-				controller.call("_select_approach_path", "normal")
-				var calm: bool = bool(controller.call("_resolve_air_defense_on_approach", landing_lz))
-				check(calm and String(controller.get("_air_defense_feedback_text")).is_empty(), tag + ": the same approach with Normal does not roll an accident")
-				controller.call("_select_approach_path", path)
-				control_checked = true
-			var started: bool = bool(controller.call("_try_start_drop_sequence", true))
-			if not started:
-				continue
-			var text: String = String(controller.get("_last_command_text"))
-			var label: String = "Steilflug" if path == "steil" else "Tiefflug"
-			print(path, " accident approach: lz=", lz, " text=", text, " expected loss=", expected.hull_loss)
-			check(text == "Unfall im %s: Rumpf -%d %%." % [label, int(expected.hull_loss)], tag + ": the card sentence names the accident and the hull loss: " + text)
-			check(String(_find_card(controller, "craft_b").get("card_feedback_text", "")) == text, tag + ": the craft card shows the same sentence")
-			check(String(controller.get("_drop_sequence_phase")) == "inbound", tag + ": the craft still flies on to its landing after the accident")
-			for _frame in range(3):
-				await physics_frame
-			var status: Dictionary = simulation_root.call("get_air_asset_status_snapshot", "craft_b")
-			check(not status.is_empty() and int(status.get("integrity", -1)) == 100 - int(expected.hull_loss), tag + ": SimulationRoot stores the hull value 100 - %d: %s" % [int(expected.hull_loss), str(status.get("integrity"))])
-			done = true
+			landing_lz = Vector2(resolved.resolved_lz_position)
+		var seed_text: String = "craft_b" + str(landing_lz) + ":air_defense"
+		var expected: Dictionary = PLAN.accident_check(path, 0.5, seed_text)
+		if not bool(expected.occurred):
+			continue
+		if not control_checked:
+			# Same LZ, path Normal: no roll, no message, no stored status.
+			controller.call("_select_approach_path", "normal")
+			var calm: bool = bool(controller.call("_resolve_air_defense_on_approach", landing_lz))
+			check(calm and String(controller.get("_air_defense_feedback_text")).is_empty(), tag + ": the same approach with Normal does not roll an accident")
+			controller.call("_select_approach_path", path)
+			control_checked = true
+		var started: bool = bool(controller.call("_try_start_drop_sequence", true))
+		if not started:
+			continue
+		var text: String = String(controller.get("_last_command_text"))
+		var label: String = "Steilflug" if path == "steil" else "Tiefflug"
+		print(path, " accident approach: lz=", lz, " text=", text, " expected loss=", expected.hull_loss)
+		check(text == "Unfall im %s: Rumpf -%d %%." % [label, int(expected.hull_loss)], tag + ": the card sentence names the accident and the hull loss: " + text)
+		check(String(_find_card(controller, "craft_b").get("card_feedback_text", "")) == text, tag + ": the craft card shows the same sentence")
+		check(String(controller.get("_drop_sequence_phase")) == "inbound", tag + ": the craft still flies on to its landing after the accident")
+		for _frame in range(3):
+			await physics_frame
+		var status: Dictionary = simulation_root.call("get_air_asset_status_snapshot", "craft_b")
+		check(not status.is_empty() and int(status.get("integrity", -1)) == 100 - int(expected.hull_loss), tag + ": SimulationRoot stores the hull value 100 - %d: %s" % [int(expected.hull_loss), str(status.get("integrity"))])
+		done = true
 	check(done, tag + ": an LZ with a fixed-seed accident was found and flown")
 	await _close(env)
 
-## Tief beside the battery on open ground: nothing hides the Hagel, so the air defence still breaks the approach off.
+## L2: landing points (nearest the west deck first) whose fixed seed (craft_b + landing point) rolls an accident on this path and
+## where the field-scale hull stands (the controller's own pose check). A point on an authored deck lands on the deck
+## centre (FIELD_LANDING.authored_deck_center), so the deck is one seed; the open ground around it gives the others.
+func _accident_landings(controller: Node, registry: Node, map, quiet_lz: Vector2, path: String) -> Array:
+	var center: Vector2i = registry.call("world_to_grid", quiet_lz)
+	var card: Dictionary = _find_card(controller, "craft_b")
+	var seen := {}
+	var found: Array = []
+	for radius in range(0, 131):
+		for dq in range(-radius, radius + 1):
+			for dr in range(-radius, radius + 1):
+				if maxi(absi(dq), absi(dr)) != radius:
+					continue
+				var lz: Vector2 = registry.call("grid_to_world", center + Vector2i(dq, dr))
+				var deck: Variant = FIELD_LANDING.authored_deck_center(map, registry, lz)
+				var landing: Vector2 = deck if deck is Vector2 else lz
+				if seen.has(landing):
+					continue
+				seen[landing] = true
+				if not bool(PLAN.accident_check(path, 0.5, "craft_b" + str(landing) + ":air_defense").occurred):
+					continue
+				if bool(Dictionary(controller.call("_validate_ground_ship_pose", card, landing, true)).get("ok", false)):
+					found.append(landing)
+					if found.size() >= 3:
+						return found
+	return found
+
+
+## Tief beside the battery on open ground: nothing hides the Hagel, so the air defence still engages and hits
+## (L2 open site, fixed seed craft_a over the battery: hits; whether that ends in a break-off is the dice, not cover).
 func _hot_tief_run() -> void:
 	var env: Dictionary = await _open_mission()
 	if not bool(env.ok):
@@ -214,11 +247,13 @@ func _hot_tief_run() -> void:
 		return
 	var controller: Node = env.controller
 	var team: String = String(env.teams[0])
+	controller.call("_select_approach_angle", "SE")
 	var chosen: bool = bool(controller.call("apply_authoritative_dropship_command", {"command_type": "set_dropship_approach_path", "craft_id": "craft_a", "fireteam_id": team, "approach_path": "tief"}))
 	var started: bool = bool(controller.call("_try_start_drop_sequence", true))
 	var text: String = String(controller.get("_last_command_text"))
 	print("hot tief approach: started=", started, " text=", text)
-	check(chosen and not started and text.begins_with("Flugabwehr: Anflug abgebrochen"), "tief on open ground beside the battery is still broken off by the air defence: " + text)
+	var hits: int = text.get_slice(" Treffer", 0).get_slice(": ", 1).to_int() if text.contains(" Treffer") else 0
+	check(chosen and (text.begins_with("Flugabwehr: Anflug abgebrochen") or (text.begins_with("Flugabwehr: ") and hits > 0)), "tief on open ground beside the battery is still engaged by the air defence: " + text)
 	check(String(_find_card(controller, "craft_a").get("card_feedback_text", "")) == text, "hot tief: the craft card shows the same sentence")
 	await _close(env)
 

@@ -4,6 +4,7 @@ extends SceneTree
 ## Task: docs/tasks/FLUGABWEHR_ANSCHLUSS_2026_11_14.md
 const MISSION = preload("res://scenes/tests/mission_reactivity_test.tscn")
 const MP_CONTRACT = preload("res://scripts/multiplayer/multiplayer_command_contract.gd")
+const LANDING_POINTS = preload("res://scripts/tests/gm02_landing_points.gd")
 const MAP_PATH := "res://maps/Ground_Mission02_128x128.json"
 const SCENARIO_PATH := "res://data/mission_scenarios/ground_mission02_128x128.json"
 var passed := 0
@@ -42,16 +43,19 @@ func _run() -> void:
 	var first_ids: Array = _unit_ids(controller.call("_get_fireteam_units", String(teams[0]), true))
 	var second_ids: Array = _unit_ids(controller.call("_get_fireteam_units", String(teams[1]), true))
 	var registry: Node = controller.call("_get_terrain_registry")
-	var hot_lz: Vector2 = registry.call("grid_to_world", Vector2i(90, 85)) # flat open ground 7 cells from the Hagel
+	# L2: open site in front of the Hagel, flown into over the battery (SE); quiet landings on the west deck.
 	var map = load("res://scripts/terrain/terrain_map_data.gd").load_from_file(MAP_PATH)
-	var quiet_lz: Vector2 = map.get_marker_position("spawn_alpha")
+	var presentation: Dictionary = map.get_place_presentation()
+	var hot_lz: Vector2 = registry.call("grid_to_world", LANDING_POINTS.site_cell(presentation, LANDING_POINTS.OFFEN))
+	var quiet_lz: Vector2 = registry.call("grid_to_world", LANDING_POINTS.pad_cell(presentation))
 	var state: Dictionary = controller.call("get_planning_state")
 	state.merge({"mission_drop_source": "homebase_direct", "mission_drop_craft_id": "craft_a", "mission_drop_state": "waiting", "drop_ship_staged": true,
 		"embarked_unit_ids": first_ids + second_ids, "deployed_unit_ids": [], "has_lz_position": true, "lz_position": hot_lz, "selected_fireteams": [teams[0]],
-		"mission_drop_cards": [_card("craft_a", String(teams[0]), first_ids, hot_lz), _card("craft_b", String(teams[1]), second_ids, quiet_lz)]}, true)
+		"mission_drop_cards": [_card("craft_a", String(teams[0]), first_ids, hot_lz, "SE"), _card("craft_b", String(teams[1]), second_ids, quiet_lz, "NW")]}, true)
 	controller.call("set_planning_state", state)
 	controller.call("_select_mission_dropship_craft", "craft_a", false)
 	controller.call("_set_selected_fireteams", PackedStringArray([teams[0]]), false)
+	controller.call("_select_approach_angle", "SE") # over the battery, as the player picks it on the card
 	var started: bool = bool(controller.call("_try_start_drop_sequence", true))
 	var text: String = String(controller.get("_last_command_text"))
 	print("hot approach: started=", started, " text=", text)
@@ -89,6 +93,7 @@ func _run() -> void:
 ## Task docs/tasks/FLUGABWEHR_ANFLUGSTIL_REPARATUR_2026_11_15.md
 func _style_checks(mission: Node, controller: Node, simulation_root: Node, team: String, hot_lz: Vector2) -> void:
 	controller.call("_select_mission_dropship_craft", "craft_a", false)
+	controller.call("_select_approach_angle", "SE")
 	controller.call("_set_selected_fireteams", PackedStringArray([team]), false)
 	check(String(controller.get("_current_approach_style")) == "normal" and String(_find_card(controller, "craft_a").get("approach_style", "")) == "normal" and String(Dictionary(controller.call("get_planning_state")).get("approach_style", "")) == "normal", "a craft without a stored approach style uses normal; card and planning state carry it")
 	var reject: Dictionary = MP_CONTRACT.new().validate({"contract_category": "dropship_command", "command_type": "set_dropship_approach_style", "team_id": "team_alpha", "fireteam_id": team, "craft_id": "craft_a", "approach_style": "kamikaze"})
@@ -146,9 +151,11 @@ func _style_checks(mission: Node, controller: Node, simulation_root: Node, team:
 	controller.call("_update_ui")
 	var refreshed: Button = _find_style_button(mission, "craft_a", "aggressiv")
 	check(refreshed == null or bool(refreshed.get_meta("mission_dropship_card_command_active", false)), "the card shows Aggressiv as the active style")
-	# Free footprint found by scanning GM02 with the NW approach: two hits, hull stays above the 35 % auto break-off.
+	# L2: the covered site behind the crest, flown into from the NW: Hagel hits (fixed seed), the hull stays high.
 	var press_registry: Node = controller.call("_get_terrain_registry")
-	var press_lz: Vector2 = press_registry.call("grid_to_world", Vector2i(81, 86))
+	var press_map = load("res://scripts/terrain/terrain_map_data.gd").load_from_file(MAP_PATH)
+	var press_lz: Vector2 = press_registry.call("grid_to_world", LANDING_POINTS.site_cell(press_map.get_place_presentation(), LANDING_POINTS.GEDECKT))
+	controller.call("_select_approach_angle", "NW")
 	controller.set("_lz_position", press_lz)
 	controller.set("_has_lz_position", true)
 	var pressed_on: bool = bool(controller.call("_try_start_drop_sequence", true))
@@ -184,8 +191,8 @@ func _finish(mission: Node) -> void:
 	print("AIR_DEFENSE_APPROACH_LANDING passed=%d failed=%d" % [passed, failed])
 	quit(1 if failed else 0)
 
-func _card(id: String, team: String, units: Array, lz: Vector2) -> Dictionary:
-	return {"craft_id": id, "model_id": "cutlass", "display_name": id, "payload_source": "homebase_direct", "state": "waiting", "progress": 0.0, "passenger_count": units.size(), "embarked_unit_ids": units, "boarded_fireteam_ids": [team], "has_lz_position": true, "lz_position": lz, "approach_angle": "NW"}
+func _card(id: String, team: String, units: Array, lz: Vector2, angle: String) -> Dictionary:
+	return {"craft_id": id, "model_id": "cutlass", "display_name": id, "payload_source": "homebase_direct", "state": "waiting", "progress": 0.0, "passenger_count": units.size(), "embarked_unit_ids": units, "boarded_fireteam_ids": [team], "has_lz_position": true, "lz_position": lz, "approach_angle": angle}
 
 func _find_card(controller: Node, id: String) -> Dictionary:
 	for card in Array(Dictionary(controller.call("get_planning_state")).get("mission_drop_cards", [])):

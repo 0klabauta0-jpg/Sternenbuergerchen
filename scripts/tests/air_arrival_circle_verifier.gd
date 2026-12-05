@@ -17,6 +17,7 @@ const FLIGHT = preload("res://scripts/core/space_flight_state.gd")
 const MISSION_SCENE = preload("res://scenes/tests/mission_reactivity_test.tscn")
 const MP_CONTRACT = preload("res://scripts/multiplayer/multiplayer_command_contract.gd")
 const PLAN = preload("res://scripts/mission/air_defense_approach_plan.gd")
+const LANDING_POINTS = preload("res://scripts/tests/gm02_landing_points.gd")
 const GM02_MAP := "res://maps/Ground_Mission02_128x128.json"
 const GM02_SCENARIO := "res://data/mission_scenarios/ground_mission02_128x128.json"
 const CIRCLE_HINT := "Das Schiff landet nicht, sondern bleibt über der Landezone in der Luft. Der Trupp bleibt an Bord, bis du landen lässt."
@@ -214,8 +215,11 @@ func _open_gm02(parent: Node = null) -> Dictionary:
 	var first_ids: Array = _unit_ids(controller.call("_get_fireteam_units", String(teams[0]), true))
 	var second_ids: Array = _unit_ids(controller.call("_get_fireteam_units", String(teams[1]), true))
 	var registry: Node = controller.call("_get_terrain_registry")
-	var hot_lz: Vector2 = registry.call("grid_to_world", Vector2i(90, 85))
-	var quiet_lz: Vector2 = TERRAIN_MAP.load_from_file(GM02_MAP).get_marker_position("spawn_alpha")
+	# L2: open flak site in front of the Hagel (flown into over the battery, SE), covered site behind the crest, west deck.
+	var presentation: Dictionary = TERRAIN_MAP.load_from_file(GM02_MAP).get_place_presentation()
+	var hot_lz: Vector2 = registry.call("grid_to_world", LANDING_POINTS.site_cell(presentation, LANDING_POINTS.OFFEN))
+	var covered_cell: Vector2i = LANDING_POINTS.site_cell(presentation, LANDING_POINTS.GEDECKT)
+	var quiet_lz: Vector2 = registry.call("grid_to_world", LANDING_POINTS.pad_cell(presentation))
 	var state: Dictionary = controller.call("get_planning_state")
 	var cards: Array = [_card("craft_a", String(teams[0]), first_ids, hot_lz), _card("craft_b", String(teams[1]), second_ids, quiet_lz)]
 	state.merge({"mission_drop_source": "homebase_direct", "mission_drop_craft_id": "craft_a", "mission_drop_state": "waiting", "drop_ship_staged": true,
@@ -224,7 +228,7 @@ func _open_gm02(parent: Node = null) -> Dictionary:
 	controller.call("set_planning_state", state)
 	controller.call("_select_mission_dropship_craft", "craft_a", false)
 	controller.call("_set_selected_fireteams", PackedStringArray([teams[0]]), false)
-	env.merge({"first_ids": first_ids, "second_ids": second_ids, "hot_lz": hot_lz, "quiet_lz": quiet_lz}, true)
+	env.merge({"first_ids": first_ids, "second_ids": second_ids, "hot_lz": hot_lz, "quiet_lz": quiet_lz, "covered_cell": covered_cell}, true)
 	return env
 
 
@@ -291,6 +295,7 @@ func _part_harness() -> void:
 	controller.call("_select_mission_dropship_craft", "craft_a", false)
 	controller.call("_set_selected_fireteams", PackedStringArray([team]), false)
 	controller.call("_select_arrival_mode", "circle")
+	controller.call("_select_approach_angle", "SE") # over the battery
 	controller.set("_lz_position", env.hot_lz)
 	controller.set("_has_lz_position", true)
 	var started: bool = bool(controller.call("_try_start_drop_sequence", true))
@@ -336,7 +341,7 @@ func _part_flak_arrival() -> void:
 		if raw_card is Dictionary and String(raw_card.get("craft_id", "")) == "craft_a":
 			raw_card["pilot_unit_id"] = pilot_id
 	controller.set("_mission_drop_pilot_unit_id", pilot_id)
-	# aggressiv, Kreisen gewaehlt, Landeplatz mit zwei Treffern (siehe air_defense_approach_landing_verifier)
+	# aggressiv, Kreisen gewaehlt, gedeckte L2-Landestelle mit Treffern (siehe air_defense_approach_landing_verifier)
 	controller.call("_select_mission_dropship_craft", "craft_a", false)
 	controller.call("_set_selected_fireteams", PackedStringArray([team]), false)
 	controller.call("_select_approach_style", "aggressiv")
@@ -355,13 +360,16 @@ func _part_flak_arrival() -> void:
 	await process_frame
 	_check(not bool(controller.call("_can_arrive_circling")) and String(controller.call("_effective_arrival_mode")) == "land", "(f) wo Kreisen nicht wirken kann (Vorschau), gilt dieselbe Bedingung: keine Zeile, effektiv Landen")
 	controller.set("preview_mode", false)
-	# Suche eine freie Zelle in Reichweite der Flugabwehr, in der der Anflug mit Rumpfverlust gelingt (nicht abbricht).
+	# L2: die gedeckte Landestelle hinter dem Felskamm, Anflug aus NW. Gesucht wird um ihre Mitte eine Zelle, in der der
+	# Anflug mit Rumpfverlust gelingt (nicht abbricht); die Kampagnen-Streuung legt den Landepunkt je Zelle fest.
 	var registry: Node = controller.call("_get_terrain_registry")
+	controller.call("_select_approach_angle", "NW")
 	var started := false
 	var text := ""
 	var booked: Dictionary = {}
-	for cell_y in range(84, 90):
-		for cell_x in range(79, 86):
+	var covered: Vector2i = env.covered_cell
+	for cell_y in range(covered.y - 2, covered.y + 3):
+		for cell_x in range(covered.x - 3, covered.x + 4):
 			mission_root.call("_repair_air_asset_status_at_service", "craft_a", {})
 			controller.call("_clear_drop_sequence_context")
 			controller.set("_lz_position", registry.call("grid_to_world", Vector2i(cell_x, cell_y)))

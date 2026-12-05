@@ -175,18 +175,28 @@ func _steil_window() -> void:
 	check(steil_fire < normal_fire, "(c) fewer opportunities to fire: %d flak volleys against %d" % [steil_fire, normal_fire])
 	check(String(steil.approach_profile) == "normal" and Array(steil.path_report.stations_masked).is_empty(), "(c) steil flies at normal height and takes no terrain cover")
 
-## (b2) Tief on the REAL GM02 heights (the map file is only read): from LZ (93,73) on the NW approach
-## the Hagel at (96,86) has the ship in weapon range but no clear line to it; the Donnerkeil still sees it.
+## (b2) Tief on the REAL GM02 heights (the map file is only read). L2: into the covered landing site behind the crest
+## ("Senke hinter dem Felskamm", read from the map) on the SE approach the Hagel has the ship in weapon range but no clear
+## line to it; the Donnerkeil still sees it.
 func _tief_real_heights(vehicles: Array) -> void:
-	var lz: Vector2 = cell_plane(Vector2i(93, 73))
-	var context := {"vehicles": vehicles, "start_plane": lz + inbound_offset(Vector2(-180.0, -112.0)), "lz_plane": lz, "height_at": height_at, "crew_ready": true,
+	var map: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(MAP_PATH))
+	var covered := Vector2i(-1, -1)
+	for site in Array(Dictionary(map.get("place_presentation", {})).get("air_defense_landing_sites", [])):
+		if String(site.id) == "gm02_hagel_gedeckt":
+			covered = Vector2i(int(site.cell[0]), int(site.cell[1]))
+	var hagel_id := ""
+	for vehicle in vehicles:
+		if String(vehicle.unit_id) == "hagel":
+			hagel_id = String(vehicle.instance_id)
+	var lz: Vector2 = cell_plane(covered)
+	var context := {"vehicles": vehicles, "start_plane": lz + inbound_offset(Vector2(180.0, 112.0)), "lz_plane": lz, "height_at": height_at, "crew_ready": true,
 		"pilot_skill": 0.5, "seed": "tiefcase", "model_id": "cutlass", "integrity": 100, "approach_style": "aggressiv"}
 	var normal: Dictionary = PLAN.resolve(context.merged({"approach_path": "normal"}))
 	var tief: Dictionary = PLAN.resolve(context.merged({"approach_path": "tief"}))
 	var report: Dictionary = Dictionary(tief.get("path_report", {}))
-	check(Array(report.get("stations_masked", [])) == ["hagel@96,86"] and Array(report.get("stations_in_range", [])).size() == 2, "(b2) GM02 real heights: only the Hagel is masked, both batteries had the ship in weapon range: " + str(report.get("stations_masked")))
-	check(types(normal.result, "hagel@96,86").has("flak_volley"), "(b2) the same approach flown as normal: the Hagel fires")
-	check(not types(tief.result, "hagel@96,86").has("flak_volley") and types(tief.result, "hagel@96,86").has("masked"), "(b2) flown as tief: the Hagel is masked by the real hills and does not fire")
+	check(not hagel_id.is_empty() and Array(report.get("stations_masked", [])) == [hagel_id] and Array(report.get("stations_in_range", [])).size() == 2, "(b2) GM02 real heights: only the Hagel is masked, both batteries had the ship in weapon range: " + str(report.get("stations_masked")))
+	check(types(normal.result, hagel_id).has("flak_volley"), "(b2) the same approach flown as normal: the Hagel fires")
+	check(not types(tief.result, hagel_id).has("flak_volley") and types(tief.result, hagel_id).has("masked"), "(b2) flown as tief: the Hagel is masked by the crest and does not fire")
 	check(String(tief.message).contains("Tiefflug: 1 von 2 Stellungen durch Gelände verdeckt."), "(b2) the card sentence counts the stations that had the ship in weapon range: " + String(tief.message))
 	check(int(tief.volley_count) == int(normal.volley_count) and String(tief.approach_profile) == "low", "(b2) tief flies the same %d volleys as normal, at the low profile" % int(tief.volley_count))
 
