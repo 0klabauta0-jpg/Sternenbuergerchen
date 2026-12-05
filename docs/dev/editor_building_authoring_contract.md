@@ -48,16 +48,20 @@ Bepinseln einzelner Felder darunter gesperrt.
 Im Einsatz (ED5 Option 3, 05.12.2026): Die fuenf Polisa-Laeden haben je einen
 Innenraum-Datensatz in `data/visual/gebaeude_innenraum.json`. Beim Laden setzt
 `gebaeude_innenraum.gd` ueber `outpost_structure_blocking.gd` nur im
-`TerrainRegistry` (Karte bleibt unveraendert): Wandfelder und Einbauten (Theke,
-Regale, Vitrinen, Paletten) sperren Weg und Sicht, die 4 Einheiten breite
-Oeffnung und die uebrigen Innenfelder sind begehbar und sichtfrei; Innenfelder
-ohne Weg zur Tuer werden gesperrt. Das gilt fuer jede Drehung und jeden
-Massstab des Bausteins. Fenster sind keine Sichtluecke, Einbauten sperren auch
-die Sicht (Regel der Spielkarte Polisa). Offene Grenze: Ist vor der Tuer kein
-freier Boden, liegt der Laden nicht auf einer Stufe oder fuehrt die Tuer nur
-in eine Nische, setzt `gebaeude_innenraum.gd` nichts (Bericht `closed`).
-Andere Innenraeume bleiben dann wie auf der Karte gesperrt; ein Laden sperrt
-auf der Karte nichts und bleibt dann ganz durchlaessig.
+`TerrainRegistry` (Karte bleibt unveraendert), im Wandmodus des Datensatzes
+(`wall_thickness_local_m`): Jedes Feld, dessen Sechseck ein Wandband (0,5
+dick, mit Tuerluecke) oder einen Einbau (Theke, Regale, Vitrinen, Paletten)
+ueberlappt, sperrt Weg und Sicht; Innen- und Tuerfelder ohne Weg von draussen
+werden ebenfalls gesperrt. Alle anderen Felder behalten ihre Kartenwerte: Der
+Wandmodus oeffnet nichts, also bleiben Kisten und andere Objekte im Laden, an
+der Wand und vor der Tuer gesperrt, sichtblockierend und mit ihrer Deckung.
+Es gibt keinen Zustand `closed`: Rampe, Hoehenstufe oder zugestellter Eingang
+aendern nichts daran, dass Wand und Einbauten sperren. Das gilt fuer jede
+Drehung und jeden Massstab; unter etwa 0,55 (Oeffnung unter zwei Feldern) ist
+die Tuer je nach Drehung zu und der Innenraum dann ganz gesperrt. Fenster sind
+keine Sichtluecke, Einbauten sperren auch die Sicht (Regel der Spielkarte
+Polisa). Eintraege ohne `wall_thickness_local_m` (Lager & Werkstatt, Home-Pod)
+laufen unveraendert ueber den Wandguertel mit `closed`.
 
 ## Bedienung
 - Palette `Gebaeude`: Habitat oder Freihafenhalle auswaehlen, auf freien Boden klicken.

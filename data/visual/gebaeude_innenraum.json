@@ -33,11 +33,12 @@
 			"model": "res://scenes/terrain/editor_polisa/polisa_laden_infanterie.tscn",
 			"interior": true,
 			"footprint_local_m": [-8.0, 8.0, -8.0, 8.0],
-			"door_local_m": [0.0, 8.0],
+			"door_local_m": [0.14, 8.0],
 			"door_normal_local": [0.0, 1.0],
-			"door_width_local_m": 4.0,
-			"blockers_local_m": [[-6.7, -2.6, -6.4, -4.8], [2.5, 6.7, -6.4, -4.8], [-7.4, -6.1, -2.7, 1.4], [-6.6, -1.9, 3.9, 5.3]],
-			"door_note": "ED5 (05.12.2026): Wandmitten +-8 (Layout raum_rect 16 x 16, Waende 0,5 dick auf der Kante), Tuer Layout door/door_width um die Raummitte; Einbauten (Regale, Staender, Theke) aus dem Hoehenraster der geladenen Szene gemessen (Dreiecke ab Boden, ohne Schilderbalken). Kein Dach-Knoten."
+			"door_width_local_m": 3.68,
+			"wall_thickness_local_m": 0.5,
+			"blockers_local_m": [[-6.7, -2.6, -6.4, -4.8], [2.5, 6.7, -6.4, -4.8], [-6.9, -6.5, -2.5, 1.3], [-6.6, -1.9, 3.9, 5.3]],
+			"door_note": "ED5 (05.12.2026): Wandmitten +-8 (Layout raum_rect 16 x 16, Waende 0,5 dick auf der Kante), Luecke lichte Weite im Hoehenraster der Szene: Pfosten rechts innen bei +1,98, links ragt ein 1,0 hohes Teil bis -1,70, also Mitte 0,14 und Breite 3,68; Wanddicke 0,5 (Layout walls); Wandmodus: Felder, deren Sechseck Wand oder Einbau ueberlappt, sperren, Innenfelder bleiben wie auf der Karte; Einbauten (Regale, Staender, Theke) aus dem Hoehenraster der geladenen Szene gemessen (Koerper ab 0,3 Hoehe, ohne Schilderbalken; der 0,16 hohe Sockel unter dem Staender bleibt begehbar). Kein Dach-Knoten."
 		},
 		{
 			"id": "polisa_laden_ruestung",
@@ -46,20 +47,22 @@
 			"footprint_local_m": [-8.0, 8.0, -8.0, 8.0],
 			"door_local_m": [0.0, 8.0],
 			"door_normal_local": [0.0, 1.0],
-			"door_width_local_m": 4.0,
+			"door_width_local_m": 3.96,
+			"wall_thickness_local_m": 0.5,
 			"blockers_local_m": [[-7.5, 7.5, -7.1, -4.1], [-6.9, -3.5, 4.1, 5.5]],
-			"door_note": "ED5 (05.12.2026): wie Infanterie; Einbauten drei Ruestungsvitrinen (eine Reihe an der Rueckwand) und Theke, gemessen."
+			"door_note": "ED5 (05.12.2026): wie Infanterie, aber Luecke symmetrisch zwischen den Pfosten bei +-1,98 (Breite 3,96); Einbauten drei Ruestungsvitrinen (eine Reihe an der Rueckwand) und Theke, gemessen."
 		},
 		{
 			"id": "polisa_laden_technik",
 			"model": "res://scenes/terrain/editor_polisa/polisa_laden_technik.tscn",
 			"interior": true,
 			"footprint_local_m": [-8.0, 8.0, -8.0, 8.0],
-			"door_local_m": [0.0, 8.0],
+			"door_local_m": [-0.14, 8.0],
 			"door_normal_local": [0.0, 1.0],
-			"door_width_local_m": 4.0,
-			"blockers_local_m": [[-6.7, -2.5, -6.4, -4.8], [2.5, 6.7, -6.4, -4.8], [6.1, 7.4, -2.7, 1.4], [1.9, 6.6, 3.9, 5.3]],
-			"door_note": "ED5 (05.12.2026): Spiegelbild von Infanterie; Einbauten gemessen."
+			"door_width_local_m": 3.68,
+			"wall_thickness_local_m": 0.5,
+			"blockers_local_m": [[-6.7, -2.5, -6.4, -4.8], [2.5, 6.7, -6.4, -4.8], [6.5, 6.9, -2.5, 1.3], [1.9, 6.6, 3.9, 5.3]],
+			"door_note": "ED5 (05.12.2026): Spiegelbild von Infanterie (Luecke -1,98..1,70, Mitte -0,14, Breite 3,68); Einbauten gemessen."
 		},
 		{
 			"id": "polisa_laden_versorgung",
@@ -68,8 +71,9 @@
 			"footprint_local_m": [-8.0, 8.0, -8.0, 8.0],
 			"door_local_m": [8.0, 0.0],
 			"door_normal_local": [1.0, 0.0],
-			"door_width_local_m": 4.0,
-			"blockers_local_m": [[-7.5, -3.4, -7.5, -6.0], [-1.3, 2.8, -7.5, -6.4], [-7.5, -3.4, -0.9, 0.7], [0.3, 5.1, 3.5, 4.9]],
+			"door_width_local_m": 3.96,
+			"wall_thickness_local_m": 0.5,
+			"blockers_local_m": [[-7.5, -3.4, -7.5, -6.0], [-1.1, 2.7, -7.2, -6.8], [-7.5, -3.4, -0.9, 0.7], [0.3, 5.1, 3.5, 4.9]],
 			"door_note": "ED5 (05.12.2026): Tuer an der rechten Seite (+x, Layout door_side right); Einbauten (zwei Warenregale, Staender, Theke) gemessen."
 		},
 		{
@@ -79,8 +83,9 @@
 			"footprint_local_m": [-8.0, 8.0, -8.0, 8.0],
 			"door_local_m": [-8.0, 0.0],
 			"door_normal_local": [-1.0, 0.0],
-			"door_width_local_m": 4.0,
-			"blockers_local_m": [[-3.0, 2.1, -6.9, -2.8], [1.6, 6.6, -0.4, 3.7], [-5.1, -1.1, 3.5, 4.9]],
+			"door_width_local_m": 3.96,
+			"wall_thickness_local_m": 0.5,
+			"blockers_local_m": [[-3.1, 2.0, -6.9, -2.8], [1.6, 6.6, -0.4, 3.7], [-5.1, -1.1, 3.5, 4.9]],
 			"door_note": "ED5 (05.12.2026): Tuer an der linken Seite (-x, Layout door_side left); Einbauten (zwei Frachtpaletten mit Kisten, Theke) gemessen."
 		},
 		{"id": "templer_posten", "model": "res://art/tripo_models_20261124/aussenposten_templer_posten_01.glb", "interior": false, "roof_node": "Dach", "note": "noch kein Innenleben: bleibt ganz gesperrt (E4b), Haken fuer spaeter"},
