@@ -12860,3 +12860,9 @@ Task `docs/tasks/HAUPTMENUE_LESBARKEIT_GEFECHT_FELD_2026_12_05.md`, Zweig `claud
 - Achtung: Im Spiel wirkt das stärker als auf dem Entscheidungsbild `gm02_staub_umgestellt.png`; dessen Sonde hatte nur 6 von 251 Staubmaterialien umgestellt.
 - Prüfer: `model_scale_contract_verifier` 91/0 (vorher 89/0), `frontier_model_dust_verifier` 46/0. Vorbestehend rot: `n3_einsatzkarten_modelle_verifier` 23/22 (unverändert).
 - Bildbeleg `gm02_staub_im_spiel.png` (Sitzungsnotizen, `modellgroessen_teil2`). Entscheidung des Nutzers (über den Dirigenten): so pushen, wie es im Spiel aussieht. Offen: Playtest, kein Einsatzlauf. Task: `docs/tasks/MODELLGROESSEN_ZENTRAL_2026_12_05.md`.
+
+## Paket F: toter Eintrag „Speichern“ im Hauptmenü entfernt (05.12.2026)
+- Der immer gesperrte Eintrag ohne Aktion ist weg; der Hauptmenü-Bereich heißt „Laden“ statt „Speichern/Laden“ und enthält nur noch die Laden-Einträge. Hinweiszeile „Speichern geht im Spiel über Esc.“ bleibt. Speichern im Spiel (Esc, F5) unverändert.
+- Mit entfernt: die Schnappschuss-Felder `mission_save*`, `save_disabled`, `save_tooltip` und die drei Prüferzeilen, die den toten Eintrag verlangten (`task_391`, `task_823`).
+- Prüfer (headless): `campaign_menu_start_test` 51/0 (rot 51/2; neu: kein Eintrag „Speichern“, Tastaturfokus erreicht alle sieben Haupteinträge), `main_menu_readability_probe` 25/0, `playtest_20261105_menu_restore_verifier` 7/0, `einstellungen_st3_st6_20261205_verifier` 10/0, `sp1_kampagne_ersetzen_menueweg_verifier` 28/0 (Wegwerfprofil, Ladefehler zu Figurentexturen aus der geliehenen Importablage). Vorbestehend rot, gleiche Fehlzeilen: `task_391` 22/1, `task_823` 24/3.
+- Bildbeleg 1280×720 (Bereich „Laden“ offen) mit geliehener Importablage. Offen: Playtest, auch mit vorhandenem Spielstand. Task: `docs/tasks/USABILITY_DURCHGANG_KAMPAGNE_M1_2026_12_05.md`, Paket F.

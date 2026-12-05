@@ -129,8 +129,23 @@ func _run() -> void:
 	await _frames(3)
 	check(menu.routed.ends_with("multiplayer_lobby.tscn"), "Multiplayer route unchanged")
 	menu.call("_cancel_launch")
-	var save_button: Button = menu.find_child("SaveButton", true, false)
-	check(save_button.disabled and save_button.tooltip_text == "Speichern geht im Spiel über Esc", "Saving is locked in the main menu with a tooltip")
+	var entries: VBoxContainer = menu.get_node("MenuRail/MenuMargin/MenuVBox/MenuButtons")
+	var load_button: Button = entries.get_node("SaveLoadButton")
+	load_button.pressed.emit()
+	var load_menu: VBoxContainer = entries.get_node("SaveLoadSubMenu")
+	check(load_button.text == "Laden" and load_menu.is_visible_in_tree() and load_menu.find_children("*", "Button", true, false).map(func(node: Node) -> String: return String(node.name)) == ["LoadLatestButton", "LoadHomeButton"], "Load section unfolds with load entries only")
+	check(menu.find_child("SaveButton", true, false) == null and entries.find_children("*", "Button", true, false).all(func(node: Node) -> bool: return (node as Button).text != "Speichern"), "Main menu has no Save entry")
+	await _frames(1)
+	var reached: Array[StringName] = []
+	var focused: Control = entries.get_node("CampaignButton")
+	for _i in range(40):
+		focused = focused.find_next_valid_focus()
+		if focused == null or reached.has(focused.name):
+			break
+		reached.append(focused.name)
+	for entry_name: StringName in [&"CampaignButton", &"FreePlayButton", &"SingleplayerButton", &"EditorButton", &"SaveLoadButton", &"SettingsButton", &"QuitButton"]:
+		check(reached.has(entry_name), "Keyboard focus reaches %s" % entry_name)
+	load_button.pressed.emit()
 	var quit_dialog: ConfirmationDialog = menu.get("_quit_dialog")
 	menu.find_child("QuitButton", true, false).pressed.emit()
 	check(quit_dialog.visible and quit_dialog.ok_button_text == "Beenden" and quit_dialog.cancel_button_text == "Weiterspielen", "Quit asks first with Beenden / Weiterspielen")

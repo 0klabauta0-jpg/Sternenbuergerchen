@@ -88,7 +88,8 @@ E1 bis E5 sind Gestaltungsentscheidungen. Sie brauchen je einen eigenen Task mit
 - Einsatz: Zeitbeschleunigung für lange Wege, „Kamera zum Trupp“, Wegpunkte anhängen statt ersetzen, Hilfe-Knopf im HUD.
 - Basis und Karte: „Volltanken“, Inhalte für die Smart-Mobile-Reiter „Börse“, „Nachrichten“, „Hilfe“.
 - Einstellungen: Tasten umbelegen, Schrift- und UI-Größe, Sprache, Farbschwäche, Schwierigkeit.
-- Speichern: benannte Speicherplätze; „Speichern“ im Hauptmenü ist ein toter Eintrag.
+- Speichern: benannte Speicherplätze (offen, eigener Auftrag).
+  - [x] „Speichern“ im Hauptmenü war ein toter Eintrag (immer gesperrt, ohne Aktion) und ist entfernt; der Bereich heißt jetzt „Laden“, gespeichert wird weiter im Spiel über Esc (05.12.2026, `campaign_menu_start_test`).
 - Gefecht: Kartenvorschau, Angaben zu Größe und Gegnern, ausdrücklicher Startknopf.
 
 ## Nicht-Ziele

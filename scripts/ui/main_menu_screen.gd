@@ -160,7 +160,6 @@ var _settings_reset_button: Button = null
 var _team_name_edit: LineEdit = null
 var _team_name_suggest_button: Button = null
 var _new_roster_button: Button = null
-var _mission_save_button: Button = null
 var _mission_load_button: Button = null
 var _team_editor_toggle_button: Button = null
 var _team_library_panel: Panel = null
@@ -358,7 +357,6 @@ func get_route_snapshot() -> Dictionary:
 		"multiplayer": MULTIPLAYER_SCENE_PATH,
 		"editor": EDITOR_SCENE_PATH,
 		"settings": "local_settings_panel",
-		"mission_save": "global_shell_slot",
 		"mission_load": "global_shell_slot",
 		"multiplayer_lobby": true,
 		"release_first_play_primary": true,
@@ -384,7 +382,6 @@ func get_release_singleplayer_visible_findings_polish_snapshot() -> Dictionary:
 		"multiplayer_priority": String(_multiplayer_button.get_meta("release_priority", "")) if _multiplayer_button != null else "",
 		"editor_priority": String(_editor_button.get_meta("release_priority", "")) if _editor_button != null else "",
 		"settings_priority": String(_settings_button.get_meta("release_priority", "")) if _settings_button != null else "",
-		"mission_save_priority": String(_mission_save_button.get_meta("release_priority", "")) if _mission_save_button != null else "",
 		"mission_load_priority": String(_mission_load_button.get_meta("release_priority", "")) if _mission_load_button != null else "",
 		"singleplayer_focus_mode": _singleplayer_button.focus_mode if _singleplayer_button != null else Control.FOCUS_NONE,
 		"main_menu_shell": bool(get_meta("main_menu_shell", false)),
@@ -496,7 +493,6 @@ func get_settings_ui_snapshot() -> Dictionary:
 		"apply_button_visible": _settings_apply_button != null and _settings_apply_button.visible,
 		"reset_button_visible": _settings_reset_button != null and _settings_reset_button.visible,
 		"cancel_button_visible": _settings_back_button != null and _settings_back_button.visible,
-		"mission_save_button_visible": _mission_save_button != null and _mission_save_button.visible,
 		"mission_load_button_visible": _mission_load_button != null and _mission_load_button.visible,
 	}
 
@@ -4700,8 +4696,6 @@ func get_main_menu_snapshot() -> Dictionary:
 		"continue_info": _continue_info_label.text if _continue_info_label != null else "",
 		"vs_computer_disabled": _free_play_vs_cpu_button != null and _free_play_vs_cpu_button.disabled,
 		"vs_computer_tooltip": _free_play_vs_cpu_button.tooltip_text if _free_play_vs_cpu_button != null else "",
-		"save_disabled": _mission_save_button != null and _mission_save_button.disabled,
-		"save_tooltip": _mission_save_button.tooltip_text if _mission_save_button != null else "",
 		"teams_screen_visible": _teams_screen != null and _teams_screen.visible,
 		"pending_tip_context": _pending_tip_context,
 	}
@@ -5200,15 +5194,11 @@ func _ensure_main_menu_structure() -> void:
 	_style_sub_button(_free_play_teams_button, "Teamname, neues Team, Team-Editor und Team-Bibliothek.")
 	_free_play_teams_button.pressed.connect(open_teams_screen)
 	_free_play_sub_menu.add_child(_free_play_teams_button)
-	# Speichern/Laden: im Hauptmenue laeuft kein Spiel, also nur Laden.
-	_save_load_button = _make_button("SaveLoadButton", "Speichern/Laden")
+	# Laden: im Hauptmenue laeuft kein Spiel; gespeichert wird im Spiel (Esc).
+	_save_load_button = _make_button("SaveLoadButton", "Laden")
 	_save_load_button.toggle_mode = true
 	_save_load_button.pressed.connect(_toggle_section.bind("save_load"))
 	_save_load_sub_menu = _make_sub_menu("SaveLoadSubMenu")
-	_mission_save_button = _make_button("SaveButton", "Speichern")
-	_style_sub_button(_mission_save_button, "Speichern geht im Spiel über Esc")
-	_mission_save_button.disabled = true
-	_save_load_sub_menu.add_child(_mission_save_button)
 	_save_load_latest_button = _make_button("LoadLatestButton", "Laden: neuester Stand")
 	_style_sub_button(_save_load_latest_button)
 	_save_load_latest_button.pressed.connect(_on_campaign_continue_pressed)

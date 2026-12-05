@@ -140,9 +140,7 @@ func _test_main_menu_mission_slot_controls() -> void:
 	await process_frame
 	var ui_snapshot: Dictionary = Dictionary(main_menu.call("get_settings_ui_snapshot"))
 	var route_snapshot: Dictionary = Dictionary(main_menu.call("get_route_snapshot"))
-	_assert(bool(ui_snapshot.get("mission_save_button_visible", false)), "Main menu exposes Mission speichern")
 	_assert(bool(ui_snapshot.get("mission_load_button_visible", false)), "Main menu exposes Mission laden")
-	_assert(String(route_snapshot.get("mission_save", "")) == "global_shell_slot", "Main menu save is wired to the global shell slot")
 	_assert(String(route_snapshot.get("mission_load", "")) == "global_shell_slot", "Main menu load is wired to the global shell slot")
 	main_menu.queue_free()
 	await process_frame

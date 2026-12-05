@@ -74,7 +74,6 @@ func _test_main_menu_first_play_polish() -> void:
 	_assert(String(snapshot.get("multiplayer_priority", "")) == "secondary", "Multiplayer remains secondary")
 	_assert(String(snapshot.get("editor_priority", "")) == "secondary", "Editor remains secondary")
 	_assert(String(snapshot.get("settings_priority", "")) == "secondary", "Settings remains secondary")
-	_assert(String(snapshot.get("mission_save_priority", "")) == "support", "Mission save is support")
 	_assert(String(snapshot.get("mission_load_priority", "")) == "support", "Mission load is support")
 
 	var route_snapshot: Dictionary = Dictionary(screen.call("get_route_snapshot"))
