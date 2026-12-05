@@ -12,6 +12,7 @@ const COOLDOWN_FIELDS := ["_discipline_break_cooldown", "_misidentification_cool
 # der Kampagne geben ihn mit dem Verbluten frei: eine Verblutete sperrt das Speichern nicht (Zustand steht im Einheiten-Stand).
 const BLOCKING_DICTS := ["_queued_bleedout_by_unit_id", "_detection_progress", "_enemy_patrol_paths_by_unit_id", "_enemy_security_states_by_group_id", "_enemy_team_tactics_states_by_group_id", "_mission_interaction_runtime_states", "_mission_scenario_runtime_step_states", "_combat_outcome_by_fire_event_id"]
 const ENEMY = preload("res://scripts/mission/mission_enemy_precontact_checkpoint.gd")
+const MOVE = preload("res://scripts/core/hex_movement_command_runtime.gd")
 const ENEMY_PROJECTION_DICTS := ["_enemy_security_states_by_group_id", "_enemy_team_tactics_states_by_group_id"]
 ## Kampfgedaechtnis, das eine frisch aufgebaute Szene beim verdeckten Aufbau bilden kann; beim Veroeffentlichen verworfen.
 const FRESH_SCENE_MEMORY_DICTS := ["_detection_progress", "_combat_outcome_by_fire_event_id"]
@@ -84,7 +85,12 @@ func _command_is_stable(sim: Node, actor: Node, command: RefCounted) -> bool:
 	# tragen kein Token; die Bewegungslaufzeit vergibt die Kennung. Angekommen ist der Gegner, wenn deren Ziel das Befehlsziel ist.
 	if command_id.is_empty() and sim.has_method("get_hex_movement_readout"):
 		command_id = String(Dictionary(sim.get_hex_movement_readout(String(actor.get_unit_id()))).get("command_id", ""))
-	return sim.has_hex_position_arrived(String(actor.get_unit_id()),command.target_position,command_id)
+	if sim.has_hex_position_arrived(String(actor.get_unit_id()),command.target_position,command_id): return true
+	# S4a: Ein endgueltig gescheiterter Auftrag dieses Befehls (Ziel unerreichbar, Einheit steht) ruht und sperrt nicht.
+	if not sim.has_method("get_hex_movement_readout") or command_id.is_empty(): return false
+	var readout: Dictionary = sim.get_hex_movement_readout(String(actor.get_unit_id()))
+	if readout.is_empty() or not command_id in [String(readout.command_id), String(readout.source_command_id)]: return false
+	return MOVE.is_settled_failure(readout, sim.get_hex_unit_state(String(actor.get_unit_id())))
 
 func _snapshot_fields(sim: Node, driver: Node) -> Dictionary:
 	var cooldowns := {}

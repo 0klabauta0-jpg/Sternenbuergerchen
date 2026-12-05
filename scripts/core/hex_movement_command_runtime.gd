@@ -240,6 +240,14 @@ func effective_goal_for(id:String,command_id:String,grid:Vector2i)->Vector2i:
 	if order.has("redirected_from") and order.redirected_from==grid and command_id in [order.command_id,order.source_command_id]:return order.goal_grid
 	return grid
 
+## S4a: Ein endgueltig gescheiterter Auftrag (Ziel unerreichbar oder nicht begehbar, Ausweichversuche erschoepft: solange einer offen
+## ist, steht er auf active/redirect_retry) ruht, wenn die Einheit steht, keine Wegreservierung haelt und keine Rueckweich-Phase laeuft.
+## Er bewegt nichts und sperrt das Speichern nicht. Nimmt einen Auftrag, einen gespeicherten Intent oder get_readout und den Bodenstand.
+static func is_settled_failure(intent:Dictionary,pose:Dictionary)->bool:
+	if String(intent.get("status",""))!="blocked" or not String(intent.get("reason","")) in ["unreachable_target","target_unwalkable"]:return false
+	if not Dictionary(intent.get("recovery",{})).is_empty() or not String(intent.get("recovery_phase","")).is_empty():return false
+	return not pose.is_empty() and not bool(pose.movement_state.moving) and not bool(pose.route_state.has_commitments)
+
 func get_audit()->Dictionary:
 	return _audit.duplicate(true)
 

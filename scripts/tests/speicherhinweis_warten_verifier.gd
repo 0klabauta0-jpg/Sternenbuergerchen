@@ -1,5 +1,6 @@
 extends SceneTree
-## S5: Speicherhinweis nennt das Warten; Bewegungs-Sperre loest sich nach Ankunft; Gegenprobe haengender Befehl.
+## S5: Speicherhinweis nennt das Warten; Bewegungs-Sperre loest sich nach Ankunft.
+## S4a: Ein endgueltig gescheiterter Befehl (unerreichbares Ziel) sperrt das Speichern nicht mehr und uebersteht Speichern/Laden.
 const PROJECTION = preload("res://scripts/meta/campaign_save_projection.gd")
 const MOVE = preload("res://scripts/core/hex_movement_command_runtime.gd")
 const GROUND = preload("res://scripts/core/hex_ground_runtime.gd")
@@ -7,6 +8,8 @@ const REGISTRY = preload("res://scripts/terrain/terrain_registry.gd")
 const TILE = preload("res://scripts/terrain/terrain_tile_data.gd")
 const UNITS = preload("res://scripts/registries/unit_registry.gd")
 const BASE = preload("res://scripts/core/base_personnel_actor.gd")
+const TRANSACTION = preload("res://scripts/core/hex_checkpoint_transaction.gd")
+const LIFECYCLE = preload("res://scripts/mission/stable_mission_lifecycle_checkpoint.gd")
 
 var _passed := 0
 var _failed := 0
@@ -34,6 +37,20 @@ class Owner extends Node:
 	func _commit_hex_movement_facing(id: String, direction: int) -> void: ground.commit_facing(id, direction)
 	func commit_hex_ground_plan(plan: Dictionary, revision: int) -> Dictionary: return ground.commit_plan(plan, revision)
 	func stop_hex_ground_units(ids: PackedStringArray, reason: String) -> Dictionary: return ground.stop_units(ids, reason)
+
+## Nur die Lesewege, die stable_mission_lifecycle_checkpoint._command_is_stable nutzt.
+class LifeSim extends Node:
+	var movement
+	var ground
+	func is_hex_ground_runtime_active() -> bool: return true
+	func get_hex_unit_state(id: String) -> Dictionary: return ground.read_unit(id)
+	func get_hex_movement_readout(id: String) -> Dictionary: return movement.get_readout(id)
+	func has_hex_position_arrived(id: String, _target: Vector2, command_id: String) -> bool: return movement.has_arrived(id, command_id)
+
+class MoveCommand extends RefCounted:
+	var command_type := "move_to_position"
+	var command_token := "src-a"
+	var target_position := Vector2.ZERO
 
 func _init() -> void:
 	call_deferred("_run")
@@ -71,7 +88,18 @@ func _rig(goal_cell: Vector2i, isolated_goal: bool) -> Dictionary:
 	movement.configure(owner, terrain, ground)
 	var goal: Vector2 = terrain.grid_to_world(goal_cell) + Vector2(0.125, 0.0625)
 	var staged: Dictionary = movement.stage_move({"type": "move_to_position", "unit_id": "a", "team_id": "blue", "target_position": goal, "priority": 5, "command_token": "src-a", "move_speed_factor": 1.0, "movement_posture": "tactical", "fire_rule": "return", "requeue_until_target": true}, units.get_unit("a"))
-	return {"owner": owner, "movement": movement, "ground": ground, "staged": staged}
+	return {"owner": owner, "movement": movement, "ground": ground, "staged": staged, "actor": actor, "goal": goal}
+
+## Dieselbe Frage wie stable_mission_lifecycle_checkpoint.gd (mission_movement_pending je Akteur).
+func _lifecycle_stable(r: Dictionary) -> bool:
+	var sim := LifeSim.new()
+	sim.movement = r.movement
+	sim.ground = r.ground
+	var command := MoveCommand.new()
+	command.target_position = r.goal
+	var stable: bool = LIFECYCLE.new()._command_is_stable(sim, r.actor, command)
+	sim.free()
+	return stable
 
 func _step(r: Dictionary) -> void:
 	r.owner.tick_counter += 1
@@ -81,8 +109,7 @@ func _step(r: Dictionary) -> void:
 
 ## Dieselbe Bedingung wie hex_checkpoint_transaction.gd (mission_movement_pending): offener Befehl oder laufendes Wegstueck.
 func _movement_pending(r: Dictionary) -> bool:
-	for intent in r.movement.export_state().get("accepted_intents", []):
-		if not String(intent.status) in ["arrived", "canceled"]: return true
+	if TRANSACTION.has_pending_movement(r.movement.export_state().get("accepted_intents", []), r.ground): return true
 	return not Array(r.ground.export_state().get("active_segments", [])).is_empty()
 
 func _run() -> void:
@@ -110,16 +137,37 @@ func _run() -> void:
 	_check(arrived, "Einheit erreicht das Ziel")
 	_check(not _movement_pending(r), "Nach Ankunft: Sperre mission_movement_pending loest sich")
 	r.owner.free()
-	# (c) Gegenprobe: Ziel ohne Anschluss
+	# (c) S4a: Ziel ohne Anschluss. Der Befehl scheitert endgueltig, die Einheit steht; Speichern ist nicht mehr gesperrt.
 	var h: Dictionary = _rig(Vector2i(5, 0), true)
+	_check(h.staged.get("ok", false), "S4a: Befehl zu unerreichbarem Ziel angenommen")
+	_step(h)
+	_check(_movement_pending(h) or String(h.movement.get_readout("a").get("status", "")) == "blocked", "S4a: Befehl wird bearbeitet")
 	for i in range(400): _step(h)
-	var readout: Dictionary = h.movement.get_readout("a") if h.staged.get("ok", false) else {}
-	print("INFO Gegenprobe staged_ok=", h.staged.get("ok", false), " readout=", readout, " pending=", _movement_pending(h) if h.staged.get("ok", false) else "n/a")
-	if h.staged.get("ok", false):
-		var sticky: bool = _movement_pending(h)
-		print("BEFUND: haengender Befehl (%s/%s) sperrt Speichern %s" % [readout.get("status", ""), readout.get("reason", ""), "DAUERHAFT" if sticky else "nicht"])
-	else:
-		print("BEFUND: Befehl zu unerreichbarem Ziel wird gar nicht angenommen (", h.staged.get("reason", ""), "); keine dauerhafte Sperre")
+	var readout: Dictionary = h.movement.get_readout("a")
+	_check(String(readout.get("status", "")) == "blocked" and String(readout.get("reason", "")) == "unreachable_target", "S4a: Auftrag endet als blocked/unreachable_target (%s/%s)" % [readout.get("status", ""), readout.get("reason", "")])
+	_check(not _movement_pending(h), "S4a: haengender Befehl sperrt Speichern nicht (kein mission_movement_pending)")
+	_check(_lifecycle_stable(h), "S4a: Lebenszyklus-Speicherpruefung sieht den gescheiterten Befehl als ruhend")
+	# Speichern und Laden: gleicher Status, weiterhin ruhend.
+	var saved: Dictionary = h.movement.export_state()
+	_check(saved.get("schema", "") == "hex_movement_v1", "S4a: Bewegungsstand laesst sich speichern (%s)" % saved.get("reason", "ok"))
+	var prepared: Dictionary = h.movement.prepare_restore_state(saved)
+	_check(prepared.get("ok", false), "S4a: gespeicherter Stand laesst sich laden (%s)" % prepared.get("reason", "ok"))
+	if prepared.get("ok", false):
+		var published: Dictionary = h.movement.publish_prepared_restore(prepared.prepared)
+		_check(published.get("ok", false), "S4a: geladener Stand uebernommen (%s)" % published.get("reason", "ok"))
+		var loaded: Dictionary = h.movement.get_readout("a")
+		_check(loaded.get("status", "") == readout.status and loaded.get("reason", "") == readout.reason, "S4a: nach Laden gleicher Status (%s/%s)" % [loaded.get("status", ""), loaded.get("reason", "")])
+		_check(not _movement_pending(h) and _lifecycle_stable(h), "S4a: nach Laden sperrt der Auftrag das Speichern nicht")
+		for i in range(40): _step(h)
+		var later: Dictionary = h.movement.get_readout("a")
+		_check(later.get("status", "") == "blocked" and later.get("reason", "") == "unreachable_target" and not _movement_pending(h), "S4a: nach Laden und weiteren Takten weiter ruhend (%s/%s)" % [later.get("status", ""), later.get("reason", "")])
 	h.owner.free()
+	# (d) Gegenprobe: ein laufender Befehl sperrt weiter, auch in der Lebenszyklus-Pruefung.
+	var m: Dictionary = _rig(Vector2i(3, 0), false)
+	_step(m)
+	_check(_movement_pending(m), "Laufender Befehl sperrt Speichern weiter")
+	_check(not _lifecycle_stable(m), "Laufender Befehl: Lebenszyklus-Pruefung sperrt weiter")
+	_check(not MOVE.is_settled_failure(m.movement.get_readout("a"), m.ground.read_unit("a")), "Laufender Befehl gilt nicht als ruhend gescheitert")
+	m.owner.free()
 	print("=== RESULTS: %d passed, %d failed ===" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)

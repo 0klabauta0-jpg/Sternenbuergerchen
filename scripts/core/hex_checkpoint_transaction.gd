@@ -4,6 +4,7 @@ const SCHEMA="hex_tactical_checkpoint.v1"
 const RNG = preload("res://scripts/core/gameplay_rng_state.gd")
 const ACTOR_BATCH = preload("res://scripts/mission/mission_actor_checkpoint_batch.gd")
 const EMBARKED_CODEC = preload("res://scripts/mission/checkpoint_value_codec.gd")
+const MOVE = preload("res://scripts/core/hex_movement_command_runtime.gd")
 class PreparedCheckpoint extends RefCounted:
 	pass
 var _owner:WeakRef
@@ -50,6 +51,16 @@ func export_state()->Dictionary:
 	state["rng_streams"] = RNG.capture(owner)
 	checked=validate_shape(state)
 	return {"ok":true,"state":state} if checked.ok else checked
+
+## Offene Bewegung fuer mission_movement_pending: ein gespeicherter Auftrag, der weder angekommen noch abgebrochen ist.
+## S4a: Ein endgueltig gescheiterter, ruhender Auftrag (HexMovementCommandRuntime.is_settled_failure) bewegt nichts mehr und sperrt nicht;
+## sein Status und Grund werden mitgespeichert. Die Bewegungslaufzeit besitzt die Auftraege, hier wird nur gelesen.
+static func has_pending_movement(intents:Array,ground)->bool:
+	for intent in intents:
+		if intent.status in ["arrived","canceled"]:continue
+		if MOVE.is_settled_failure(intent,ground.read_unit(String(intent.unit_id))):continue
+		return true
+	return false
 
 static func validate_shape(state:Variant)->Dictionary:
 	var keys:Array=["schema","map_id","grid_frame","map_fingerprint","tick","rng_state","terrain_overrides","ground","movement","base_personnel","transport"]
