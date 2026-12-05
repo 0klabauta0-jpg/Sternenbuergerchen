@@ -253,8 +253,12 @@ func _test_take_unreachable_intermediate_goal() -> void:
 		rig.sim._physics_process(0.1)
 	var before: Dictionary = rig.sim.get_hex_movement_readout(actor.unit_id)
 	_check(before.get("reason") == "unreachable_target", "Hex owner rejects the isolated but walkable goal")
-	_check(movement._repair_unreachable_take_goal(state, rig.sim, rig.terrain, actor.unit_id, isolated) == null,
-		"A blocked final Take goal is not treated as arrived")
+	# fireteam_behavior_modes_contract.md, "Unerreichbares Nehmen-Endziel": the final
+	# stage gets the closest reachable slot; arrival there is the real Hex arrival.
+	var final_repair = movement._repair_unreachable_take_goal(state, rig.sim, rig.terrain, actor.unit_id, isolated)
+	_check(final_repair is Vector2 and rig.terrain.world_to_grid(final_repair) == Vector2i(2, 0),
+		"A blocked final Take goal is repaired to the closest reachable slot")
+	state.erase("unreachable_take_attempts")
 	# The same goal is now just a bound on the way to a different objective.
 	state.final_target_position = rig.terrain.grid_to_world(Vector2i(6, 0))
 	var result: Dictionary = movement.update_execution("ft1", [actor], actor, rig.sim, rig.terrain)

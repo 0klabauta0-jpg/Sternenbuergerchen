@@ -1208,10 +1208,11 @@ func _repair_unreachable_take_goal(
 ) -> Variant:
 	if state.get("command_type") != "take" or terrain == null or not _uses_hex_movement_owner(simulation_root):
 		return null
-	# Reaching a detour must never count as occupying the final objective.
+	# Windbruch: an unreachable FINAL goal used to leave the team standing still.
+	# The final stage searches a wider reachable area for the closest slot and may
+	# keep the current cell; reaching it ends the order at the real Hex arrival.
 	var anchor: Vector2 = state.current_anchor_target_position
-	if anchor.is_equal_approx(Vector2(state.final_target_position)):
-		return null
+	var final_stage := anchor.is_equal_approx(Vector2(state.final_target_position))
 	var readout: Dictionary = simulation_root.get_hex_movement_readout(unit_id)
 	var goal_grid: Vector2i = terrain.world_to_grid(goal)
 	if readout.get("status") != "blocked" or readout.get("reason") != "unreachable_target" \
@@ -1241,13 +1242,18 @@ func _repair_unreachable_take_goal(
 	var cells: Array[Vector2i] = [origin]
 	var best: Variant = null
 	var best_distance := INF
+	if final_stage:
+		best = terrain.grid_to_world(origin)
+		best_distance = Vector2(best).distance_squared_to(goal)
 	var cursor := 0
-	# Four steps include up to 61 cells and can reach a lateral detour.
+	# Four steps include up to 61 cells and can reach a lateral detour. The final
+	# stage looks further (24 steps, at most 1801 cells) to get close to the objective.
+	var max_depth := 24 if final_stage else 4
 	var depth := {origin: 0}
 	while cursor < cells.size():
 		var cell := cells[cursor]
 		cursor += 1
-		if int(depth[cell]) >= 4:
+		if int(depth[cell]) >= max_depth:
 			continue
 		for neighbor: Vector2i in terrain.get_legal_hex_neighbors(cell):
 			if depth.has(neighbor) or occupied.has(neighbor) or blocked.has(neighbor):

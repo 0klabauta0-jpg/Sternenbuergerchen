@@ -263,6 +263,13 @@ Die weiche Waypoint-Completion bleibt ein Unstick-Schutz, darf aber keine Zwisch
 - Auto-`DEF 360` greift erst nach hartem `finished` oder nach soft-reached finalem Movement-Stage ohne Folgeauftrag.
 - Damit kann ein Team bei `Take`/`Engage` kurz halten oder sich ordnen, ohne dass der Befehl als fertig gilt und durch Default-Defense ueberschrieben wird.
 
+### Unerreichbares Nehmen-Endziel (Windbruch, 2026-12-05)
+
+- Meldet die Hex-Bewegung fuer das Endziel eines `Take` `unreachable_target`, bekommt das Mitglied wie bei Zwischenzielen einen Ausweichplatz (`_repair_unreachable_take_goal`).
+- Beim Endziel sucht die Reparatur bis 24 Schritte weit (hoechstens 1801 Felder, ein Takt) das vom Mitglied aus erreichbare Feld, das dem alten Ziel am naechsten liegt. Das eigene Feld zaehlt mit. Bei Zwischenzielen bleibt die Suche auf vier Schritte begrenzt.
+- Die echte Hex-Ankunft auf diesem Ausweichplatz schliesst den Befehl ab. Das ist keine vorgetaeuschte Ankunft: naeher kommt der Trupp nicht. Belegte Felder und die Ziele anderer Mitglieder bleiben ausgeschlossen.
+- Pruefer: `take_unerreichbares_endziel_verifier`, `windbruch_take_endziel_erreichbar_verifier` (echte Windbruch-Karte), `review_completion_hex_use_verifier`.
+
 ### TASK_479 Runtime-Hotpath-Guards
 
 TASK_479 uebernimmt die sinnvollen Punkte aus der externen Architektur-Review in den bestehenden Fireteam-Pfad:
