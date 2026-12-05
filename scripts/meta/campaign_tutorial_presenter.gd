@@ -53,6 +53,8 @@ var _hint_arrows: RefCounted
 var _hint_facts: Dictionary = {}
 var _hint_root: Node
 var _avoid_msec: int = -1000000
+## Hinweis, fuer den die Ausweichflaechen zuletzt gerechnet wurden (Schrittwechsel umgeht die 0,5-s-Drossel).
+var _avoid_hint_id: String = ""
 ## Zahl der beim letzten Rechnen der Ausweichflaechen betretenen Knoten (Review HB4, fuer Pruefer).
 var _avoid_scan_nodes: int = 0
 var _hint_update_msec: int = -1000000
@@ -286,6 +288,13 @@ func _apply_hint_arrows() -> void:
 	# Block C: bei offenem Fenster im Rahmen nur der kurze Satz am Pfeil (die Karte darf keine Leistenbeschriftung verdecken).
 	_hint_arrow.set("compact_card", not sides.is_empty())
 	_hint_arrows.call("refresh", search_root, _hint_facts)
+	# Neuer Schritt: Ausweichflaechen sofort neu rechnen, sonst verdeckt die Karte bis zu 0,5 s frisch eingeblendete Knoepfe.
+	var active_hint_id: String = String(_hint_arrows.call("get_active_hint_id"))
+	if active_hint_id != _avoid_hint_id:
+		_avoid_hint_id = active_hint_id
+		_avoid_msec = -1000000
+		_refresh_arrow_avoid()
+		_hint_arrows.call("refresh", search_root, _hint_facts)
 	_keep_arrow_off_shell_window()
 	# Aktiver Hinweis gewechselt: Zeile "Als Nächstes" der Auftragskarte nachfuehren.
 	if not _last_step_push.is_empty() and (String(_hint_arrows.call("get_active_hint_id")) != _pushed_hint_id or _guide_card_visible() != _pushed_card_state) and _in_shell():

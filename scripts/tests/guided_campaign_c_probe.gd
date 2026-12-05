@@ -76,7 +76,7 @@ func _rect_covers_buttons(area: Rect2, arrow_mode: bool) -> Array:
 				rect = rect.intersection((parent as Control).get_global_rect())
 			parent = parent.get_parent()
 		if arrow_mode:
-			if target_rect.has_area() and rect.grow(-1.0).intersects(target_rect):
+			if target_rect.has_area() and rect.grow(-1.0).abs().intersects(target_rect):
 				continue
 			rect = rect.grow(-1.0)
 		if rect.has_area() and rect.intersects(area):
