@@ -1,5 +1,33 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-05 – Block 2: Prüfer zu Landschaftsschalter, Feuerpause und Sperrenbesitzer
+
+K1: Der Landschaftsschalter war mit ST3 schon behoben, `einstellungen_st3_st6_20261205_verifier` 10/0. K2: `gefechts_save_feuerpause_verifier` misst die Wartegrenze in der Feuerpause jetzt in Simulationsticks (18000, 5 Minuten Spielzeit); die Wanduhr bleibt nur als Sicherheitsnetz (30 Minuten). Die Wartegrenzen im Elternprüfer `gefechts_save_fortsetzen_verifier` sind noch Wanduhr. K3: `campaign_save_blocked_text_verifier` 76/0 prüft zusätzlich, dass der Speicherweg den Besitzer der Sperre an den Hinweis weiterreicht. Offen: Sperr-Rückgaben aus den Checkpoint-Speichern ohne Besitzerangabe zeigen weiter den allgemeinen Satz. [K2](tasks/K2_FEUERPAUSE_PRUEFER_SIMZEIT_2026_12_05.md), [K3](tasks/K3_SPERRENBESITZER_HINWEIS_2026_12_05.md).
+
+## 2026-12-05 – Kernlaufzeit KE3–KE8 und Host-Pause für späte Clients (C2)
+
+- 2026-12-05 KE3–KE8 Kernlaufzeit und C2: Späte Mehrspieler-Clients behalten die Host-Pause und halten erst mit geladener Spielwelt an (KE3/C2). Die Ausbruch-Detailzeile steht wieder im Ereignisprotokoll (KE4). Ein Systemhalt in der manuellen Pause stoppt auch Planung und HUD (KE5). Die Landewiederholung kann das Spiel nicht mehr einfrieren (KE6). Totes Feld im Ereignisprotokoll entfernt (KE8). KE7 (Luftbefehle in der Pause) bleibt als Designfrage offen. Task: `docs/tasks/KE_KERNLAUFZEIT_2026_12_05.md`.
+
+## 2026-12-05 – Mehrspieler-Review MP1–MP8 und Anflugwinkel (C1)
+
+- 2026-12-05 Mehrspieler-Review MP1–MP8 und C1 (`docs/tasks/MEHRSPIELER_MP_C1_2026_12_05.md`): Folgeflugwinkel erreicht den
+  Client und wird quittiert; Truppbefehle laufen nach 8 s ab; Rückkehr nur auf dem Rückweg bestätigt; Kartenprüfung des Clients
+  nicht mehr bei Namensänderung des Hosts und nur für Kandidaten gleicher Kennung, Negativergebnis gemerkt; frisch geschriebene
+  Karten werden nicht aus dem Sekunden-Cache bedient; Lobby nennt den Grund bei zu großer oder ungültiger Karte; Orbit-Layout
+  gecacht. Offen: MP5 (Erreichbarkeit unbelegt), Host-Anzeige des Client-Kartenzustands. Nur headless geprüft.
+
+## 2026-12-05 – Review-Restpunkte Sternkarte, Einstellungen und Doku (ST, DO)
+
+- 05.12.2026 Review-Restpunkte Sternkarte und Doku (`docs/tasks/REVIEW_STERNKARTE_DOKU_2026_12_05.md`): ST1 war bereits behoben. ST2: Ein Klick auf die gezeichnete Schiffsmarke waehlt das Schiff, auch bei versetzten Marken. ST3: Das Hauptmenue schreibt nur Einstellungen, die es selbst geaendert hat, und der Landschaftsschalter aus dem Esc-Menue bleibt erhalten. ST4: Im Quantumflug stapelt die Sternkarte ihre Schilder hoechstens alle 0,25 s neu. ST6: Eine kaputte Einstellungsdatei wird als `.defekt` gesichert und neu geschrieben. ST7: Der Ladedienst verwirft sein Laden, wenn die Szene direkt gewechselt wurde. ST8: Die externe Wartezeit endet mit der Szene ihres Aufrufers. DO1: Das Bildmanifest verwendet relative Pfade. DO2: Das Stilblatt verweist auf die JPGs daneben (11,8 MB → 23 KB). Pruefer: `sternkarte_st2_st4_20261205_verifier` 7/0, `einstellungen_st3_st6_20261205_verifier` 10/0, `ladedienst_st7_st8_20261205_verifier` 12/0. Nachbarn gruen: `star_map_o9_verifier` 222/0, `task_226_…` 31/0, `scene_loading_busy_20261128_verifier` 26/0, `scene_loading_service_20261127_verifier` 25/0.
+
+## 2026-12-05 – Review-Gruppen HB und HU (Heimatbasis, Missions-HUD)
+
+- Sichtung von HB1–HB8 und HU3–HU8 aus `CODEREVIEW_2026_12_04.html` gegen `349dd06b3`: HB1 und HU6 waren schon behoben, die übrigen zwölf sind behoben.
+- Spielrelevant: Der Pilot eines anderen Schiffs lässt sich nicht mehr als Passagier oder Turmschütze setzen (HB3). Eine neue Kampagne oder ein geladener Stand zeigt die Erklärkarten wieder (HB2). Die Schiffskarte zählt den Turmschützen nicht mehr als Passagier (HB5). Die Kontexthilfe zu „Anlegen“ und „Verschieben“ überlebt den Neuaufbau (HU3). Die Auswahlwinkel verschwinden mit der weggescrollten Karte (HU4). Ein angenommener Befehl ohne Funksatz zeigt keinen Ablehnungssatz (HU5). Der Abbau eines alten HUD-Rahmens nullt den Einzug des neuen nicht mehr (HU7).
+- Leistung: Hinweisflächen ohne Abstieg in Unsichtbares und ohne Rechnen bei ausgeschalteten Hinweisen (HB4), Schiffsschild zeichnet einmal (HB6), Charakterblatt und Auftragszeilen suchen und färben nicht mehr je Bild (HB7, HB8), Klickton merkt sich den Audio-Bus (HU8).
+- Prüfer: `review_hb_homebase_20261205_verifier` 11/0, `review_hu_hud_20261205_verifier` 10/0; acht Nachbarn grün (siehe `docs/tasks/REVIEW_HB_HU_2026_12_05.md`).
+- Offen: HB4 rechnet bei eingeschalteten Hinweisen weiter alle 0,5 s; tote Kontextfelder zu HU5 im gesperrten Controller.
+
 ## 2026-12-05 – Spielbarkeit sichern (Block 1 der Restpunkte)
 
 Der Speicherhinweis sagt jetzt, worauf man warten muss („Bewegung abwarten …“, „Gefecht läuft – warten, bis …“), und ein endgültig gescheiterter Bewegungsbefehl (Ziel unerreichbar, keine Ausweichversuche mehr offen, Einheit steht) sperrt das Speichern nicht mehr; ein laufender Befehl sperrt weiter (S5, S4a). Wegpunkt 2 der Streife `wreck_looter_route` liegt auf erreichbarem Boden (S6). Die Kampagnen-Durchlauf-Prüfer laden an der Polisa-Verwaltung hoch, wie es der Spieler seit 01.12. muss (S1). Sechs rote Prüfer waren veraltet und sind auf die aktuellen Karten und die Sternkarte geeicht; die Außenposten-Karten Shady Lab und Templanon haben keine abgeschnittenen Spielpunkte (S2, S3, S4b). Dass ein abgelehntes Speichern einen ungesehenen Gegner verraten kann, steht als bewusste Grenze im Vertrag. Kurze Prüfer: `speicherhinweis_warten_verifier` 22/0, `wreck_crater_salvage_verifier` 42/0, `outpost_blocking_verifier` 130/0, `gebaeude_dach_verifier` 19/0, `orbit_om_map_verifier` 80/0, `editor_e2_bestuecken_verifier` 84/0, `satellite_massif_verifier` 15/0, `campaign_save_blocked_text_verifier` 75/0, `massif_landing_probe` 69/0 (die Probe wählte ein Randfeld hinter dem Schiffsrumpf). Die Durchlauf-Prüfer `campaign_intro_loop_smoke` und `campaign_chapter_one_sortie_verifier` laufen erst im Sammellauf am Ende. Nur headless geprüft. Offen: ob 4 statt 8 Landemassive gewollt sind; der Gebäudekatalog trägt noch das alte Außenpostenmaß; fünf weitere Prüfer nutzen den alten Heim-Upload; lange Etappe der Wrackfeld-Streife; ein Marschbefehl hinter den gelandeten Rumpf endet still bei `unreachable_target`. [Block 1 mit Playtest-Liste](tasks/BLOCK1_SPIELBARKEIT_2026_12_05.md).
