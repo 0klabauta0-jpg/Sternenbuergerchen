@@ -94,7 +94,7 @@ func _run() -> void:
 		if reason in MISSION_ONLY:
 			_check(not text.begins_with("Die Basis"), "%s: ein Einsatz-Satz beginnt nicht mit 'Die Basis'" % reason)
 		if reason == "mission_enemy_unsupported":
-			_check(text == "Dieser Einsatz kann in der aktuellen Phase noch nicht gespeichert werden. Der letzte Spielstand bleibt erhalten.", "Einsatzgrund nennt Phase und letzten Spielstand")
+			_check(text == "Gefecht läuft – warten, bis alle Gegnerwellen eingetroffen sind. Der letzte Spielstand bleibt bis dahin erhalten.", "Einsatzgrund nennt Phase und letzten Spielstand")
 		if reason == "mission_fire_pause_required":
 			_check(text.contains("Feuerpause") and text.contains("10 Sekunden") and text.contains("zuletzt gespeicherte Stand"), "Feuerpausen-Grund nennt Feuerpause, Dauer und den geltenden letzten Stand")
 			_check(text.contains("ohne Sichtkontakt zu Gegnern") and not text.contains("Gegner in Sicht"), "Feuerpausen-Grund nennt den Sichtkontakt in beide Richtungen, nicht nur den gesehenen Gegner")
