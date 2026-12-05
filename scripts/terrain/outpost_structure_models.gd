@@ -6,6 +6,7 @@ const CONFIG_PATH: String = "res://data/visual/outpost_structure_models.json"
 const NODE_NAME: String = "OutpostStructureModels"
 const PAD_SCRIPT: GDScript = preload("res://scripts/terrain/frontier_outpost_pad.gd")
 const DUST: GDScript = preload("res://scripts/terrain/frontier_model_dust.gd")
+const FIELD_SCALE := preload("res://scripts/terrain/field_asset_scale.gd")
 
 
 static func load_config() -> Dictionary:
@@ -30,8 +31,21 @@ static func entries_for_map(map_data) -> Array[Dictionary]:
 		resolved.merge(overrides.get(source.id, {}), true)
 		for extra: Dictionary in resolved.get("extras", []):
 			extra.merge(overrides.get(extra.id, {}), true)
+		# Ohne Kartenwert zeigte das Spiel den Katalog bisher im Altmass (z. B. Vorgaengerrevisionen fuer Checkpoints);
+		# so bleiben Huellen und Checkpoint-Fingerabdruecke gleich. Umzug mit Restplan Schritt 1.
+		for part: Dictionary in [resolved] + Array(resolved.get("extras", [])):
+			if part.has("metres_per_unit") and not part.has("scale"):
+				part["scale"] = FIELD_SCALE.legacy_scale(float(part.metres_per_unit))
 		result.append(resolved)
 	return result
+
+
+## Weltfaktor eines Eintrags (Gebaeude oder Zusatzmodell): Katalogmeter x UNITS_PER_METER (field_asset_scale.gd).
+## Ein scale aus place_presentation.outpost_field_sites der Karte ist Altbestand und gewinnt (Restplan Schritt 1).
+static func world_scale(entry: Dictionary) -> float:
+	if entry.has("scale"):
+		return float(entry.get("scale", 1.0))
+	return FIELD_SCALE.world_scale(float(entry.get("metres_per_unit", 1.0)))
 
 
 ## Tiefste Gelaendehoehe unter der (gedrehten) Grundflaeche, 3 x 3 Proben. half = halbe Breite/Tiefe in Einheiten.
@@ -89,7 +103,7 @@ static func build(view: Node, parent: Node, map_data) -> Node3D:
 		var visual := scene.instantiate() as Node3D
 		if visual == null:
 			continue
-		var scale_factor: float = float(entry.get("scale", 1.0))
+		var scale_factor: float = world_scale(entry)
 		var marker_world: Vector2 = map_data.call("get_marker_position", String(entry.get("marker_id", "")))
 		var marker_3d: Vector3 = view.call("_world_to_3d_position", marker_world, 0.0)
 		var offset: Array = entry.get("offset", [0.0, 0.0])
@@ -140,7 +154,7 @@ static func _build_extra(view: Node, root: Node3D, marker_3d: Vector3, extra: Di
 		if visual == null:
 			push_warning("Aussenposten-Zusatzmodell laedt nicht: %s" % String(extra.get("model", "")))
 			return
-		var scale_factor: float = float(extra.get("scale", 1.0))
+		var scale_factor: float = world_scale(extra)
 		var footprint: Array = extra.get("footprint_m", [0.0, 0.0])
 		var ground: float = lowest_ground(view, center, rotation_y, Vector2(float(footprint[0]), float(footprint[1])) * 0.5 * scale_factor)
 		holder = Node3D.new()

@@ -1,8 +1,7 @@
 [gd_scene load_steps=2 format=3]
 
-[ext_resource type="PackedScene" path="res://art/tripo_models_20261124/aussenposten_templer_posten_01.glb" id="1_modell"]
+[ext_resource type="Script" path="res://scripts/terrain/editor_e4_catalog_model.gd" id="1_katalog"]
 
 [node name="aussenposten_templer_posten_01" type="Node3D"]
-
-[node name="Modell" parent="." instance=ExtResource("1_modell")]
-transform = Transform3D(0.0, 0.0, -0.2908, 0.0, 0.238456, 0.0, 0.2908, 0.0, 0.0, 0, 0, 0)
+script = ExtResource("1_katalog")
+catalog_id = "aussenposten_templer_posten_01"

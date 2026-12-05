@@ -9,6 +9,11 @@ extends RefCounted
 
 const SHADER: Shader = preload("res://shaders/terrain/frontier_model_dust.gdshader")
 const ART_PROFILE: GDScript = preload("res://scripts/terrain/frontier_art_profile.gd")
+const FIELD_SCALE := preload("res://scripts/terrain/field_asset_scale.gd")
+## Welteinheiten je Meter der Modell-Rahmen (nur aus field_asset_scale.gd). Einsatz rechnet hier noch im Altmass
+## (Bestand vor dem Umzug: Aussenposten stehen per Karte bei 1,1632; Fussstaub-Hoehe dort offen, Restplan Teil 2).
+const HOME_UNITS_PER_METER: float = FIELD_SCALE.HOME_UNITS_PER_METER
+const MISSION_UNITS_PER_METER: float = FIELD_SCALE.LEGACY_UNITS_PER_METER
 const CONFIG_PATH: String = "res://data/visual/structure_model_overrides.json"
 const ENV_OVERRIDE: String = "SB_DUST_OVERRIDE"
 const DEFAULTS: Dictionary = {
@@ -16,8 +21,8 @@ const DEFAULTS: Dictionary = {
 	"foot_strength": 1.0,
 	"top_strength": 1.0,
 	"foot_height_m": 0.6,
-	"units_per_meter_home": 0.3383,
-	"units_per_meter_mission": 0.2908,
+	"units_per_meter_home": HOME_UNITS_PER_METER,
+	"units_per_meter_mission": MISSION_UNITS_PER_METER,
 	"strength_home": 1.0,
 	"strength_outpost": 1.0,
 	"strength_props": 1.0,
@@ -80,7 +85,7 @@ static func options_for(block: Dictionary, context: String, dust_color: Color, e
 	var strength_key: String = "strength_home" if is_home else ("strength_props" if context == "props" else "strength_outpost")
 	return {
 		"dust_color": dust_color,
-		"units_per_meter": float(block.get("units_per_meter_home" if is_home else "units_per_meter_mission", 0.2908)),
+		"units_per_meter": float(block.get("units_per_meter_home" if is_home else "units_per_meter_mission", MISSION_UNITS_PER_METER)),
 		"foot_strength": float(block.get("foot_strength", 1.0)),
 		"top_strength": float(block.get("top_strength", 1.0)),
 		"foot_height_m": float(block.get("foot_height_m", 0.6)),
@@ -154,7 +159,7 @@ static func material_for(source: Material, opts: Dictionary, base_y: float) -> S
 			orm_tex = tex
 		elif tex != orm_tex:
 			return null  # getrennte Texturen fuer Rauheit/Metall/AO: nicht abbildbar, Material bleibt
-	var key := "%s|%d|%.4f|%s|%.5f|%.4f|%.4f|%.3f|%.4f|%.4f" % ["2" if double_sided else "1", source.get_instance_id(), base_y, Color(opts.get("dust_color", Color.WHITE)).to_html(), float(opts.get("units_per_meter", 0.2908)), float(opts.get("foot_strength", 1.0)), float(opts.get("top_strength", 1.0)), float(opts.get("foot_height_m", 0.6)), float(opts.get("dust_strength", 1.0)), float(opts.get("brightness", 1.0))]
+	var key := "%s|%d|%.4f|%s|%.5f|%.4f|%.4f|%.3f|%.4f|%.4f" % ["2" if double_sided else "1", source.get_instance_id(), base_y, Color(opts.get("dust_color", Color.WHITE)).to_html(), float(opts.get("units_per_meter", MISSION_UNITS_PER_METER)), float(opts.get("foot_strength", 1.0)), float(opts.get("top_strength", 1.0)), float(opts.get("foot_height_m", 0.6)), float(opts.get("dust_strength", 1.0)), float(opts.get("brightness", 1.0))]
 	if _cache.has(key):
 		var cached: Dictionary = _cache[key]
 		if cached.get("source", null) == source:
@@ -190,7 +195,7 @@ static func material_for(source: Material, opts: Dictionary, base_y: float) -> S
 			material.set_shader_parameter("use_emission_tex", true)
 			material.set_shader_parameter("emission_tex", standard.emission_texture)
 	material.set_shader_parameter("dust_color", Color(opts.get("dust_color", Color(0.70, 0.45, 0.31))))
-	material.set_shader_parameter("units_per_meter", float(opts.get("units_per_meter", 0.2908)))
+	material.set_shader_parameter("units_per_meter", float(opts.get("units_per_meter", MISSION_UNITS_PER_METER)))
 	material.set_shader_parameter("foot_height_m", float(opts.get("foot_height_m", 0.6)))
 	material.set_shader_parameter("foot_strength", float(opts.get("foot_strength", 1.0)))
 	material.set_shader_parameter("top_strength", float(opts.get("top_strength", 1.0)))

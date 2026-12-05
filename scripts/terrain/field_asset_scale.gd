@@ -7,6 +7,18 @@ const UNITS_PER_METER := LEGACY_UNITS_PER_METER * FACTOR
 # quarter-cell navigation frame. Coordinates and stored positions stay local.
 const HOME_UNITS_PER_METER := 0.3383
 
+
+## Vertrag docs/dev/model_scale_contract.md: Kataloge tragen metres_per_unit (Meter je Modelleinheit). Einzige
+## Umrechnung in Welteinheiten eines Darstellungsrahmens (Einsatz UNITS_PER_METER, Heimatbasis HOME_UNITS_PER_METER).
+static func world_scale(metres_per_unit: float, units_per_meter: float = UNITS_PER_METER) -> float:
+	return metres_per_unit * units_per_meter
+
+
+## Uebergang fuer Leser, die noch im Altmass rechnen und selbst mit FACTOR multiplizieren (terrain_map_3d_view.gd,
+## Editor-Vorschau E4). Gleiche sichtbare Groesse wie vor der Umstellung der Kataloge auf Meter.
+static func legacy_scale(metres_per_unit: float) -> float:
+	return metres_per_unit * LEGACY_UNITS_PER_METER
+
 ## Kenney's station frame starts at .7114 source units above the threshold.
 ## Preserve its cell / port pitch along the deck and calibrate the up axis.
 const STATION_LINTEL_SOURCE_HEIGHT := 0.7114

@@ -9,6 +9,8 @@ const VIEW: GDScript = preload("res://scripts/terrain/terrain_map_3d_view.gd")
 const CATALOG: GDScript = preload("res://scripts/terrain/terrain_tile_catalog.gd")
 const BUILDINGS: GDScript = preload("res://scripts/editor/building_layout_authoring.gd")
 const HEX: GDScript = preload("res://scripts/terrain/hex_grid.gd")
+const FIELD_SCALE: GDScript = preload("res://scripts/terrain/field_asset_scale.gd")
+const E4_MODEL: GDScript = preload("res://scripts/terrain/editor_e4_catalog_model.gd")
 const REGISTRY_PATH := "res://data/visual/editor_e4_modelle.json"
 const OUTPOSTS_PATH := "res://data/visual/outpost_structure_models.json"
 const OVERRIDES_PATH := "res://data/visual/structure_model_overrides.json"
@@ -93,7 +95,7 @@ func _hull_from_game(entry: Dictionary) -> Array:
 	if kind == "footprint_m*scale":
 		var o: Dictionary = _entry_by_id(outposts.get("entries", []), String(source.get("eintrag", "")))
 		var f: Array = o.get("footprint_m", [0, 0])
-		var s: float = float(o.get("scale", 1.0))
+		var s: float = FIELD_SCALE.legacy_scale(float(o.get("metres_per_unit", 1.0)))
 		var rot: float = deg_to_rad(float(o.get("rotation_y_deg", 0.0)))
 		var basis := Basis(Vector3.UP, rot)
 		var x0 := INF
@@ -121,7 +123,7 @@ func _hull_from_game(entry: Dictionary) -> Array:
 	var cx: float = float(anchor[0]) + float(off[0])
 	var cz: float = float(anchor[1]) + float(off[2])
 	var relay: Dictionary = _entry_by_id(outposts.get("entries", []), "relay_ridge")
-	var k: float = float(relay.get("scale", 1.0)) / float(Dictionary(relay.get("scale_from_home_pod", {})).get("home_scale", 1.0))
+	var k: float = FIELD_SCALE.legacy_scale(float(relay.get("metres_per_unit", 1.0))) / float(Dictionary(relay.get("scale_from_home_pod", {})).get("home_scale", 1.0))
 	return [(u.position.x - cx) * k, (u.position.y - cz) * k, (u.end.x - cx) * k, (u.end.y - cz) * k]
 
 
@@ -218,10 +220,11 @@ func _phase_data() -> void:
 			var model_node := node.get_node_or_null("Modell") as Node3D
 			var sx := model_node.basis.x.length() if model_node != null else 0.0
 			var sy := model_node.basis.y.length() if model_node != null else 0.0
-			_check(absf(sx - float(entry.get("massstab_einheiten_je_modellmeter", -1.0))) <= 0.0005 and absf(sy - sx * float(entry.get("hoehenstauchung", 1.0))) <= 0.0005, "%s: Szenenfaktor %.4f (Höhe %.4f) = Register" % [id, sx, sy])
+			var want: Vector2 = E4_MODEL.catalog_scale(str(entry.get("modell", "")))
+			_check(absf(sx - want.x) <= 0.0005 and absf(sy - sx * float(entry.get("hoehenstauchung", 1.0))) <= 0.0005 and is_equal_approx(want.y, float(entry.get("hoehenstauchung", 1.0))), "%s: Szenenfaktor %.4f (Höhe %.4f) = Katalog (Szene ohne eigenen Faktor)" % [id, sx, sy])
 			if Dictionary(entry.get("footprint_quelle", {})).get("art", "") == "footprint_m*scale":
 				var o: Dictionary = _entry_by_id(outposts.get("entries", []), String(entry.footprint_quelle.eintrag))
-				_check(absf(sx - ratio) <= 0.002 and absf(sx - float(o.get("scale", -1.0))) <= 0.0005, "%s: Maßstab %.4f = Figur/1,8 m (%.4f) = Außenposten-Daten" % [id, sx, ratio])
+				_check(absf(sx - ratio) <= 0.002 and absf(sx - FIELD_SCALE.legacy_scale(float(o.get("metres_per_unit", -1.0)))) <= 0.0005, "%s: Maßstab %.4f = Figur/1,8 m (%.4f) = Außenposten-Daten" % [id, sx, ratio])
 			building_ids.append(id)
 		var tris := _tris(node)
 		var ist_value: Variant = Dictionary(entry.get("poly_budget_hint", {})).get("ist")
@@ -417,7 +420,7 @@ func _phase_blocking(map) -> void:
 			var anchor: Array = entry.footprint_quelle.anker
 			var off: Array = entry.footprint_quelle.anker_versatz
 			var relay: Dictionary = _entry_by_id(outposts.get("entries", []), "relay_ridge")
-			var k: float = float(relay.scale) / float(relay.scale_from_home_pod.home_scale)
+			var k: float = FIELD_SCALE.legacy_scale(float(relay.metres_per_unit)) / float(relay.scale_from_home_pod.home_scale)
 			for r in e.get("block_rects", []):
 				var x0: float = (float(r[0]) - float(anchor[0]) - float(off[0])) * k
 				var z0: float = (float(r[1]) - float(anchor[1]) - float(off[2])) * k

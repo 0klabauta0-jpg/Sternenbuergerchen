@@ -226,7 +226,7 @@ func _check_outpost(entry: Dictionary) -> void:
 	var lo: Array = spec.get("min", [0, 0, 0])
 	var hi: Array = spec.get("max", [0, 0, 0])
 	# Katalogmasse gelten fuer Scale und Drehung des Grundeintrags; die Karte ueberschreibt beides (place_presentation.outpost_field_sites).
-	var base_scale: float = float(entry.get("scale", 1.0))
+	var base_scale: float = load("res://scripts/terrain/field_asset_scale.gd").legacy_scale(float(entry.get("metres_per_unit", 1.0)))
 	var scale_ratio: float = float(effective.get("scale", base_scale)) / base_scale if base_scale > 0.0 else 1.0
 	var turned: float = fposmod(float(effective.get("rotation_y_deg", 0.0)) - float(entry.get("rotation_y_deg", 0.0)), 180.0)
 	var swap_axes: bool = absf(turned - 90.0) < 0.5

@@ -90,6 +90,70 @@ gespeicherte Feldfaktor `object_scale` (1,10–1,89) wurde auf diesem Weg gar ni
 4. Editorvorschauen `scenes/terrain/editor_e4/*` aus dem Katalog erzeugen statt Faktoren in der Szene.
 5. 2D-Notfallkarten/Kapsel durch eine Fehlermarke ersetzen.
 
+### Restplan Teil 1 (05.12.2026, erledigt: Schritte 2, 4, 5-Baustein)
+
+Parallel gehörten `scripts/terrain/terrain_map_3d_view.gd`, `maps/*`, `homebase_screen.gd`, Ladebildschirm,
+`mission_tactical_sandbox_controller.gd` und der Gefecht-Bildschirm anderen Sitzungen; sie sind unverändert.
+Zustandsbesitz unverändert: nur Darstellungskataloge und ihre Leser, keine Navigation, Karten oder Spielstände.
+
+- **Schritt 2, Kataloge in Metern.** Figuren (`personnel_tripo_soldiers.json`), Schiffe (`frontier_ship_visual_catalog.json`)
+  und Außenposten (`outpost_structure_models.json`) tragen `metres_per_unit` statt `scale` im Altmaß
+  (Figuren 1,786–1,831; Cutlass/Buccaneer 0,7565; Außenposten-Gebäude 1,0, Frachtaufzug 0,75, Wohn-Pod Relaisstation
+  13,315). Die Umrechnung steht nur in `field_asset_scale.gd`: `world_scale(m, upm)` und `legacy_scale(m)`.
+  Leser: `personnel_figure_builder.gd` (Meter × Rahmen), `frontier_ship_visuals.physical_ground_scale` (Feldfaktor
+  0,88 = 0,7565 × 1,1632), `outpost_structure_models.world_scale` (Zeichnen und `outpost_structure_blocking.gd`).
+  Übergang für die gesperrte Einsatzansicht: `personnel_model_catalog.resolve_entry` und `frontier_ship_visuals.get_ship`
+  liefern zusätzlich `scale` im Altmaß, `terrain_map_3d_view.gd` multipliziert weiter selbst mit `FACTOR`.
+  Ein `scale` aus `place_presentation.outpost_field_sites` der Karte gilt als Altbestand und gewinnt (Schritt 1).
+  Ohne Kartenwert setzt `entries_for_map` wie bisher das Altmaß (`legacy_scale`), sonst änderten sich Sperrhüllen und
+  Checkpoint-Fingerabdrücke der Vorgängerrevisionen (`field_outpost_sites_verifier`, gefunden beim Nachbarlauf).
+- **Schritt 3 (Teil):** `frontier_model_dust.gd` und `personnel_model_catalog.gd` ohne Maßstabsliterale; die Staub-
+  Meterfaktoren sind aus dem Datenblock `structure_model_overrides.json` entfernt und kommen aus `field_asset_scale.gd`.
+  `landscape_kulisse.gd` nutzte schon `field_asset_scale.gd` (kein Literal). Prüfer-Baseline: nur noch
+  `terrain_map_3d_view.gd` 2.
+- **Schritt 4, Editorvorschauen.** `scenes/terrain/editor_e4/*.tscn` (7 Gebäude) tragen nur noch `catalog_id`; das
+  Modell baut `scripts/terrain/editor_e4_catalog_model.gd` aus `editor_e4_modelle.json` (Modell, Drehung) und der
+  Größenquelle des Spiels (Außenposten: `metres_per_unit` im Altmaß; Lager/Tank: `structure_model_overrides.scale` × K,
+  K = Wohn-Pod Einsatz / Wohn-Pod Heimatbasis). Das Registerfeld `massstab_einheiten_je_modellmeter` entfällt.
+  Editor-E4-Ausnahme aus dem Vertrag und dem Prüfer gestrichen.
+- **Schritt 5, Baustein.** `scripts/terrain/model_error_marker.gd`: orangefarbener Warnpfeiler 1,8 m mit „Modell fehlt“,
+  Meta `unit_body_visual_kind = model_error_marker`. Das Ersetzen der 2D-Karten `astronautA/B` und der Kapsel sitzt
+  vollständig in `terrain_map_3d_view.gd` (Zeilen um 197, 277, 16739) und ist deshalb Teil 2.
+
+### Restplan Teil 2 (offen)
+
+1. Schritt 1 wie oben (`place_presentation` in `maps/*`). Dabei klären: GM02 setzt den Wohn-Pod der Relaisstation auf
+   13,6 Einheiten (11,69 m je Modelleinheit), der Katalog führt das alte Maß 3,872 Altmaß = 15,488 Einheiten
+   (13,315 m je Modelleinheit). Heute gewinnt die Karte; vor dem Entfernen des Kartenwerts den Katalog angleichen,
+   sonst wächst der Pod sichtbar um 14 %. Ebenso Editor-Vorschau `basis_home_pod_4k_01` (3,872).
+2. Schritt 3 in `terrain_map_3d_view.gd`: `metres_per_unit` direkt lesen statt `scale × FACTOR` (Figuren ~19340,
+   Schiff-Rückfall `scale` 0,22 ~15450, Literal 1,1632 ~5010); danach die Übergangsfelder `scale` in
+   `resolve_entry`/`get_ship` und `FIELD_SCALE_FACTOR` entfernen.
+3. Schritt 5 einhängen: 2D-Notfallkarten und Kapsel in `terrain_map_3d_view.gd` durch `model_error_marker.gd`
+   ersetzen, `OLD_FIGURE_FALLBACK_BASELINE` im Prüfer auf 0.
+4. Einsatz-Staub (`frontier_model_dust.gd`) rechnet die Fußhöhe noch mit dem Altmaß 0,2908, die Außenposten stehen per
+   Karte bei 1,1632: der Fußstaub ist dort ein Viertel so hoch wie gemeint. Umstellen ist sichtbar, deshalb eigene
+   Entscheidung (Bildvergleich).
+5. Außenposten ohne Kartenwert (Vorgängerrevisionen für alte Checkpoints) stehen im Altmaß 0,2908; mit Schritt 1
+   entscheiden, ob diese Revisionen ihren eigenen Wert mitbringen und der Rückfall auf Meter umgestellt wird.
+6. Der Editorfaktor K (0,8604) weicht vom physikalischen Verhältnis 0,2908/0,3383 (0,8596) um 0,1 % ab; mit Schritt 1
+   auf ein Maß bringen.
+
+#### Prüfung Teil 1
+
+- `model_scale_contract_verifier` 73/0 (vorher 37/0): neu Kataloge in Metern, Staub-Faktoren, Vorher-Werte eingefroren
+  (Figuren-Einsatzfaktor 2,0776–2,1300, Schiffe Feld 0,8800 / Heimatbasis 0,2559, Rumpf 12,10 m, Außenposten 1,1632 /
+  0,8724 / 15,488, sieben Editor-E4-Basen mit Abweichung ≤ 0,00003), Fehlermarke 1,80 m, Literal-Baseline nur noch
+  `terrain_map_3d_view.gd`. Messung: Figur 1,78 m in beiden Rahmen, Plateau 18,0 × 7,0 m (Variation 1,09–1,20).
+- Nachbarn: `base_figures_d5_verifier` 54/0, `personnel_model_catalog_verifier` 666/0, `frontier_main_ship_adoption_verifier`
+  86/0, `frontier_model_dust_verifier` 46/0, `editor_e4_modelle_verifier` 276/0, `outpost_blocking_verifier` 130/0,
+  `field_outpost_sites_verifier` 18/0. `outpost_structure_models_verifier` 49/16 vorbestehend, dieselben 16 Fehlzeilen
+  vor und nach der Änderung (Prüfer erwartet das Altmaß, die Karten setzen 1,1632).
+- Bildbeleg 1920 × 1080 (Forward+, nicht kopflos, `model_scale_capture_probe.gd`), Ordner
+  [`modellgroessen_zentral_2026_12_05/teil1/`](modellgroessen_zentral_2026_12_05/teil1): `basis_nah_vorher/nachher.png`,
+  `einsatz_tuer_dropship_vorher/nachher.png`. Pixelvergleich: 51 bzw. 39 Pixel weichen um mehr als 24 Stufen ab
+  (Idle-Animation); keine weißen oder pinken Fehlflächen. Selbst angesehen, keine Abnahme durch Björn.
+
 ## Relevante Verträge / Dokumente
 
 `STILGUIDE.md`, `docs/dev/graphics_reference_revision_contract.md`, `docs/dev/hex_grid_v1_contract.md`,

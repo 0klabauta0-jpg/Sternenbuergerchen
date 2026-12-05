@@ -624,7 +624,7 @@ func _section_a() -> void:
 	var all_models := true
 	for armor_id in CAT.ARMOR_IDS:
 		var entry: Dictionary = Dictionary(models.get(armor_id, {}))
-		all_models = all_models and ResourceLoader.exists(String(entry.get("path", ""))) and float(entry.get("scale", 0.0)) > 0.0
+		all_models = all_models and ResourceLoader.exists(String(entry.get("path", ""))) and float(entry.get("metres_per_unit", 0.0)) > 0.0
 	_check(all_models, "A alle vier Stufen haben ein vorhandenes Modell und eine Skalierung")
 	_check(CAT.ARMOR_IDS.has(String(_data.get("fallback_armor_id", ""))), "A Ersatzstufe ist eine der vier Stufen")
 	CAT.reset_cache()
@@ -634,7 +634,9 @@ func _section_a() -> void:
 # ------------------------------------------------------------------ B Import je Stufe
 
 func _section_b(armor_id: String) -> void:
-	var entry: Dictionary = Dictionary(Dictionary(_data.get("models", {})).get(armor_id, {}))
+	var entry: Dictionary = Dictionary(Dictionary(_data.get("models", {})).get(armor_id, {})).duplicate()
+	# Katalog in Metern je Modelleinheit; die Pruefung misst weiter im Altmass (x 0,2908 = 0,5235 bei 1,8 m).
+	entry["scale"] = CAT.FIELD_SCALE.legacy_scale(float(entry.get("metres_per_unit", 0.0)))
 	var path := String(entry.get("path", ""))
 	var scene := load(path) as PackedScene
 	_check(scene != null, "B %s laedt als PackedScene" % armor_id)

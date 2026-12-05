@@ -2,7 +2,7 @@
 	"schema_version": 1,
 	"enabled": true,
 	"human_height_m": 1.8,
-	"note": "Gebaeudemodelle der drei kleinen Aussenposten. Eintraege mit blocks_movement=true (Muellers Farm, Shady Lab, Templer-Posten) sperren im Einsatz ihre Grundflaeche footprint_m x scale (gedreht um rotation_y_deg, achsenparalleles Rechteck um die Gebaeudemitte) fuer Weg und Sicht, block_height = Objekthoehe der gesperrten Felder (scripts/terrain/outpost_structure_blocking.gd; dieselbe Huelle wie im Editor, Paket E4b); die Karten bleiben unveraendert. Die Eintraege ohne blocks_movement (Relaisstation) sind nur Darstellung. Zuordnung ueber den Kartennamen (map_name) und die Haendler-Marke: das Gebaeude steht in JEDEM Einsatz auf dieser Karte. scale = Spielfigur-Hoehe in Einheiten / 1,8 m, je echtem Meter des Modells (GLB-Masse sind echte Meter). offset = Versatz der Gebaeudemitte von der Marke in Einheiten (x, z der Einsatzansicht). rotation_y_deg dreht die Tuerseite (Modell +Z) zur Marke. footprint_m = Grundflaeche des Modells in Metern (zur Geländehoehen-Probe). Unterkante liegt auf der tiefsten Ecke der Grundflaeche. door_height_m ist am Vorschaubild geschaetzt, nicht gemessen. scale_y_factor (Vorgabe 1,0) staucht nur die Hoehe des Modells (Y-Skala) um diesen Faktor; Grundflaeche und Versatz bleiben.",
+	"note": "Gebaeudemodelle der drei kleinen Aussenposten. Eintraege mit blocks_movement=true (Muellers Farm, Shady Lab, Templer-Posten) sperren im Einsatz ihre Grundflaeche footprint_m x Weltfaktor (gedreht um rotation_y_deg, achsenparalleles Rechteck um die Gebaeudemitte) fuer Weg und Sicht, block_height = Objekthoehe der gesperrten Felder (scripts/terrain/outpost_structure_blocking.gd; dieselbe Huelle wie im Editor, Paket E4b); die Karten bleiben unveraendert. Die Eintraege ohne blocks_movement (Relaisstation) sind nur Darstellung. Zuordnung ueber den Kartennamen (map_name) und die Haendler-Marke: das Gebaeude steht in JEDEM Einsatz auf dieser Karte. metres_per_unit = Meter je Modelleinheit (GLB-Masse sind echte Meter: 1,0; Vertrag docs/dev/model_scale_contract.md). Weltfaktor = metres_per_unit x UNITS_PER_METER (scripts/terrain/field_asset_scale.gd, outpost_structure_models.gd world_scale); ein scale aus place_presentation.outpost_field_sites der Karte gilt als Altbestand und gewinnt (Restplan Schritt 1). offset = Versatz der Gebaeudemitte von der Marke in Einheiten (x, z der Einsatzansicht). rotation_y_deg dreht die Tuerseite (Modell +Z) zur Marke. footprint_m = Grundflaeche des Modells in Metern (zur Geländehoehen-Probe). Unterkante liegt auf der tiefsten Ecke der Grundflaeche. door_height_m ist am Vorschaubild geschaetzt, nicht gemessen. scale_y_factor (Vorgabe 1,0) staucht nur die Hoehe des Modells (Y-Skala) um diesen Faktor; Grundflaeche und Versatz bleiben.",
 	"entries": [
 		{
 			"id": "muellers_farm",
@@ -11,7 +11,7 @@
 			"map_name": "trade_outpost",
 			"marker_id": "spawn_bravo",
 			"model": "res://art/tripo_models_20261124/aussenposten_muellers_farm_01.glb",
-			"scale": 0.2908,
+			"metres_per_unit": 1.0,
 			"offset": [2.5, 8.4],
 			"rotation_y_deg": 180.0,
 			"max_offset": 14.0,
@@ -21,7 +21,7 @@
 			"door_height_m": 2.1,
 			"real_height_range": [5.0, 10.0],
 			"extras": [
-				{"id": "muellers_farm_lift", "kind": "model", "model": "res://art/tripo_models_20261124/basis_frachtaufzug_01.glb", "scale": 0.2181, "offset": [2.5, 4.1], "rotation_y_deg": 0.0, "footprint_m": [5.714, 8.0], "real_height_range": [1.2, 2.5], "max_distance": 6.0},
+				{"id": "muellers_farm_lift", "kind": "model", "model": "res://art/tripo_models_20261124/basis_frachtaufzug_01.glb", "metres_per_unit": 0.75, "offset": [2.5, 4.1], "rotation_y_deg": 0.0, "footprint_m": [5.714, 8.0], "real_height_range": [1.2, 2.5], "max_distance": 6.0},
 				{"id": "muellers_farm_pad", "kind": "pad", "size": [3.4, 4.2], "offset": [-4.0, 8.4], "rotation_y_deg": 0.0, "designation": "PAD 01", "deck_top": 0.03}
 			]
 		},
@@ -32,7 +32,7 @@
 			"map_name": "GM02_128",
 			"marker_id": "spawn_bravo",
 			"model": "res://art/tripo_models_20261124/aussenposten_shady_lab_01.glb",
-			"scale": 0.2908,
+			"metres_per_unit": 1.0,
 			"dust_strength": 1.2,
 			"offset": [4.8, 0.0],
 			"rotation_y_deg": -90.0,
@@ -43,7 +43,7 @@
 			"door_height_m": 2.1,
 			"real_height_range": [8.0, 13.0],
 			"extras": [
-				{"id": "shady_lab_lift", "kind": "model", "model": "res://art/tripo_models_20261124/basis_frachtaufzug_01.glb", "scale": 0.2181, "offset": [0.5, -4.2], "rotation_y_deg": 0.0, "footprint_m": [5.714, 8.0], "real_height_range": [1.2, 2.5], "max_distance": 6.0},
+				{"id": "shady_lab_lift", "kind": "model", "model": "res://art/tripo_models_20261124/basis_frachtaufzug_01.glb", "metres_per_unit": 0.75, "offset": [0.5, -4.2], "rotation_y_deg": 0.0, "footprint_m": [5.714, 8.0], "real_height_range": [1.2, 2.5], "max_distance": 6.0},
 				{"id": "shady_lab_pad", "kind": "pad", "size": [3.4, 4.2], "offset": [-1.0, 5.2], "rotation_y_deg": 0.0, "designation": "PAD 01", "deck_top": 0.03}
 			]
 		},
@@ -54,7 +54,7 @@
 			"map_name": "windbruch_outpost",
 			"marker_id": "recon_altfeld",
 			"model": "res://art/tripo_models_20261124/aussenposten_templer_posten_01.glb",
-			"scale": 0.2908,
+			"metres_per_unit": 1.0,
 			"offset": [4.8, 0.0],
 			"rotation_y_deg": -90.0,
 			"max_offset": 14.0,
@@ -64,7 +64,7 @@
 			"door_height_m": 2.1,
 			"scale_y_factor": 0.82, "real_height_range": [9.0, 12.0],
 			"extras": [
-				{"id": "templanon_lift", "kind": "model", "model": "res://art/tripo_models_20261124/basis_frachtaufzug_01.glb", "scale": 0.2181, "offset": [0.5, -4.2], "rotation_y_deg": 0.0, "footprint_m": [5.714, 8.0], "real_height_range": [1.2, 2.5], "max_distance": 6.0},
+				{"id": "templanon_lift", "kind": "model", "model": "res://art/tripo_models_20261124/basis_frachtaufzug_01.glb", "metres_per_unit": 0.75, "offset": [0.5, -4.2], "rotation_y_deg": 0.0, "footprint_m": [5.714, 8.0], "real_height_range": [1.2, 2.5], "max_distance": 6.0},
 				{"id": "templanon_pad", "kind": "pad", "size": [3.4, 4.2], "offset": [-1.0, 5.2], "rotation_y_deg": 0.0, "designation": "PAD 01", "deck_top": 0.03}
 			]
 		},
@@ -75,9 +75,9 @@
 			"map_name": "GM02_128",
 			"marker_id": "spawn_enemy_patrol",
 			"model": "res://art/tripo_models_20261124/basis_home_pod_4k_01.glb",
-			"scale": 3.872,
+			"metres_per_unit": 13.314993,
 			"scale_from_home_pod": {"home_scale": 4.5, "home_figure": 0.609},
-			"scale_note": "Der Wohn-Pod der Heimatbasis ist NICHT in Metern: Rohmasse etwa 1,000 x 0,876 x 0,447. Faktor = 4,5 (Heimatbasis) x Figur in der Einsatzansicht / Figur der Heimatbasis (0,609); Menschenmass dann etwa 13,3 x 11,6 x 5,9 m.",
+			"scale_note": "Der Wohn-Pod der Heimatbasis ist NICHT in Metern: Rohmasse etwa 1,000 x 0,876 x 0,447. metres_per_unit 13,315 = Altmass 3,872 / 0,2908 (aus 4,5 Heimatbasis x Figur Einsatz / Figur Heimatbasis 0,609); Menschenmass dann etwa 13,3 x 11,6 x 5,9 m. Die Karte GM02 setzt 13,6 Einheiten (11,69 m je Modelleinheit) als Altbestand; Abgleich offen (Restplan Schritt 1).",
 			"offset": [-3.2, 0.0],
 			"rotation_y_deg": 90.0,
 			"max_offset": 14.0,
@@ -85,7 +85,7 @@
 			"door_height_m": 2.2,
 			"real_height_range": [5.0, 7.0],
 			"extras": [
-				{"id": "relay_ridge_lift", "kind": "model", "model": "res://art/tripo_models_20261124/basis_frachtaufzug_01.glb", "scale": 0.2181, "offset": [3.5, -1.0], "rotation_y_deg": 0.0, "footprint_m": [5.714, 8.0], "real_height_range": [1.2, 2.5], "max_distance": 6.0},
+				{"id": "relay_ridge_lift", "kind": "model", "model": "res://art/tripo_models_20261124/basis_frachtaufzug_01.glb", "metres_per_unit": 0.75, "offset": [3.5, -1.0], "rotation_y_deg": 0.0, "footprint_m": [5.714, 8.0], "real_height_range": [1.2, 2.5], "max_distance": 6.0},
 				{"id": "relay_ridge_pad", "kind": "pad", "size": [3.4, 4.2], "offset": [-1.0, 5.2], "rotation_y_deg": 0.0, "designation": "PAD 01", "deck_top": 0.03}
 			]
 		}

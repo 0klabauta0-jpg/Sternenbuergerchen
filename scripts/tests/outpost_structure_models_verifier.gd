@@ -93,7 +93,7 @@ func _run() -> void:
 		if not home_ref.is_empty():
 			# Modell nicht in Metern (Wohn-Pod der Heimatbasis): Faktor der Heimatbasis x Figur hier / Figur dort
 			expected_scale = float(home_ref.get("home_scale", 0.0)) * figure / float(home_ref.get("home_figure", 1.0))
-		_check(absf(holder.scale.x - expected_scale) <= 0.01 and absf(holder.scale.x - float(entry.get("scale", -1.0))) <= 0.0005, "Faktor %.4f = erwartet %.4f (Figur/1,8 m = %.4f): %s" % [holder.scale.x, expected_scale, ratio, id])
+		_check(absf(holder.scale.x - expected_scale) <= 0.01 and absf(holder.scale.x - load("res://scripts/terrain/field_asset_scale.gd").legacy_scale(float(entry.get("metres_per_unit", -1.0)))) <= 0.0005, "Faktor %.4f = erwartet %.4f (Figur/1,8 m = %.4f): %s" % [holder.scale.x, expected_scale, ratio, id])
 		var sy: float = float(entry.get("scale_y_factor", 1.0))
 		_check(absf(holder.scale.y - holder.scale.x * sy) <= 0.0005, "Hoehen-Stauchung: Y-Skala %.4f = Faktor %.4f x %.2f: %s" % [holder.scale.y, holder.scale.x, sy, id])
 		var door_real := float(entry.get("door_height_m", 0.0))
@@ -155,7 +155,7 @@ func _run() -> void:
 			var term := Vector2(marker_3d.x, marker_3d.z)
 			var lift_dist := (lrect.position + lrect.size * 0.5).distance_to(term)
 			_check(lift_dist <= float(lift_entry.get("max_distance", 0.0)), "Frachtaufzug wenige Schritte vom Terminal: %.2f <= %.1f Einheiten (%.1f m): %s" % [lift_dist, float(lift_entry.get("max_distance", 0.0)), lift_dist / ratio, id])
-			_check(absf(lift.scale.x - 0.75 * ratio) <= 0.002 and absf(lift.scale.x - float(lift_entry.get("scale", -1.0))) <= 0.0005, "Frachtaufzug-Faktor %.4f = 0,75 x Figur/1,8 m (%.4f), wie in der Heimatbasis: %s" % [lift.scale.x, 0.75 * ratio, id])
+			_check(absf(lift.scale.x - 0.75 * ratio) <= 0.002 and absf(lift.scale.x - load("res://scripts/terrain/field_asset_scale.gd").legacy_scale(float(lift_entry.get("metres_per_unit", -1.0)))) <= 0.0005, "Frachtaufzug-Faktor %.4f = 0,75 x Figur/1,8 m (%.4f), wie in der Heimatbasis: %s" % [lift.scale.x, 0.75 * ratio, id])
 			var lh: float = lbox.size.y / ratio
 			var lr: Array = lift_entry.get("real_height_range", [0.0, 0.0])
 			_check(lh >= float(lr[0]) and lh <= float(lr[1]), "Frachtaufzug wirkt %.2f m hoch (erlaubt %.1f bis %.1f): %s" % [lh, float(lr[0]), float(lr[1]), id])

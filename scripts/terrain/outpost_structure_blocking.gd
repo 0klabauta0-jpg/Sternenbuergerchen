@@ -1,6 +1,6 @@
 extends RefCounted
 ## Sperre der Aussenposten im Einsatz (Editor E4b). Die Grundflaeche ist dieselbe wie die Editor-Huelle aus E4:
-## footprint_m x scale aus data/visual/outpost_structure_models.json, um rotation_y_deg gedreht, als achsenparalleles
+## footprint_m x Weltfaktor (MODELS.world_scale) aus data/visual/outpost_structure_models.json, um rotation_y_deg gedreht, als achsenparalleles
 ## Rechteck um die Gebaeudemitte (Marke + offset). Es gibt keine zweite Massquelle. Gesperrt wird nur bei
 ## "blocks_movement": true im Eintrag.
 ## Die Sperre entsteht beim Laden des Einsatzes im TerrainRegistry (Wegsuche, native Navigation und Sicht lesen von dort):
@@ -55,7 +55,7 @@ static func _part_hull(entry: Dictionary, anchor: Vector2) -> Dictionary:
 	var offset: Array = entry.get("offset", [0.0, 0.0])
 	var center: Vector2 = anchor + Vector2(float(offset[0]), float(offset[1]))
 	var footprint: Array = entry.get("footprint_m", [0.0, 0.0])
-	var scale_factor: float = float(entry.get("scale", 1.0))
+	var scale_factor: float = MODELS.world_scale(entry)
 	var basis := Basis(Vector3.UP, deg_to_rad(float(entry.get("rotation_y_deg", 0.0))))
 	var low := Vector2(INF, INF)
 	var high := Vector2(-INF, -INF)

@@ -21,7 +21,11 @@ weil er beim nächsten Umbau (z. B. Hochskalieren einer Karte) stehen bleibt und
 |---|---|---:|---|
 | Einsatzkarten, Polisa (festes Spielhex) | `UNITS_PER_METER` | 1,1632 | = `LEGACY_UNITS_PER_METER` 0,2908 × `FACTOR` 4,00 |
 | Heimatbasis (eigenes Viertelraster) | `HOME_UNITS_PER_METER` | 0,3383 | Figur 0,609 WE bei 1,80 m |
-| Alter Einsatzmaßstab (nur Umrechnung) | `LEGACY_UNITS_PER_METER` | 0,2908 | Kataloge, die noch in diesem Maß stehen |
+| Alter Einsatzmaßstab (nur Umrechnung) | `LEGACY_UNITS_PER_METER` | 0,2908 | Übergang für Leser im Altmaß (`legacy_scale`) |
+
+Kataloge tragen `metres_per_unit` (Meter je Modelleinheit; GLB in Metern = 1,0). Umrechnung nur über
+`field_asset_scale.gd`: `world_scale(metres_per_unit, units_per_meter)` für den Rahmen, `legacy_scale(metres_per_unit)`
+für Leser, die noch selbst mit `FACTOR` multiplizieren (Einsatzansicht, Editor-Vorschau E4; Umzug Restplan Teil 2).
 
 Neue Konstanten mit diesen Zahlen in anderen Dateien sind verboten; dort `field_asset_scale.gd` laden.
 
@@ -29,11 +33,11 @@ Neue Konstanten mit diesen Zahlen in anderen Dateien sind verboten; dort `field_
 
 | Referenz | Sollmaß | Wo festgelegt |
 |---|---|---|
-| Person in Rüstung (Ruhepose) | 1,80 m hoch (Messbereich 1,70–1,90) | `data/visual/personnel_tripo_soldiers.json` (`human_height_m`, `scale` je Rüstung) |
+| Person in Rüstung (Ruhepose) | 1,80 m hoch (Messbereich 1,70–1,90) | `data/visual/personnel_tripo_soldiers.json` (`human_height_m`, `metres_per_unit` je Rüstung) |
 | Tür (lichte Höhe) | 2,10 m (Toleranz ±0,05) | Modellrevision bzw. `STATION_DOOR_CLEARANCE_METERS` |
-| Dropship Cutlass „Entermesser“ (Rumpflänge) | 12,1 m (Höhe 4,3 m), Feldprojektion × 0,88 | `data/frontier_ship_visual_catalog.json` (`scale` 0,22 im Altmaß) |
+| Dropship Cutlass „Entermesser“ (Rumpflänge) | 12,1 m (Höhe 4,3 m); Feldfaktor 0,88 = `metres_per_unit` 0,7565 × `UNITS_PER_METER` | `data/frontier_ship_visual_catalog.json` (`metres_per_unit`), `frontier_ship_visuals.physical_ground_scale` |
 | Buccaneer | Katalogmaß | `data/frontier_ship_visual_catalog.json` |
-| Gebäude (Homepod, Lager/Werkstatt) | Tür 2,10 m, Geschosshöhe ≈ 3 m | `data/visual/structure_model_overrides.json`, `outpost_structure_models.json` |
+| Gebäude (Homepod, Lager/Werkstatt) | Tür 2,10 m, Geschosshöhe ≈ 3 m | `data/visual/structure_model_overrides.json` (Heimatbasis), `outpost_structure_models.json` (`metres_per_unit`, `outpost_structure_models.world_scale`) |
 | Flachplateau / Tafelberg (Referenzort) | Grundfläche 18 m, Höhe 7 m (Stilguide: Relief 6–7,7 m), ±20 % | `data/terrain_3d_asset_mapping.json`, Eintrag `spacekit_rock_large_a` → `reference_mesa` |
 
 ## Wo die Größe festgelegt wird (Rangfolge)
@@ -71,11 +75,11 @@ Kartenbesitzer sie auf 1, sobald der Katalog die Größe trägt (Liste im Task).
 |---|---|
 | `scripts/terrain/homebase_rock_visual.gd` | Deckungsfels stellt genau eine Hexzelle mit Spielhöhe dar (Sicht/Deckung) |
 | `scripts/terrain/frontier_place_props.gd` kleine Requisiten (Konsole, Container, Fässer, Schüssel) | prozedural in Metern gebaut |
-| 2D-Notfallkarten `astronautA/B` in `terrain_map_3d_view.gd` | nur für Einheiten ganz ohne Modelleintrag; Prüfer friert die Zahl ein |
-| Altliterale in `frontier_model_dust.gd`, `personnel_model_catalog.gd`, `terrain_map_3d_view.gd` | Bestand 05.12.; Prüfer friert die Zahl ein, Umzug offen |
+| 2D-Notfallkarten `astronautA/B` in `terrain_map_3d_view.gd` | nur für Einheiten ganz ohne Modelleintrag; Prüfer friert die Zahl ein. Ersatz `scripts/terrain/model_error_marker.gd` steht bereit, Einhängen offen (Teil 2) |
+| Altliterale in `terrain_map_3d_view.gd` | Bestand 05.12.; Prüfer friert die Zahl ein, Umzug offen (Teil 2). `frontier_model_dust.gd` und `personnel_model_catalog.gd` sind umgestellt |
 | Szenen unter `scenes/terrain/polisa_station_tripo_*_assembly.tscn`, `scenes/terrain/editor_polisa/*` | nicht-uniforme Baukasten-Anpassung (Deckplatten), kein Modellmaß |
-| Szenen unter `scenes/terrain/editor_e4/*` | Editor-Vorschau, Werte identisch mit `outpost_structure_models.json`; Umstellung offen |
 | Landschaftsring `landscape_kulisse.gd` | siehe Variation |
+| Außenposten ohne Kartenwert (`outpost_structure_models.entries_for_map`) | Rückfall im Altmaß `legacy_scale`, damit Vorgängerrevisionen für Checkpoints gleiche Sperrhüllen behalten; Umzug mit Restplan Schritt 1 |
 
 ## Sichtbare Größe und Sperren
 
@@ -91,4 +95,7 @@ Radius aus dem Katalog (seed = `q * 1709 + r * 73`). Die Darstellung verändert 
 - eine Szene außerhalb der Ausnahmeliste ein Modell mit Skala ≠ 1 instanziert,
 - Code außerhalb von `field_asset_scale.gd` die Maßstabsliterale neu einführt (Liste bekannter Altstellen im Prüfer),
 - der reguläre Figurenweg nicht auf den Tripo-Satz auflöst,
+- ein Katalog (Figuren, Schiffe, Außenposten) wieder ein Altmaß-Feld `scale` statt `metres_per_unit` trägt oder sich die
+  sichtbaren Größen gegenüber dem eingefrorenen Vorher-Stand ändern (Figur, Schiffe 0,88, Außenposten, Editor-E4-Basen),
+- eine Szene unter `scenes/terrain/editor_e4/` wieder einen eigenen Faktor trägt (Vorschau baut `editor_e4_catalog_model.gd`),
 - die gemessenen Referenzgrößen (Figur, Plateau) außerhalb der Sollmaße liegen.

@@ -49,7 +49,7 @@ func run() -> void:
 		var path: String = String(entry.get("model_path",""))
 		check(SHIPS.get_ship("  "+ship_id.to_upper()+".glb  ")==entry,ship_id+" normalized catalog identity")
 		check(FileAccess.get_sha256(path)==String(EXPECTED[ship_id]["sha256"]),ship_id+" exact immutable Ref03 bytes")
-		check(float(entry.get("scale",0))==0.22 and String(entry.get("forward_axis",""))=="+Z" and float(entry.get("root_rotation_y_degrees",-1))==0.0,ship_id+" .22 +Z yaw0 convention")
+		check(absf(float(entry.get("scale",0))-0.22)<0.0001 and absf(SHIPS.physical_ground_scale(entry,1.0)*16.0-12.1)<0.05 and String(entry.get("forward_axis",""))=="+Z" and float(entry.get("root_rotation_y_degrees",-1))==0.0,ship_id+" .22 +Z yaw0 convention")
 		var matched: bool = false
 		for fact_value: Variant in model_facts:
 			var fact: Dictionary = Dictionary(fact_value)

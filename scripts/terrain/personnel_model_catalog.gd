@@ -13,7 +13,9 @@ extends RefCounted
 ##  4. override_enabled (-1 Daten, 0 aus, 1 an; fuer Pruefer) und Umgebungsvariable SB_FIGUREN_MODELL=kenney|tripo.
 const CONFIG_PATH: String = "res://data/visual/personnel_tripo_soldiers.json"
 const FAMILY: String = "tripo_soldier"
-const FIELD_SCALE_FACTOR := preload("res://scripts/terrain/field_asset_scale.gd").FACTOR
+const FIELD_SCALE := preload("res://scripts/terrain/field_asset_scale.gd")
+## Uebergang fuer terrain_map_3d_view.gd (Altmass x FACTOR, Restplan Schritt 3); neue Leser nutzen metres_per_unit.
+const FIELD_SCALE_FACTOR := FIELD_SCALE.FACTOR
 const ARMOR_IDS: PackedStringArray = ["suit", "light", "medium", "heavy"]
 const DEFAULT_SHADER_PATH: String = "res://shaders/personnel_tripo_team.gdshader"
 const MATERIAL_CACHE_LIMIT: int = 8
@@ -140,7 +142,7 @@ static func _find_disable_reason() -> String:
 static func _model_available(armor_id: String) -> bool:
 	var model: Dictionary = Dictionary(Dictionary(_data().get("models", {})).get(armor_id, {}))
 	var path := String(model.get("path", "")).strip_edges()
-	return not path.is_empty() and ResourceLoader.exists(path) and float(model.get("scale", 0.0)) > 0.0
+	return not path.is_empty() and ResourceLoader.exists(path) and float(model.get("metres_per_unit", 0.0)) > 0.0
 
 
 ## Stufe, deren Modell wirklich gezeigt wird ("" = keins, dann Kenney).
@@ -172,7 +174,10 @@ static func resolve_entry(entry: Dictionary, armor_id: String, friendly: bool, p
 	var model: Dictionary = Dictionary(Dictionary(data.get("models", {})).get(model_armor, {}))
 	var result := entry.duplicate(true)
 	result["model_path"] = String(model.get("path", ""))
-	result["scale"] = float(model.get("scale", 0.5))
+	# Katalogmass in Metern je Modelleinheit (Vertrag model_scale_contract). "scale" ist das Altmass fuer die
+	# Einsatzansicht, die selbst noch mit FACTOR multipliziert; gleiche sichtbare Groesse wie vorher.
+	result["metres_per_unit"] = float(model.get("metres_per_unit", 0.0))
+	result["scale"] = FIELD_SCALE.legacy_scale(float(result.metres_per_unit))
 	result["rotation_degrees_y"] = float(data.get("rotation_degrees_y", 270.0))
 	result["model_family"] = FAMILY
 	result["model_armor_id"] = model_armor
@@ -271,7 +276,7 @@ static func _resolve_blaster_attachment(entry: Dictionary, model: Dictionary, pr
 		attachment["texture_path"] = texture_path
 	var lengths: Dictionary = Dictionary(data.get("weapon_length_m", {}))
 	attachment["length_m"] = float(lengths.get(loadout, data.get("default_weapon_length_m", 0.85)))
-	attachment["units_per_meter"] = float(data.get("units_per_meter", 0.2908))
+	attachment["units_per_meter"] = FIELD_SCALE.LEGACY_UNITS_PER_METER
 	attachment.erase("inherit_defaults")
 	return attachment
 

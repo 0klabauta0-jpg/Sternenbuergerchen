@@ -8,12 +8,16 @@ static var _ui_preview_cache: Dictionary = {}
 static func get_ship(asset_id: String) -> Dictionary:
 	var canonical_id: String = asset_id.strip_edges().to_lower().trim_suffix(".glb")
 	var ships: Dictionary = Dictionary(_read_catalog().get("ships",{}))
-	return Dictionary(ships.get(canonical_id,{})).duplicate(true)
+	var ship: Dictionary = Dictionary(ships.get(canonical_id,{})).duplicate(true)
+	# Katalog in Metern je Modelleinheit (docs/dev/model_scale_contract.md). "scale" = Altmass fuer Leser, die noch
+	# selbst umrechnen (Einsatzansicht ausserhalb der Feldlandung, Vorschau); gleiche sichtbare Groesse wie vorher.
+	if ship.has("metres_per_unit"):
+		ship["scale"] = FIELD_SCALE.legacy_scale(float(ship.metres_per_unit))
+	return ship
 
-## The source ruler was calibrated in the old field plane. Station and base
-## presentations pass their local units per metre; strategic previews use scale.
+## Weltgroesse im Darstellungsrahmen: Katalogmeter x Welteinheiten je Meter (Einsatz, Station, Heimatbasis).
 static func physical_ground_scale(ship: Dictionary, units_per_meter: float) -> float:
-	return float(ship.get("scale", 0.0)) * units_per_meter / FIELD_SCALE.LEGACY_UNITS_PER_METER
+	return FIELD_SCALE.world_scale(float(ship.get("metres_per_unit", 0.0)), units_per_meter)
 
 
 static func home_ground_scale(ship: Dictionary) -> float:

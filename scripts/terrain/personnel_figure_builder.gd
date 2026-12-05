@@ -265,7 +265,7 @@ static func build_figure(armor_id: String, friendly: bool = true, units_per_mete
 		return null
 	var figure := Node3D.new()
 	figure.name = "BaseFigure"
-	var model_scale: float = float(entry.get("scale", 0.5)) * (units_per_meter / FIELD_SCALE.LEGACY_UNITS_PER_METER)
+	var model_scale: float = FIELD_SCALE.world_scale(float(entry.get("metres_per_unit", 0.0)), units_per_meter)
 	var model_root := make_model_root("FigureModel", model_scale, float(entry.get("rotation_degrees_y", 0.0)))
 	figure.add_child(model_root)
 	model_root.add_child(model_instance)
