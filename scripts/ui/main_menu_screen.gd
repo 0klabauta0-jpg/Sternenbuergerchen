@@ -240,6 +240,7 @@ func _ready() -> void:
 	set_meta("main_menu_shell", true)
 	_ensure_owned_ui_timers()
 	_apply_background_texture()
+	_ensure_menu_scrim()
 	var menu_rail := get_node_or_null("MenuRail") as ColorRect
 	if menu_rail != null:
 		# Der Knoten bleibt (Prüfer und Hinweispfeile lesen den Namen), ist aber durchsichtig: das Bild läuft durchgängig.
@@ -1012,6 +1013,55 @@ func _apply_background_texture() -> void:
 			if String(item.get("res_path", "")) == get_background_path() and item.has("dim_strength"):
 				dim = float(item.get("dim_strength", dim))
 		shade.color = Color(UI_TOKENS_SCRIPT.INK, clampf(dim, 0.0, 0.6))
+
+
+## Linker Lesbarkeitsverlauf (Nutzerrueckmeldung 05.12.2026): helle Bildteile hinter der Menueleiste machten die
+## Schrift unlesbar. Tinte deckt links fast voll, haelt bis hinter die Menuetexte und laeuft rechts davon aus;
+## das Motiv rechts bleibt frei. Rein darstellend, faengt keine Eingabe.
+## Task: docs/tasks/HAUPTMENUE_LESBARKEIT_GEFECHT_FELD_2026_12_05.md
+const MENU_SCRIM_WIDTH: float = 1040.0
+const MENU_SCRIM_STOPS: Array = [[0.0, 0.90], [0.46, 0.86], [0.72, 0.50], [1.0, 0.0]]
+
+
+static func menu_scrim_alpha_at(x: float) -> float:
+	var t: float = clampf(x / MENU_SCRIM_WIDTH, 0.0, 1.0)
+	for index in range(1, MENU_SCRIM_STOPS.size()):
+		var right: Array = MENU_SCRIM_STOPS[index]
+		if t <= float(right[0]):
+			var left: Array = MENU_SCRIM_STOPS[index - 1]
+			return lerpf(float(left[1]), float(right[1]), (t - float(left[0])) / maxf(0.0001, float(right[0]) - float(left[0])))
+	return 0.0
+
+
+func _ensure_menu_scrim() -> void:
+	if get_node_or_null("MenuScrim") != null:
+		return
+	var gradient := Gradient.new()
+	gradient.offsets = PackedFloat32Array()
+	gradient.colors = PackedColorArray()
+	for stop_variant in MENU_SCRIM_STOPS:
+		var stop: Array = stop_variant
+		gradient.add_point(float(stop[0]), Color(UI_TOKENS_SCRIPT.INK, float(stop[1])))
+	var texture := GradientTexture2D.new()
+	texture.gradient = gradient
+	texture.width = 256
+	texture.height = 4
+	texture.fill_from = Vector2(0.0, 0.0)
+	texture.fill_to = Vector2(1.0, 0.0)
+	var scrim := TextureRect.new()
+	scrim.name = "MenuScrim"
+	scrim.texture = texture
+	scrim.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	scrim.stretch_mode = TextureRect.STRETCH_SCALE
+	scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	scrim.anchor_left = 0.0
+	scrim.anchor_right = 0.0
+	scrim.anchor_top = 0.0
+	scrim.anchor_bottom = 1.0
+	scrim.offset_right = MENU_SCRIM_WIDTH
+	add_child(scrim)
+	var shade := get_node_or_null("Shade")
+	move_child(scrim, shade.get_index() + 1 if shade != null else 1)
 
 
 func _configure_routes() -> void:

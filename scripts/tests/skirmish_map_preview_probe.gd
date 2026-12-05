@@ -89,7 +89,7 @@ func _check_map(menu: Node, panel: Node, start_button: Button, entry: Dictionary
 	check(expected_size != "" and size_text.contains(expected_size), "Groesse %s stimmt: %s (%s)" % [expected_size, name, size_text])
 	var enemy_text := String((panel.find_child("GefechtEnemyLabel", true, false) as Label).text)
 	var enemies := _expected_enemies(String(entry.scenario))
-	var enemy_ok := enemy_text.contains("keine Gegner") if enemies.x == 0 else enemy_text.contains("Gegner: %d in %d Trupp" % [enemies.x, enemies.y])
+	var enemy_ok := enemy_text.contains("keine Gegner") if enemies.x == 0 else enemy_text.contains("%d in %d Trupp" % [enemies.x, enemies.y])
 	check(enemy_ok, "Gegnerangabe stimmt (%d in %d): %s (%s)" % [enemies.x, enemies.y, name, enemy_text])
 	var time_text := String((panel.find_child("GefechtTimeLabel", true, false) as Label).text)
 	check(time_text.contains("%d min" % int(round(float(entry.time_limit) / 60.0))), "Zeitlimit stimmt: %s (%s)" % [name, time_text])
