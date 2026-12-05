@@ -98,7 +98,7 @@ const AWAY_TEXTS := {
 }
 const BASE_TEXTS := {
 	"checkpoint_clock_unsynced": "Speichern wartet auf den Spieltakt der Basis. Gleich noch einmal versuchen.",
-	"checkpoint_pending_work": "Speichern wartet auf laufende Befehle. Gleich noch einmal versuchen.",
+	"checkpoint_pending_work": "Speichern wartet, bis laufende Befehle und Bewegungen abgeschlossen sind. Danach noch einmal versuchen.",
 	"checkpoint_pending_selection": "Speichern wartet auf eine laufende Auswahl. Gleich noch einmal versuchen.",
 	"checkpoint_pending_setup": "Speichern wartet auf die Aufstellung. Gleich noch einmal versuchen.",
 	"checkpoint_pending_respawn": "Speichern wartet auf einen offenen Respawn. Danach erneut speichern.",
@@ -194,7 +194,7 @@ static func blocked_text(reason: String, detail: String = "") -> String:
 		"mission_enemy_unsupported":"Dieser Einsatz kann in der aktuellen Phase noch nicht gespeichert werden. Der letzte Spielstand bleibt erhalten.",
 		# GEFECHTS_SAVE_FEUERPAUSE_2026_12_05: Mit Gegnern nur in einer Feuerpause speicherbar; eine alarmierte Streife traegt der Stand noch nicht.
 		"mission_enemy_contact_unsupported":"Im Einsatz kann mit einer alarmierten Gegnerstreife noch nicht gespeichert werden. Es gilt der zuletzt gespeicherte Stand.",
-		"mission_fire_pause_required":"Im Einsatz ist Speichern erst in einer Feuerpause möglich: etwa 10 Sekunden ohne Schuss und ohne Gegner in Sicht. Es gilt der zuletzt gespeicherte Stand.",
+		"mission_fire_pause_required":"Im Einsatz erst in einer Feuerpause speicherbar: etwa 10 Sekunden ohne Schuss und ohne Sichtkontakt zu Gegnern. Es gilt der zuletzt gespeicherte Stand.",
 		"mission_bleedout_pending":"Im Einsatz verblutet gerade eine Person; Speichern ist gleich danach wieder möglich. Es gilt der zuletzt gespeicherte Stand.",
 		"home_ship_damage_unpersisted":"Der Rumpfschaden kann noch nicht gespeichert werden. Repariere das Schiff am lokalen Servicepad; bis dahin gilt der letzte Spielstand.",
 		"home_ship_loss_unpersisted":"Der Zustand des zerstörten Schiffs kann noch nicht sicher gespeichert werden. Der letzte Spielstand bleibt erhalten.",

@@ -79,6 +79,10 @@ func _check(ok: bool, label: String) -> void:
 
 func _run() -> void:
 	var seen := {}
+	# GEFECHTS_SAVE_FEUERPAUSE_2026_12_05: Nach der Feuerpause wartet Speichern oft noch auf den eigenen Rueckzug (Laufbefehl in der
+	# Befehlswarteschlange, gemessen bis ~35 s); der Satz nennt die Bewegung und verspricht kein "gleich".
+	var pending_text: String = PROJECTION.blocked_text("checkpoint_pending_work")
+	_check(pending_text.contains("Bewegungen") and not pending_text.contains("Gleich"), "checkpoint_pending_work nennt laufende Bewegungen und verspricht kein 'gleich': " + pending_text)
 	for reason: String in REASONS:
 		var text: String = PROJECTION.blocked_text(reason)
 		_check(not text.is_empty() and text != GENERIC, "%s hat einen eigenen Satz" % reason)
@@ -93,6 +97,7 @@ func _run() -> void:
 			_check(text == "Dieser Einsatz kann in der aktuellen Phase noch nicht gespeichert werden. Der letzte Spielstand bleibt erhalten.", "Einsatzgrund nennt Phase und letzten Spielstand")
 		if reason == "mission_fire_pause_required":
 			_check(text.contains("Feuerpause") and text.contains("10 Sekunden") and text.contains("zuletzt gespeicherte Stand"), "Feuerpausen-Grund nennt Feuerpause, Dauer und den geltenden letzten Stand")
+			_check(text.contains("ohne Sichtkontakt zu Gegnern") and not text.contains("Gegner in Sicht"), "Feuerpausen-Grund nennt den Sichtkontakt in beide Richtungen, nicht nur den gesehenen Gegner")
 		if reason == "mission_bleedout_pending":
 			_check(text.contains("verblutet") and text.contains("zuletzt gespeicherte Stand"), "Verbluten-Grund nennt, worauf der Spieler wartet")
 		if reason == "runtime_unavailable":
