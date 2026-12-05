@@ -323,6 +323,8 @@ func _run() -> void:
 		_check(manual != null and manual.button_pressed and automatic != null and not automatic.button_pressed, "Nach erneutem Oeffnen der Karte steht die Wahl weiter auf Selbst fliegen")
 	await _close()
 	await _nachbesserung_1()
+	await _st5_enter_on_ship_card(false)
+	await _st5_enter_on_ship_card(true)
 	await process_frame
 	print("STARMAP_COURSE_PREVIEW passed=%d failed=%d" % [passed, failed])
 	quit(1 if failed else 0)
@@ -390,6 +392,69 @@ func _enter_with_focus(kind: String) -> Dictionary:
 		result["debug"] = "Ziel %s sichtbar %s Fokusmodus %s, Fokus liegt auf %s" % [str(target.get_path()) if target != null else "keins", str(target.is_visible_in_tree()) if target != null else "-", str(target.focus_mode) if target != null else "-", str(focused.get_path()) if focused != null else "nichts"]
 	await _close()
 	return result
+
+
+## ST5-Nacharbeit: Im in die Sternkarte eingebetteten Schiffsgruppen-Panel waehlt Enter auf der fokussierten Schiffskarte das Schiff
+## und startet keinen vorgemerkten Kurs. orbit=true: OM-Karte mit den reichen Schiffskarten links.
+func _st5_enter_on_ship_card(orbit: bool) -> void:
+	var where := "OM-Karte" if orbit else "Systemansicht"
+	var test_state := _build_state("orbit", "moon_orbit", "satellite_crash")
+	test_state.crafts = [{"craft_id": "ship", "display_name": "Erstes"}, {"craft_id": "ship2", "display_name": "Zweites"}]
+	test_state.space_wings = {"revision": 1, "wings": {"w1": {"wing_id": "w1", "name": "Erste", "craft_ids": ["ship", "ship2"], "leader_craft_id": "ship"}}}
+	await _open(test_state, orbit)
+	_click(_marker_point("planet_orbit"))
+	await _frames(2)
+	if orbit:
+		view.set("_orbit_craft_id", "ship")
+		view.call("_show_orbit_view")
+		await _frames(3)
+	var panel: Control = view.find_child("SpaceWingPanel", true, false)
+	_check(not _pending().is_empty() and (not orbit or bool(view.get("_orbit_visible"))), "ST5 %s: Vorbereitung, Kurs vorgemerkt (%s)" % [where, str(_pending())])
+	_check(panel != null and bool(panel.get("rich_cards")) == orbit, "ST5 %s: Panel zeigt %s Schiffskarten" % [where, "reiche" if orbit else "einfache"])
+	var card := view.find_child("ShipCard_ship2", true, false) as Control
+	if card == null or not card.is_visible_in_tree():
+		_check(false, "ST5 %s: Schiffskarte Zweites sichtbar" % where)
+		await _close()
+		return
+	card.grab_focus()
+	await _frames(1)
+	_key(KEY_ENTER)
+	await _frames(3)
+	var chosen := view.find_child("WingShipChosen", true, false) as Label
+	var focused: Control = root.gui_get_focus_owner()
+	# Das Schiff zu waehlen wirkt wie der Klick auf die Karte (Schiffs-/Gruppenwechsel darf das vorgemerkte Ziel verwerfen, K2);
+	# gestartet wird dabei nichts.
+	_check(_quantum_calls().is_empty(), "ST5 %s: Enter auf der Schiffskarte startet keinen Kurs (Spruenge %d)" % [where, _quantum_calls().size()])
+	_check(chosen != null and chosen.text.contains("Zweites"), "ST5 %s: Enter auf der Schiffskarte waehlt das Schiff (%s)" % [where, chosen.text if chosen != null else "kein Feld"])
+	_check(focused != null and String(focused.name) == "ShipCard_ship2", "ST5 %s: Fokus bleibt auf der Karte (%s)" % [where, str(focused.name) if focused != null else "nichts"])
+	# Zweites Enter mit Fokus auf der Karte bei erneut vorgemerktem Kurs: wieder kein Start.
+	if not orbit:
+		_click(_marker_point("planet_orbit"))
+		await _frames(2)
+		card = view.find_child("ShipCard_ship2", true, false) as Control
+		card.grab_focus()
+		await _frames(1)
+		_check(not _pending().is_empty(), "ST5 %s: Kurs erneut vorgemerkt (%s)" % [where, str(_pending())])
+		_key(KEY_ENTER)
+		await _frames(3)
+		_check(_quantum_calls().is_empty() and not _pending().is_empty(), "ST5 %s: Enter auf der schon gewaehlten Karte startet nichts, Ziel bleibt (Spruenge %d, %s)" % [where, _quantum_calls().size(), str(_pending())])
+	# Gewollter Fall bleibt: ohne Fokus startet Enter den vorgemerkten Kurs.
+	if root.gui_get_focus_owner() != null: root.gui_get_focus_owner().release_focus()
+	if orbit:
+		view.call("_show_system_view")
+		await _frames(2)
+		_click(_marker_point("planet_orbit"))
+		await _frames(2)
+		view.call("_show_orbit_view")
+		await _frames(2)
+		if root.gui_get_focus_owner() != null: root.gui_get_focus_owner().release_focus()
+	await _frames(1)
+	_check(not _pending().is_empty(), "ST5 %s: Vorbereitung, Kurs vorgemerkt ohne Fokus (%s)" % [where, str(_pending())])
+	_key(KEY_ENTER)
+	await _frames(2)
+	# Gruppe w1 ist vorgemerkt: der Gruppensprung schickt je Schiff einen Sprungbefehl.
+	_check(_quantum_calls().size() >= 1 and _pending().is_empty(), "ST5 %s: ohne Fokus startet Enter den Kurs weiter (Spruenge %d, Ziel danach %s)" % [where, _quantum_calls().size(), str(_pending())])
+	await _close()
 
 
 func _nachbesserung_1() -> void:
