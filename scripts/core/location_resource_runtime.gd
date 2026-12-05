@@ -177,6 +177,10 @@ func _use_guard(site_id: String, worker: Node2D) -> Dictionary:
 	var container: Dictionary=Dictionary(Dictionary(snapshot.get("supply",{})).get("inventory",{})).get("unit:"+id+":backpack",{})
 	if int(Dictionary(container.get("items",{})).get(String(definition.required_tool),0))<=0:
 		return _reject("missing_tool","Passendes Werkzeug muss im persönlichen Rucksack liegen")
+	# Platz im Rucksack: dieselbe Pruefung wie die Anzeige (_candidate) und die Entnahme, damit niemand vier Sekunden umsonst arbeitet.
+	if _adapter.has_method("preview_resource_collection"):
+		var room: Dictionary=_adapter.call("preview_resource_collection",_location_id,site_id,id)
+		if not bool(room.get("ok",false)): return room
 	return {"ok":true}
 
 func _live_units() -> Array:

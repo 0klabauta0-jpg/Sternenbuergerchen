@@ -92,6 +92,23 @@ func _run() -> void:
 	owner.apply_operation("start_use",{"site_id":"iron_ridge_01","unit_id":"miner"})
 	owner.advance(4.0)
 	_check(int(owner.export_state().sites.iron_ridge_01.remaining)==8 and int(adapter.supply.get_supply_snapshot().inventory["unit:miner:backpack"].items.get("a_benit",0))==0,"insufficient backpack capacity consumes neither ore nor site")
+	# A7: Platz im Rucksack gehoert zur Startpruefung. Niemand mit Platz -> sofortige Ablehnung; die Person mit Platz wird gewaehlt.
+	var full_named: Dictionary = owner.apply_operation("start_use",{"site_id":"iron_ridge_01","unit_id":"miner"})
+	_check(not full_named.get("ok",true) and String(full_named.get("reason",""))=="container_full" and owner.get_snapshot().active_use.is_empty(),"full backpack is refused at start, not after the work time")
+	_check(not owner.apply_operation("start_use",{"site_id":"iron_ridge_01"}).get("ok",true) and owner.get_snapshot().active_use.is_empty(),"nobody with room: panel start is refused at once")
+	var spare = UNIT.new()
+	spare.unit_id = "spare"
+	spare.team_id = "team_alpha"
+	mission.add_child(spare)
+	registry.register_unit("spare",spare)
+	controller._deployed_unit_ids["spare"] = true
+	spare.position = unit.position
+	adapter.supply.configure_inventory(["spare"],[])
+	adapter.supply._inventory["unit:spare:backpack"].capacity = 32
+	adapter.supply.apply_command({"contract_category":"singleplayer_supply","operation":"campaign_cargo","request_id":"tool2","payload":{"container_id":"unit:spare:backpack","item_id":"mining_tool","amount":1}},{"campaign_authorized":true})
+	_check(owner.apply_operation("start_use",{"site_id":"iron_ridge_01"}).get("ok",false) and String(owner.get_snapshot().active_use.get("unit_id",""))=="spare","panel start picks the person with room in the backpack")
+	owner.apply_operation("cancel_use",{})
+	controller._deployed_unit_ids.erase("spare")
 	adapter.supply.apply_command({"contract_category":"singleplayer_supply","operation":"campaign_cargo","request_id":"unfill","payload":{"container_id":"unit:miner:backpack","item_id":"rifle","amount":-4}},{"campaign_authorized":true})
 	unit.apply_damage(1000)
 	_check(not owner.apply_operation("start_use",{"site_id":"iron_ridge_01","unit_id":"miner"}).ok,"incapacitated unit cannot harvest")
