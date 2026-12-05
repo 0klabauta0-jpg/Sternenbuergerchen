@@ -60,3 +60,12 @@ Nutzerbefund: Der Effekt "muss schick sein, braucht nicht zu gross sein"; "das i
 **Abweichungen.** Bewusst deutlich kleiner und kuerzer als die Vorlage; gerade statt kursgekruemmt. Kein interaktiver Spieltest, keine GPU-Messung mit vielen Schiffen.
 
 **Pruefung.** `review_warp_wake_verifier` 28/0 (zusaetzlich: Bug knapp vor der Nase, Huelle eng, Schweif kurz, Draufsicht ladbar und hochkant, Typ-Rueckfall), `star_map_o9_verifier` 222/0.
+
+## Revision 05.12.2026, Runde 4: Vorlagenproportion etwas kleiner, Schiff im vorderen Viertel, Richtung entlang der Kurslinie
+Nutzerpraezisierung (ersetzt "eng ums Schiff" aus Runde 3): "Das Geflacker und die Laenge, so passt es schon insgesamt. Skaliert musst du das ein bisschen kleiner, und das Raumschiff muss so im vorderen Viertel sitzen, von der Spitze aus." Dazu Befund des Dirigenten: Der Schweif zeigte schraeg vom Kurs weg.
+
+**Ursache Richtung.** Die Richtung kam aus dem Kurswinkel `heading` (Karteneinheiten) mal Neigung. Die gezeichnete Kurslinie laeuft aber durch `map_to_screen` samt Anzeige-Spreizung; deren Verzerrung fehlte im Winkel. Neu: `route_screen_direction(route)` nimmt im Quantumflug zwei nahe Punkte der Routenkurve (Fortschritt +-0,01) durch `map_to_screen`; ohne Route bleibt der Kurswinkel als Rueckfall. Die Warpblase und die gedrehte Schiffsmarke nutzen dieselbe Richtung.
+
+**Proportion.** Blase wieder in der Proportion der Vorlage (Hoehe/Laenge 226/1024, Verbreiterung 1,7), Gesamtlaenge `WARP_LENGTH_PER_RADIUS` 3,6 x Blasenradius (Vorstand 78a880878: rund 5,2, also etwa 0,7-fach). Das Schiff sitzt am Schiffsanker der Vorlage (`WARP_SHIP_U` 0,767): 23 % der Laenge von der Spitze, Spitze knapp vor dem Schiff, Grossteil dahinter. Flackern (Puls, UV-Fluss, Funken) unveraendert; Triebwerksglut skaliert mit der Breite. Entermesser-Draufsicht aus Runde 3 bleibt.
+
+**Pruefung.** `review_warp_wake_verifier` 30/0 (neu: Schiff im vorderen Viertel, Breite in Vorlagenproportion, Richtung folgt der Kurslinie, Rueckfall Kurswinkel), `star_map_o9_verifier` 222/0. Belege neu, Ausschnitte 240 px.

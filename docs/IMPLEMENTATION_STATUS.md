@@ -12783,3 +12783,8 @@ Task `docs/tasks/HAUPTMENUE_LESBARKEIT_GEFECHT_FELD_2026_12_05.md`, Zweig `claud
   - `boarding_liftoff_d12_verifier` 53/0 und `_reduced` 36/0. Die Zeitgrenze für die Sternkarte gilt jetzt für den Warpbeginn.
   - `leistung_d6_hb4_20261205_verifier` 16/0 (`load_map` 0,0 ms, `_ready` 16,5 s)
 - Bilder: `docs/qa/usability_m1_paket_e5_einbau_20261205/` (Ladeende in fünf Stufen, 1920x1080). Das Abheben ist nur strukturell geprüft.
+
+## Sternkarte: Warp in Vorlagenproportion, Richtung entlang der Kurslinie (05.12.2026, Nachtrag)
+- Ersetzt im Abschnitt „Warp-Effekt nach Vorlage mit Bewegung“ die Angaben „klein, eng, knapper Bug, 120 px“: Die Hülle hat wieder die Proportion der Vorlage, etwa 0,7-fach gegenüber dem ersten Stand (`WARP_LENGTH_PER_RADIUS` 3,6). Das Schiff sitzt im vorderen Viertel, die Spitze knapp davor. Flackern unverändert.
+- Richtung: `route_screen_direction` nimmt zwei nahe Routenpunkte durch `map_to_screen` (mit Spreizung und Neigung). Warp und Schiffsmarke folgen damit der gezeichneten Kurslinie; vorher wich der Kurswinkel davon ab.
+- Prüfer: `review_warp_wake_verifier` 30/0, `star_map_o9_verifier` 222/0. Belege in `docs/art/warp_20261205/` erneuert.

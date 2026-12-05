@@ -1,8 +1,9 @@
 extends SceneTree
-## Warp am Schiff (Sternkarte): Huelle eng ums Schiff mit knappem Bug und kurzem Schweif, dreht mit der Flugrichtung,
+## Warp am Schiff (Sternkarte): Huelle in Vorlagenproportion, Schiff im vorderen Viertel, Richtung entlang der Kurslinie,
 ## Phasen bauen den Schweif auf, Bewegung nur ueber UVs, reduzierte Bewegung zeitunabhaengig; Schiffsmarke als
 ## Draufsicht je Schiffstyp. Kurzer Pruefer ohne Fenster (< 10 s).
 const CANVAS = preload("res://scripts/ui/star_map_canvas.gd")
+const GRID = preload("res://scripts/core/strategic_hex_grid.gd")
 var failures := 0
 var passes := 0
 func _init() -> void: call_deferred("run")
@@ -23,7 +24,7 @@ func rotated_equal(a: PackedVector2Array, b: PackedVector2Array, ship: Vector2) 
 func run() -> void:
 	var canvas = CANVAS.new()
 	var ship := Vector2(300, 200)
-	var tail: float = CANVAS.WARP_TAIL_PX
+	var tail := 200.0
 	var half_ship: float = CANVAS.SHIP_SPRITE_HEIGHT * 0.5
 	var right: Array = canvas.call("_warp_hull_pieces", ship, Vector2.RIGHT, tail, 1.0)
 	var down: Array = canvas.call("_warp_hull_pieces", ship, Vector2.DOWN, tail, 1.0)
@@ -36,12 +37,20 @@ func run() -> void:
 		max_x = maxf(max_x, point.x)
 		min_x = minf(min_x, point.x)
 		max_off = maxf(max_off, absf(point.y - ship.y))
-	check(max_x > ship.x + half_ship and max_x <= ship.x + half_ship + 8.0, "Bug umschliesst die Schiffsnase knapp (%.1f px vor der Mitte, Nase bei %.1f)" % [max_x - ship.x, half_ship])
-	check(max_off <= 28.0 and max_off > half_ship * 0.75, "Huelle liegt eng ums Schiff, breiter als der Rumpf (halbe Breite %.1f px)" % max_off)
-	check(ship.x - min_x <= 140.0 and ship.x - min_x >= 80.0, "Schweif kurz (%.1f px hinter der Mitte)" % (ship.x - min_x))
+	var front_share := (max_x - ship.x) / (max_x - min_x)
+	check(front_share > 0.18 and front_share <= 0.25 and max_x > ship.x + half_ship, "Schiff sitzt im vorderen Viertel der Blase, Spitze vor der Nase (Anteil vor der Mitte %.2f)" % front_share)
+	check(is_equal_approx(max_off, CANVAS.warp_half_width_px(tail)) and absf(max_off * 2.0 / (max_x - min_x) - CANVAS.WARP_HULL_ASPECT * CANVAS.WARP_HULL_WIDEN) < 0.001, "Breite folgt der Vorlagenproportion (halbe Breite %.1f px)" % max_off)
+	check(is_equal_approx(ship.x - min_x, tail), "Schweif reicht genau tail hinter die Mitte (%.1f px)" % (ship.x - min_x))
 	check(rotated_equal(points, hull_points(down), ship), "Huelle dreht exakt mit der Flugrichtung")
 	var front_uvs: PackedVector2Array = right[2].uvs
-	check(is_equal_approx(front_uvs[1].x, 1.0) and is_equal_approx(front_uvs[0].x, CANVAS.WARP_SHIP_U), "Bug der Vorlage wird auf den knappen Bug gestaucht")
+	check(is_equal_approx(front_uvs[1].x, 1.0) and is_equal_approx(front_uvs[0].x, CANVAS.WARP_SHIP_U), "Bug zeigt den Bug der Vorlage ab der Schiffsmitte")
+	# Richtung entlang der gezeichneten Kurslinie (inklusive Spreizung und Neigung), nicht nur aus dem Kurswinkel
+	var route := {"phase": "quantum", "progress": 0.4, "heading": 0.0, "origin_position": [0.2, 0.3], "route_control": [0.55, 0.15], "route_destination": [0.8, 0.6]}
+	var along: Vector2 = canvas.call("route_screen_direction", route)
+	var chord: Vector2 = canvas.call("map_to_screen", GRID.route_point(Vector2(0.2, 0.3), Vector2(0.55, 0.15), Vector2(0.8, 0.6), 0.45)) - canvas.call("map_to_screen", GRID.route_point(Vector2(0.2, 0.3), Vector2(0.55, 0.15), Vector2(0.8, 0.6), 0.35))
+	check(along.is_normalized() and absf(along.angle_to(chord)) < 0.05, "Quantumflug: Richtung folgt der Kurslinie auf dem Bildschirm (Abweichung %.3f rad)" % absf(along.angle_to(chord)))
+	var parked: Vector2 = canvas.call("route_screen_direction", {"phase": "orbit", "heading": PI * 0.5})
+	check(parked.is_equal_approx(Vector2.DOWN), "Ohne Route: Richtung aus dem Kurswinkel")
 	var strip_r: Dictionary = canvas.call("_warp_strip", ship, Vector2.RIGHT, tail, 1.0, 1.0, 0.0)
 	var strip_d: Dictionary = canvas.call("_warp_strip", ship, Vector2.DOWN, tail, 1.0, 1.0, 0.0)
 	check(PackedVector2Array(strip_r.points).size() == PackedVector2Array(strip_r.uvs).size() and PackedVector2Array(strip_r.points).size() == PackedColorArray(strip_r.colors).size() and PackedVector2Array(strip_r.points).size() <= 32, "Stroemungsband: begrenzte Punktzahl, UVs und Farben passend")
