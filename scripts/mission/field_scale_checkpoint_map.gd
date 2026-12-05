@@ -7,13 +7,11 @@ const REFERENCES := {
 	"res://maps/satellite_crash_site.json": "res://data/reference/field_scale_legacy/satellite_crash_site.json",
 	"res://maps/trade_outpost.json": "res://data/reference/field_scale_legacy/trade_outpost.json",
 	"res://maps/windbruch_outpost.json": "res://data/reference/field_scale_legacy/windbruch_outpost.json",
-	"res://maps/Ground_Mission02_128x128.json": "res://data/reference/field_scale_legacy/Ground_Mission02_128x128.json",
 }
 const OUTPOST_FIELDS := ["walkable", "blocks_los", "cover_value", "object_height", "object_type_id", "height_level", "type_id", "surface_type"]
 const OUTPOST_REFERENCES := {
 	"res://maps/trade_outpost.json": "res://data/reference/field_scale_legacy/trade_before_outpost_sites.json",
 	"res://maps/windbruch_outpost.json": "res://data/reference/field_scale_legacy/windbruch_before_outpost_sites.json",
-	"res://maps/Ground_Mission02_128x128.json": "res://data/reference/field_scale_legacy/gm02_before_outpost_sites.json",
 }
 const STANDARD_PADS_KIND := "standard_landing_decks_previous"
 const STANDARD_PAD_REFERENCES := {
@@ -21,7 +19,6 @@ const STANDARD_PAD_REFERENCES := {
 	"res://maps/satellite_crash_site.json": "res://data/reference/field_scale_legacy/satellite_crash_site_before_standard_pads.json",
 	"res://maps/trade_outpost.json": "res://data/reference/field_scale_legacy/trade_outpost_before_standard_pads.json",
 	"res://maps/windbruch_outpost.json": "res://data/reference/field_scale_legacy/windbruch_outpost_before_standard_pads.json",
-	"res://maps/Ground_Mission02_128x128.json": "res://data/reference/field_scale_legacy/Ground_Mission02_128x128_before_standard_pads.json",
 }
 const GM01_MAP := "res://maps/Ground_Mission01_32x32.json"
 const GM01_PLATEAUS_KIND := "gm01_plateaus_previous"
@@ -36,7 +33,6 @@ const FIXTURES_REFERENCES := {
 	"res://maps/satellite_crash_site.json": "res://data/reference/field_scale_legacy/satellite_crash_site_before_field_fixtures.json",
 	"res://maps/trade_outpost.json": "res://data/reference/field_scale_legacy/trade_outpost_before_field_fixtures.json",
 	"res://maps/windbruch_outpost.json": "res://data/reference/field_scale_legacy/windbruch_outpost_before_field_fixtures.json",
-	"res://maps/Ground_Mission02_128x128.json": "res://data/reference/field_scale_legacy/Ground_Mission02_128x128_before_field_fixtures.json",
 }
 const ASCHENTAL_MAP := "res://maps/satellite_crash_site.json"
 const ASCHENTAL_PLATEAUS_KIND := "aschental_before_plateaus_3"
@@ -49,7 +45,6 @@ const ASCHENTAL_REFERENCE_FIELDS := ["walkable", "blocks_los", "cover_value", "o
 
 const PLANET_CLIFFS_KIND := "planet_before_plateau_paths"
 const PLANET_CLIFFS_REFERENCES := {
-	"res://maps/Ground_Mission02_128x128.json": "res://data/reference/field_scale_legacy/gm02_before_plateau_paths.json",
 	"res://maps/trade_outpost.json": "res://data/reference/field_scale_legacy/trade_outpost_before_plateau_paths.json",
 	"res://maps/windbruch_outpost.json": "res://data/reference/field_scale_legacy/windbruch_outpost_before_plateau_paths.json",
 }

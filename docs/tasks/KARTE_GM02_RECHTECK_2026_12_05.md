@@ -153,6 +153,54 @@ festhalten und nachher nur „nicht schlechter“ belegen. Ihre Felder (90,85) u
 4. Kulisse und Landschaftsring richten sich nach den Kartengrenzen. Das Bild prüft, dass sie dem Rechteck
    folgen.
 
+## Ergebnis Phase 2 (05.12.2026)
+
+- Umformung: `python tools/build_ground_mission02.py --reshape-offset` (idempotent; zweiter Lauf meldet „already odd-r“).
+  14192 Felder erhalten, 2192 neu, 2192 entfallen, 16384 gesamt. 13505 erhaltene Felder sind bytegleich. 687 Felder
+  in den Randbändern wurden neu bewertet: die alte Schrägkante q = 0/127 und die neue gerade Kante, jeweils < 8 Felder,
+  außer in geschützter Nähe zu Inhalten.
+- Befund während der Umsetzung: Ein Band nur an der alten Schrägkante reicht nicht. Erhaltene Felder an der neuen
+  Kante hatten keinen Randwall (166 von 248 erhöht), daher bekommt die neue Kante auf erhaltenen Feldern ebenfalls den
+  Generatorrand (danach 248 von 248).
+- Höhen: 0 (12082), 1 (22), 2 (3288), 4 (937), 6 (55). 32 Rampen unverändert. Neue Felsen haben kein `object_scale`
+  (Freigabe Dirigent).
+- Kartenhistorie (Freigabe Dirigent, Nutzerregel „neue Version, alte Spielstände verfallen“): GM02 ist aus den fünf
+  Tabellen in `scripts/mission/field_scale_checkpoint_map.gd` entfernt, die fünf GM02-Dateien unter
+  `data/reference/field_scale_legacy/` sind gelöscht. Stationen, Orbit und Übung standen dort nicht.
+  Geänderte Erwartung: `field_scale_regional_verifier`, `field_outpost_sites_verifier` und
+  `field_standard_pads_verifier` prüfen GM02 nicht mehr (vorher 25 GM02-Zeilen im Regionalprüfer, darunter zwei
+  Fingerabdrücke, die nach dem Umformen rot wurden).
+  `scripts/tools/place_regional_plateau_paths.py` nennt noch `gm02_before_plateau_paths.json` als Ziel einer einmaligen
+  Historie. Das ist durch den Fingerabdruck gesperrt und bleibt unverändert.
+
+Prüfer (headless, Import über Junction auf den Cache von basis-karte-rechteck):
+
+| Prüfer | vorher (alte Karte) | nachher |
+|---|---|---|
+| `ground_mission02_relay_ridge_verifier` (+5 Rechteck-/Nahtprüfungen) | 40/4 (3 neue Rechteckprüfungen rot; „Modelle vorhanden“ fehlte ohne Import) | 44/0 |
+| `field_scale_regional_verifier` | GM02-Fingerabdrücke rot nach Umformung, vor Historienentfernung | 61/0 |
+| `field_outpost_sites_verifier` | – | 18/0 |
+| `field_standard_pads_verifier` | – | 102/0 |
+| `outpost_blocking_verifier` | – | 130/0 |
+| `field_fixtures_verifier` | – | 116/0 |
+| `small_outposts_locations_verifier` | – | 118/0 |
+| `luftraum_satellit_probe` | – | 59/0 |
+| `task_413_terrain_theme_packs_ground_mission_variant` | 65/1 | 65/1 (vorbestehend: „Theme renders Nature ground visuals“, Altkarte) |
+| `n3_einsatzkarten_modelle_verifier` | 23/22 | 23/22 (vorbestehend, alle Karten; GM02-Sperrzahl 2384 → 2398 durch Felsen) |
+
+Nicht gelaufen: Anflugprüfer `air_arrival_circle`, `air_defense_approach_landing` und `approach_profile_flow`
+(L2, vorher rot, nicht Teil des Auftrags). Ihre Felder (90,85) und (81,86) sind erhalten.
+`editor_e1_eight_maps_load_verifier` lief ohne Import länger als 5 Minuten und wurde nicht wiederholt.
+
+Bildbelege (`scripts/tests/karte_gm02_rechteck_capture_probe.gd`, 1920×1080, Vulkan, Iso-Gier 45°) in
+`docs/tasks/karte_gm02_rechteck_2026_12_05/`:
+- `gm02_weit_vorher.png`: Parallelogramm mit 60°-Kanten quer zu den Gebäuden.
+- `gm02_weit_nachher.png`: ganze Karte herausgezoomt, Kartenkanten parallel zu den Gebäudekanten, Randwall rundum.
+- `gm02_rand_west_nachher.png`, `gm02_rand_ost_nachher.png`: Nahaufnahmen neu angesetzter Kanten. Das Gelände läuft
+  ohne Naht weiter, es gibt keine weißen oder pinken Flächen.
+- Befund außerhalb des Auftrags: An der Kartenkante zur Kulisse sind entlang der Hex-Treppe kleine helle Himmelsspalten
+  sichtbar (Kulisse/3D-Ansicht, nicht geändert).
+
 ## Lokale Prüfung
 
 Phase 2: Konverter laufen lassen, die Prüfer oben in kleinster Auswahl einzeln mit Ergebniszeilen,

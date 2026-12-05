@@ -9,6 +9,14 @@ so the scenario data/mission_scenarios/ground_mission02_128x128.json keeps
 working as it is.
 
 Run:  python3 tools/build_ground_mission02.py
+
+05.12.2026 (KARTE_GM02_RECHTECK): the map is an odd-r offset rectangle, plane x in [X0, X0 + 128),
+rows 0..127 (Iso view: edges parallel to the building edges). The shipped map carries later tool passes
+(pads, outpost sites, plateau paths), so it is reshaped in place, not rebuilt:
+      python3 tools/build_ground_mission02.py --reshape-offset
+keeps every existing cell byte-identical, re-evaluates only the rim bands (old slanted edges, new straight edges), fills the new cells
+with this generator's rules and is idempotent. The row offset comes from
+scripts/tools/reshape_homebase_offset_rows.py (shared converter, not copied).
 """
 import json
 import math
@@ -17,11 +25,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_windbruch_outpost as wb  # shared hex, noise, ramp and asset helpers
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts" / "tools"))
+import reshape_homebase_offset_rows as offset_rows  # shared odd-r row offset
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "maps" / "Ground_Mission02_128x128.json"
 LEGACY = ROOT / "maps" / "Ground_Mission02_128x128_legacy_theme_fixture.json"
 SIZE = 128
+X0 = 40          # first offset column: plane x in [40, 168) holds every authored point with 12+ cells to spare
 SQ3H = wb.SQ3H
 DIRS = wb.DIRS
 plane, cell_at, fbm, blob, dist = wb.plane, wb.cell_at, wb.fbm, wb.blob, wb.dist_to_polyline
@@ -104,8 +115,13 @@ PROPS = [
 ]
 
 
+def cells():
+    return [(q, r) for r in range(SIZE) for q in offset_rows.offset_q_range(r, X0, SIZE)]
+
+
 def border(q: int, r: int) -> int:
-    return min(q, SIZE - 1 - q, r, SIZE - 1 - r)
+    col = q + r // 2 - X0                                  # odd-r offset column
+    return min(col, SIZE - 1 - col, r, SIZE - 1 - r)
 
 
 def design_level(q: int, r: int) -> int:
@@ -148,7 +164,7 @@ def main() -> None:
 
     points = {name: marker_plane(m) for name, m in markers.items()}
     patrols = {name: [marker_plane(p) for p in pts] for name, pts in legacy["patrol_paths"].items()}
-    levels = {(q, r): design_level(q, r) for r in range(SIZE) for q in range(SIZE)}
+    levels = {cell: design_level(*cell) for cell in cells()}
     # every authored point stands on flat ground of its surroundings
     for name, (x, z) in list(points.items()) + [(k, p) for k, pts in patrols.items() for p in pts]:
         c = cell_at(x, z)
@@ -331,5 +347,101 @@ def main() -> None:
         print("marker", name, cell_at(x, z), "level", levels[cell_at(x, z)])
 
 
+# ------------------------------------------------------------ odd-r reshape of the shipped map
+OLD_RIM_BAND = 8          # old slanted edges q = 0 / q = 127: the generator's rim reaches at most 7 cells
+PROTECT = 2               # hex steps kept untouched around authored content
+
+
+def rock_fields(cell):
+    """Generator rock rule without object_scale: model sizes are kept centrally (Modellgroessen zentral)."""
+    return {"walkable": False, "blocks_los": True, "cover_value": 55, "object_height": 2,
+            "object_type_id": "glut_sandstone_04", "object_rotation_degrees": int(wb._hash(cell[0], cell[1], 173) * 360)}
+
+
+def authored_cells(data, old):
+    """Cells of markers, patrol points, pads, roads, ramps and placed structures, grown by PROTECT steps."""
+    def marker_cell(m):
+        return cell_at(m["x"] / 128.0 + m["y"] / 64.0, m["y"] / 64.0 - m["x"] / 128.0)
+    seed = {marker_cell(m) for m in data["markers"].values()}
+    seed |= {marker_cell(p) for pts in data["patrol_paths"].values() for p in pts}
+    for cell, t in old.items():
+        x, z = plane(*cell)
+        if t["surface_type"] == "road" or t["ramp_direction"] >= 0 or t.get("object_type_id", "") not in ("", "glut_sandstone_04"):
+            seed.add(cell)
+        for pad in data["place_presentation"].get("pads", []):
+            (px, pz), (sx, sz) = pad["center"], pad["size"]
+            if abs(x - px) <= sx * 0.5 + 1.0 and abs(z - pz) <= sz * 0.5 + 1.0:
+                seed.add(cell)
+    grown = set(seed)
+    for _ in range(PROTECT):
+        grown |= {(q + dq, r + dr) for q, r in grown for dq, dr in DIRS}
+    return grown
+
+
+def reshape_offset() -> None:
+    data = offset_rows.load_json(OUT)
+    if offset_rows.is_offset_layout(data):
+        print("GM02 already odd-r offset rows")
+        return
+    wb.ORIGIN = (0.0, 0.0)
+    old = {offset_rows.tile_key(t): t for t in data["tiles"]}
+    target = set(cells())
+    protected = authored_cells(data, old)
+    # old slanted rim (q = 0 / 127) goes, the rim along the new straight edges comes, on kept cells too
+    band = {c for c in old if c in target and min(min(c[0], SIZE - 1 - c[0]), border(*c)) < OLD_RIM_BAND and c not in protected}
+    fresh = target - set(old)
+    rework = band | fresh
+    levels = {c: old[c]["height_level"] for c in target if c in old}
+    levels.update({c: design_level(*c) for c in rework})
+    for _ in range(3):                                   # no one-cell needles or pits, as in main()
+        for c in sorted(rework):
+            around = [levels.get((c[0] + dq, c[1] + dr), levels[c]) for dq, dr in DIRS]
+            if sum(1 for v in around if v == levels[c]) <= 1:
+                levels[c] = max(set(around), key=around.count)
+    solid = {c for c, t in old.items() if t.get("object_type_id", "") not in ("", "glut_sandstone_04")}
+    near_solid = {(q + dq, r + dr) for (q, r) in solid for dq in range(-1, 2) for dr in range(-1, 2)}
+
+    def generated(c):
+        lv = levels[c]
+        x, z = plane(*c)
+        surface = "ground"
+        if lv >= 2 and fbm(x * 0.2, z * 0.2, 131) > 0.05:
+            surface = "rock"
+        if lv == 0 and dist(x, z, RIVERBED) < 2.2 + 0.8 * fbm(x * 0.15, z * 0.15, 137):
+            surface = "sand"
+        if lv == 0 and fbm(x * 0.035, z * 0.035, 271) > 0.6:
+            surface = "sand"
+        tile = {"grid_position": {"x": c[0], "y": c[1]}, "type_id": "ground_flat", "height_level": lv,
+                "surface_type": surface, "edge_type": "cliff", "ramp_direction": -1,
+                "walkable": True, "blocks_los": False, "cover_value": 0}
+        chance = 0.5 if wb.value_noise(x * 0.31, z * 0.31, 151) > 0.8 else 0.0
+        if any(levels.get((c[0] + dq, c[1] + dr), lv) >= lv + 2 for dq, dr in DIRS):
+            chance = max(chance, 0.10)
+        if surface == "sand":
+            chance *= 0.35
+        if c not in protected and c not in near_solid and wb._hash(c[0], c[1], 163) < chance:
+            tile.update(rock_fields(c))
+        return tile
+
+    def same(a, b):
+        keys = ("height_level", "surface_type", "walkable", "object_type_id")
+        return all(a.get(k) == b.get(k) for k in keys)
+
+    replaced = 0
+    for i, t in enumerate(data["tiles"]):
+        c = offset_rows.tile_key(t)
+        if c in band:
+            new = generated(c)
+            if not same(new, t):
+                data["tiles"][i] = new
+                replaced += 1
+    tiles, stats = offset_rows.reshape_rows(data["tiles"], X0, 0, SIZE, SIZE, lambda q, r: generated((q, r)))
+    data["tiles"] = tiles
+    offset_rows.mark_offset_layout(data, X0, 0, SIZE, SIZE)
+    data["place_world"]["reshape"] = "KARTE_GM02_RECHTECK_2026_12_05: Parallelogramm -> versetzte Zeilen, Bestandsfelder unveraendert, alter Schraegrand neu bewertet"
+    offset_rows.save_json(OUT, data)
+    print("GM02 odd-r", stats, "band", len(band), "band cells re-evaluated", replaced, "protected", len(protected))
+
+
 if __name__ == "__main__":
-    main()
+    reshape_offset() if "--reshape-offset" in sys.argv else main()

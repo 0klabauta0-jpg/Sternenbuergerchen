@@ -38,7 +38,8 @@ func run() -> void:
 		if TILE.is_explicit_ramp(tile): ramps += 1
 		if String(tile.object_type_id) == "frontier_scene_solid": solids += 1
 		if String(tile.type_id).begins_with("station_set") or String(tile.type_id).begins_with("modular_") or String(tile.object_type_id).begins_with("station_set"): station_block += 1
-	check(ramps == 32, "four existing ramps and two new two-lane cliff paths retain 32 ramp cells")
+	_check_offset_rectangle(map, by_cell)
+	check(ramps == 32,"four existing ramps and two new two-lane cliff paths retain 32 ramp cells")
 	check(solids > 40, "buildings and large props reserve blocked cells")
 	check(station_block == 0, "the old station-floor block is gone")
 	for marker_id in ["spawn_alpha", "spawn_bravo", "objective_point", "objective_ridge_aa", "spawn_enemy_defense", "spawn_enemy_patrol", "spawn_enemy_air_defense"]:
@@ -117,6 +118,60 @@ func run() -> void:
 	check(PackedStringArray(scenario.call("get_enemy_ids")).size() == 12 and Array(scenario.enemy_groups).size() == 3, "twelve enemies in three groups")
 	print("GROUND_MISSION02_RELAY_RIDGE passed=%d failed=%d" % [passed, failed])
 	quit(0 if failed == 0 else 1)
+
+
+## KARTE_GM02_RECHTECK 05.12.2026: odd-r offset rectangle, plane x in [40, 168), rows 0..127.
+## In the Iso view its edges run parallel to the building edges.
+func _check_offset_rectangle(map, by_cell: Dictionary) -> void:
+	const X0 := 40
+	var rows_ok := true
+	var max_level := 0
+	for r in range(128):
+		for col in range(128):
+			rows_ok = rows_ok and by_cell.has(Vector2i(X0 - floori(r / 2.0) + col, r))
+	for tile in by_cell.values():
+		max_level = maxi(max_level, int(tile.height_level))
+	check(rows_ok and by_cell.size() == 128 * 128, "every row r holds exactly q = 40 - floor(r/2) .. +127, no cell twice or lost")
+	check(max_level <= 6, "heights stay within 0..6 (max %d)" % max_level)
+	var inside := func(p: Vector2) -> bool: return p.x >= X0 - 0.5 and p.x < X0 + 127.5 and p.y >= 0.0 and p.y <= 0.5 * HEX.SQRT_THREE * 127.0
+	var outside: Array = []
+	for marker_id: String in map.get_marker_ids():
+		if not inside.call(_plane_of_world(map, map.get_marker_position(marker_id))): outside.append(marker_id)
+	for route_id: String in map.get_patrol_paths():
+		for point in map.get_patrol_path(route_id):
+			if not inside.call(_plane_of_world(map, Vector2(point.x, point.y) if point is Dictionary else point)): outside.append(route_id)
+	var presentation: Dictionary = map.get_place_presentation()
+	for prop: Dictionary in presentation.get("props", []):
+		if not inside.call(Vector2(float(prop.center[0]), float(prop.center[1]))): outside.append(String(prop.asset))
+	for pad: Dictionary in presentation.get("pads", []):
+		var half := Vector2(float(pad.size[0]), float(pad.size[1])) * 0.5
+		var c := Vector2(float(pad.center[0]), float(pad.center[1]))
+		if not (inside.call(c - half) and inside.call(c + half)): outside.append(String(pad.id))
+	check(outside.is_empty(), "markers, patrol points, props and pads lie inside the rectangle " + str(outside))
+	# Seam: the old slanted edges (q = 0 / q = 127) no longer carry a rim wall; the new straight edges do.
+	var old_edge := 0
+	var old_raised := 0
+	var new_edge := 0
+	var new_raised := 0
+	for cell: Vector2i in by_cell:
+		var col := cell.x + floori(cell.y / 2.0) - X0
+		var border := mini(mini(col, 127 - col), mini(cell.y, 127 - cell.y))
+		if (cell.x == 0 or cell.x == 127) and border >= 8:
+			old_edge += 1
+			old_raised += 1 if int(by_cell[cell].height_level) > 0 else 0
+		if (col == 0 or col == 127) and cell.y >= 2 and cell.y <= 125:
+			new_edge += 1
+			new_raised += 1 if int(by_cell[cell].height_level) >= 2 else 0
+	check(old_edge > 40 and old_raised * 4 < old_edge, "no rim ridge left along the old slanted edges (%d of %d raised)" % [old_raised, old_edge])
+	check(new_edge > 200 and new_raised == new_edge, "rim wall follows the new straight edges (%d of %d raised)" % [new_raised, new_edge])
+
+
+func _plane_of_world(map, world: Vector2) -> Vector2:
+	var origin: Vector2 = map.get_grid_origin()
+	var size: Dictionary = map.get_tile_size()
+	var a: float = (world.x - origin.x) / float(size.half_width)
+	var b: float = (world.y - origin.y) / float(size.half_height)
+	return Vector2((a + b) * 0.5, (b - a) * 0.5)
 
 
 func _tile_at_world(map, by_cell: Dictionary, world: Vector2):
