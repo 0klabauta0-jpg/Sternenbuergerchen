@@ -23,6 +23,12 @@ scripts/tools/reshape_homebase_offset_rows.py (shared converter, not copied).
 Idempotent (place_world.landing_sites). Sites and crest are placed relative to Hagel's authored cell, never to the
 map edge. The result lives in place_presentation.air_defense_landing_sites (absolute cell + plane centre, read by the
 verifiers): a later pass that shifts the content (resize) must shift these entries with props, pads and markers.
+
+05.12.2026 (GM02_WACHSEN_512X256): the map grows to the regional size 512 x 256 (odd-r, columns -152..359, rows
+-64..191), around the outside only, no shift, again in place:
+      python3 tools/build_ground_mission02.py --grow-512x256
+Run order of the shipped map: main -> --reshape-offset -> --landing-sites -> --grow-512x256 (a plain rebuild loses
+the decks, outposts, L2 sites and the grown country).
 """
 import json
 import math
@@ -39,6 +45,11 @@ OUT = ROOT / "maps" / "Ground_Mission02_128x128.json"
 LEGACY = ROOT / "maps" / "Ground_Mission02_128x128_legacy_theme_fixture.json"
 SIZE = 128
 X0 = 40          # first offset column: plane x in [40, 168) holds every authored point with 12+ cells to spare
+# Offset rectangles (first column, first row, columns, rows). GRID is the one border() and cells() work on; the in-place
+# passes set it from the map they read (use_grid_of), so each pass sees the rim of the map as it stands.
+OLD_GRID = (X0, 0, SIZE, SIZE)                     # 05.12.2026 KARTE_GM02_RECHTECK
+GROWN_GRID = (X0 - 192, -64, 512, 256)             # 05.12.2026 GM02_WACHSEN_512X256: old content centred, no shift
+GRID = GROWN_GRID
 SQ3H = wb.SQ3H
 DIRS = wb.DIRS
 plane, cell_at, fbm, blob, dist = wb.plane, wb.cell_at, wb.fbm, wb.blob, wb.dist_to_polyline
@@ -121,13 +132,26 @@ PROPS = [
 ]
 
 
-def cells():
-    return [(q, r) for r in range(SIZE) for q in offset_rows.offset_q_range(r, X0, SIZE)]
+def cells(grid=None):
+    col_min, row_min, cols, rows = grid or GRID
+    return [(q, r) for r in range(row_min, row_min + rows) for q in offset_rows.offset_q_range(r, col_min, cols)]
 
 
-def border(q: int, r: int) -> int:
-    col = q + r // 2 - X0                                  # odd-r offset column
-    return min(col, SIZE - 1 - col, r, SIZE - 1 - r)
+def border(q: int, r: int, grid=None) -> int:
+    col_min, row_min, cols, rows = grid or GRID
+    col = q + r // 2 - col_min                             # odd-r offset column
+    row = r - row_min
+    return min(col, cols - 1 - col, row, rows - 1 - row)
+
+
+def use_grid_of(data) -> None:
+    """Set GRID to the offset rectangle the map declares (parallelogram maps: the first rectangle)."""
+    global GRID
+    world = data.get("place_world", {})
+    if world.get("layout") == "odd_r_offset":
+        GRID = (world["offset_min"][0], world["offset_min"][1], world["offset_size"][0], world["offset_size"][1])
+    else:
+        GRID = OLD_GRID
 
 
 def design_level(q: int, r: int) -> int:
@@ -333,7 +357,7 @@ def main() -> None:
 
     data = {
         "tactical_grid_rules": "hex_tactical_v1", "grid_topology": "hex_axial_v1", "map_name": legacy["map_name"],
-        "mission_slot_count": legacy["mission_slot_count"], "grid_origin": {"x": 0, "y": 0}, "grid_size": {"x": SIZE, "y": SIZE},
+        "mission_slot_count": legacy["mission_slot_count"], "grid_origin": {"x": 0, "y": 0}, "grid_size": {"x": GRID[2], "y": GRID[3]},
         "tile_size": legacy["tile_size"], "terrain_visual_theme_id": "frontier_illustrated_v1",
         "regional_height_step": 0.75, "regional_terrain_version": 3, "terrain_height_rules": "explicit_hex_ramps_v1",
         "place_world": {"id": "relay_ridge", "kind": "frontier_mission_map", "version": 2, "seed": "mission:gm02-relay-ridge"},
@@ -389,9 +413,10 @@ def reshape_offset() -> None:
     if offset_rows.is_offset_layout(data):
         print("GM02 already odd-r offset rows")
         return
+    use_grid_of(data)
     wb.ORIGIN = (0.0, 0.0)
     old = {offset_rows.tile_key(t): t for t in data["tiles"]}
-    target = set(cells())
+    target = set(cells(OLD_GRID))
     protected = authored_cells(data, old)
     # old slanted rim (q = 0 / 127) goes, the rim along the new straight edges comes, on kept cells too
     band = {c for c in old if c in target and min(min(c[0], SIZE - 1 - c[0]), border(*c)) < OLD_RIM_BAND and c not in protected}
@@ -441,9 +466,9 @@ def reshape_offset() -> None:
             if not same(new, t):
                 data["tiles"][i] = new
                 replaced += 1
-    tiles, stats = offset_rows.reshape_rows(data["tiles"], X0, 0, SIZE, SIZE, lambda q, r: generated((q, r)))
+    tiles, stats = offset_rows.reshape_rows(data["tiles"], *OLD_GRID, lambda q, r: generated((q, r)))
     data["tiles"] = tiles
-    offset_rows.mark_offset_layout(data, X0, 0, SIZE, SIZE)
+    offset_rows.mark_offset_layout(data, *OLD_GRID)
     data["place_world"]["reshape"] = "KARTE_GM02_RECHTECK_2026_12_05: Parallelogramm -> versetzte Zeilen, Bestandsfelder unveraendert, alter Schraegrand neu bewertet"
     offset_rows.save_json(OUT, data)
     print("GM02 odd-r", stats, "band", len(band), "band cells re-evaluated", replaced, "protected", len(protected))
@@ -529,6 +554,7 @@ def landing_sites() -> None:
     if data["place_world"].get("landing_sites"):
         print("GM02 landing sites already built")
         return
+    use_grid_of(data)
     wb.ORIGIN = (0.0, 0.0)
     tiles = {offset_rows.tile_key(t): t for t in data["tiles"]}
     props = data["place_presentation"]["props"]
@@ -661,10 +687,265 @@ def landing_sites() -> None:
         print("  moved", props[i]["asset"], props[i]["center"])
 
 
+# ------------------------------------------------------------ GM02_WACHSEN_512X256: grow to the regional size
+# Task docs/tasks/GM02_WACHSEN_512X256_2026_12_05.md. Run once on the shipped map (idempotent, place_world.grow):
+#       python3 tools/build_ground_mission02.py --grow-512x256
+# The map grows around the outside only: the 128 x 128 rectangle (columns 40..167, rows 0..127) sits in the middle of the
+# 512 x 256 one (columns -152..359, rows -64..191). Axial cells and plane points stay, so markers, pads, props and
+# place_presentation.air_defense_landing_sites keep their values. Kept cells are byte-identical, except the old rim band
+# (the generator's rim wall along the old 128 edges, < OLD_RIM_BAND cells), which is re-evaluated like the new cells
+# unless it lies next to authored content, an L2 landing site or the L2 crest.
+GROW_BAND = OLD_RIM_BAND
+# The dry riverbed runs on past the old map in both directions.
+RIVERBED_GROWN = [(-70, -52), (-20, -26), (8, -4)] + RIVERBED + [(122, 136), (140, 160), (176, 196)]
+# Highlands of the new country: large-scale noise, kept away from the old core so its plains and approaches stay open.
+HIGHLAND = ((0.29, 2), (0.41, 4), (0.53, 6))
+CORE_FADE = 14            # cells outside the old rectangle over which the highlands fade in
+# Wreck fields in the new country, cloned from props of the map (same model, scale, rotation and footprint):
+# (name, wanted plane point, [(asset, plane offset)])
+WRECK_FIELDS = [
+    ("wrackfeld_nord", (176.0, -14.0), [("wreck_wing", (0.0, 0.0)), ("wreck_engine", (4.5, 3.0)), ("crates", (-3.5, 3.5))]),
+    ("wrackfeld_ost", (206.0, 46.0), [("wreck_engine", (0.0, 0.0)), ("container_petrol", (4.0, -3.0)), ("barrels", (-3.0, 2.5))]),
+    ("wrackfeld_west", (8.0, 96.0), [("wreck_wing", (0.0, 0.0)), ("container_stack", (-5.0, 2.5)), ("crates", (3.5, 3.0))]),
+]
+# The red patrol's outer loop: from its spawn down the north ramp, out over the new north and east country, back to the
+# plateau and on along the old ground route towards the west deck. Wanted plane points; each snaps to the nearest cell
+# that is reachable from the landing field.
+OUTER_ROUTE_ID = "aussenkamm_route"
+OUTER_ROUTE = [(128.0, 55.4), (126.0, 30.0), (150.0, -6.0), (180.0, -22.0), (206.0, 6.0), (204.0, 40.0), (178.0, 56.0),
+               (128.0, 55.4)]
+
+
+def outer_level(c) -> int:
+    """Generator level for a cell of the grown map: core landforms and rim (design_level) plus the new highlands."""
+    q, r = c
+    x, z = plane(q, r)
+    level = design_level(q, r)
+    col = q + r // 2
+    outside = max(OLD_GRID[0] - col, col - (OLD_GRID[0] + OLD_GRID[2] - 1), OLD_GRID[1] - r, r - (OLD_GRID[1] + OLD_GRID[3] - 1), 0)
+    n = fbm(x * 0.022, z * 0.022, 401) - 0.03 * max(0, CORE_FADE - outside)
+    for threshold, lv in HIGHLAND:
+        if n > threshold and (lv < 6 or fbm(x * 0.05, z * 0.05, 409) > 0.15):
+            level = max(level, lv)
+    edge = border(q, r)
+    if edge >= 2 and dist(x, z, RIVERBED_GROWN) < 2.6 + 0.9 * fbm(x * 0.11, z * 0.11, 397) and blob(x, z, *PLATEAU, 311) <= 0.0:
+        level = 0
+    return level
+
+
+def generated_tile(c, levels, no_rock):
+    """New cell after the generator's surface and rock rules (rocks without object_scale, as in reshape_offset)."""
+    lv = levels[c]
+    x, z = plane(*c)
+    surface = "ground"
+    if lv >= 2 and fbm(x * 0.2, z * 0.2, 131) > 0.05:
+        surface = "rock"
+    if lv == 0 and dist(x, z, RIVERBED_GROWN) < 2.2 + 0.8 * fbm(x * 0.15, z * 0.15, 137):
+        surface = "sand"
+    if lv == 0 and fbm(x * 0.035, z * 0.035, 271) > 0.6:
+        surface = "sand"
+    tile = {"grid_position": {"x": c[0], "y": c[1]}, "type_id": "ground_flat", "height_level": lv,
+            "surface_type": surface, "edge_type": "cliff", "ramp_direction": -1,
+            "walkable": True, "blocks_los": False, "cover_value": 0}
+    chance = 0.5 if wb.value_noise(x * 0.31, z * 0.31, 151) > 0.8 else 0.0
+    if any(levels.get((c[0] + dq, c[1] + dr), lv) >= lv + 2 for dq, dr in DIRS):
+        chance = max(chance, 0.10)
+    if surface == "sand":
+        chance *= 0.35
+    if c not in no_rock and wb._hash(c[0], c[1], 163) < chance:
+        tile.update(rock_fields(c))
+    return tile
+
+
+def walk_reach(tiles, start):
+    """Cells reachable on foot from start with the explicit ramp step rule (as main())."""
+    def endpoint(tile, neighbour):
+        if tile["ramp_direction"] < 0:
+            return float(tile["height_level"])
+        dq, dr = DIRS[tile["ramp_direction"]]
+        delta = (neighbour[0] - tile["grid_position"]["x"], neighbour[1] - tile["grid_position"]["y"])
+        return tile["height_level"] + (1.0 if delta == (dq, dr) else 0.0 if delta == (-dq, -dr) else 0.5)
+    seen, queue = {start}, [start]
+    while queue:
+        cur = queue.pop()
+        for dq, dr in DIRS:
+            nxt = (cur[0] + dq, cur[1] + dr)
+            t = tiles.get(nxt)
+            if nxt in seen or t is None or not t["walkable"]:
+                continue
+            if abs(endpoint(tiles[cur], nxt) - endpoint(t, cur)) < 1e-6:
+                seen.add(nxt)
+                queue.append(nxt)
+    return seen
+
+
+def marker_plane_of(m):
+    return m["x"] / 128.0 + m["y"] / 64.0, m["y"] / 64.0 - m["x"] / 128.0
+
+
+def grow_512x256() -> None:
+    data = offset_rows.load_json(OUT)
+    if data["place_world"].get("grow"):
+        print("GM02 already grown to 512 x 256")
+        return
+    if not offset_rows.is_offset_layout(data) or tuple(data["place_world"]["offset_size"]) != (SIZE, SIZE):
+        raise SystemExit("grow expects the 128 x 128 odd-r map (run --reshape-offset first)")
+    use_grid_of(data)
+    old_grid = GRID
+    wb.ORIGIN = (0.0, 0.0)
+    old = {offset_rows.tile_key(t): t for t in data["tiles"]}
+    presentation = data["place_presentation"]
+    protected = authored_cells(data, old)
+    for site in presentation.get("air_defense_landing_sites", []):      # L2 clearings and the crest stay as built
+        protected |= site_cells(tuple(site["cell"]))
+    anchor = None
+    for p in presentation["props"]:
+        if p["asset"] == "hagel":
+            anchor = cell_at(*p["center"])
+    hq, hr = anchor
+    hagel_from = (hq - BATTERY_MOVES["hagel"][0], hr - BATTERY_MOVES["hagel"][1])
+    ax, az = plane(*hagel_from)
+    (x0, x1), (z0, z1) = [(lo + base, hi + base) for (lo, hi), base in zip(CREST_BOX, (ax, az))]
+    crest = {c for c in old if x0 - 1.0 <= plane(*c)[0] <= x1 + 1.0 and z0 - 1.0 <= plane(*c)[1] <= z1 + 1.0}
+    protected |= crest
+    band = {c for c in old if border(*c, old_grid) < GROW_BAND and c not in protected}
+    globals()["GRID"] = GROWN_GRID
+    target = set(cells())
+    fresh = target - set(old)
+    rework = band | fresh
+    levels = {c: old[c]["height_level"] for c in old}
+    levels.update({c: outer_level(c) for c in rework})
+    for _ in range(3):                                   # no one-cell needles or pits, as in main()
+        for c in sorted(rework):
+            around = [levels.get((c[0] + dq, c[1] + dr), levels[c]) for dq, dr in DIRS]
+            if sum(1 for v in around if v == levels[c]) <= 1:
+                levels[c] = max(set(around), key=around.count)
+    solid = {c for c, t in old.items() if t.get("object_type_id", "") not in ("", "glut_sandstone_04")}
+    no_rock = protected | {(q + dq, r + dr) for (q, r) in solid for dq in range(-1, 2) for dr in range(-1, 2)}
+
+    def same(a, b):
+        return all(a.get(k) == b.get(k) for k in ("height_level", "surface_type", "walkable", "object_type_id"))
+
+    replaced = 0
+    for c in band:
+        new = generated_tile(c, levels, no_rock)
+        if not same(new, old[c]):
+            old[c] = new
+            replaced += 1
+    tiles = {c: old[c] if c in old else generated_tile(c, levels, no_rock) for c in target}
+
+    # wreck fields: clone the footprint of a prop of the map at a free level-0 spot
+    owned = prop_cells(data, {c: t for c, t in tiles.items()})
+    markers = {cell_at(*marker_plane_of(m)) for m in data["markers"].values()}
+    route = {c for c, t in tiles.items() if t["surface_type"] in ("road",) or t["ramp_direction"] >= 0}
+    taken = {c for c, t in tiles.items() if t.get("object_type_id")}
+
+    def free(cells_):
+        for c in cells_:
+            t = tiles.get(c)
+            if t is None or t["height_level"] != 0 or c in route or c in markers or border(*c) < 4 or c in old_grid_cells:
+                return False
+            for dq, dr in DIRS + [(0, 0)]:
+                n = (c[0] + dq, c[1] + dr)
+                if n in taken and tiles[n].get("object_type_id") != "glut_sandstone_04" or n in tiles and tiles[n]["height_level"] != 0:
+                    return False
+        return True
+
+    old_grid_cells = set(cells(old_grid))
+    templates = {}
+    for i, p in enumerate(presentation["props"]):
+        if p["asset"] not in templates and owned[i] and p["elevation"] == 0.0:
+            templates[p["asset"]] = i
+    added_props = []
+    options = sorted(((dq, dr) for dq in range(-30, 31) for dr in range(-30, 31)), key=lambda o: (hex_distance((0, 0), o), o))
+    for name, (wx, wz), pieces in WRECK_FIELDS:
+        for asset, (px, pz) in pieces:
+            i = templates[asset]
+            src = presentation["props"][i]
+            tq, tr = cell_at(*src["center"])
+            want = cell_at(wx + px, wz + pz)
+            for o in options:
+                off = (want[0] + o[0] - tq, want[1] + o[1] - tr)
+                cs = {(q + off[0], r + off[1]) for q, r in owned[i]}
+                if free(cs):
+                    break
+            else:
+                raise SystemExit("no free spot for %s in %s" % (asset, name))
+            for c in cs:
+                tmpl = old[(c[0] - off[0], c[1] - off[1])]
+                t = tiles[c]
+                for key in ("walkable", "blocks_los", "cover_value", "object_height", "object_type_id", "object_rotation_degrees", "object_scale"):
+                    if key in tmpl:
+                        t[key] = tmpl[key]
+                    else:
+                        t.pop(key, None)
+            for q, r in cs:                                  # one free ring around the piece: rocks give way
+                for dq, dr in DIRS + [(0, 0)]:
+                    n = (q + dq, r + dr)
+                    taken.add(n)
+                    t = tiles.get(n)
+                    if n not in cs and t is not None and t.get("object_type_id") == "glut_sandstone_04":
+                        for key in ("object_height", "object_type_id", "object_rotation_degrees", "object_scale"):
+                            t.pop(key, None)
+                        t.update({"walkable": True, "blocks_los": False, "cover_value": 0})
+            dx, dz = plane(*off)
+            clone = dict(src)
+            clone["center"] = [round(src["center"][0] + dx, 7), round(src["center"][1] + dz, 7)]
+            clone["site"] = name
+            added_props.append(clone)
+    presentation["props"].extend(added_props)
+
+    # reachability from the landing field; the outer patrol route snaps to reachable level-0 cells
+    start = cell_at(*marker_plane_of(data["markers"]["spawn_alpha"]))
+    seen = walk_reach(tiles, start)
+    route_points = []
+    for wx, wz in OUTER_ROUTE:
+        want = cell_at(wx, wz)
+        if want in seen:
+            best = want
+        else:
+            best = min((c for c in seen if hex_distance(c, want) <= 20 and tiles[c]["height_level"] in (0, 2)),
+                       key=lambda c: (hex_distance(c, want), c), default=None)
+        if best is None:
+            raise SystemExit("outer route point %s has no reachable cell" % ((wx, wz),))
+        x, z = plane(*best)
+        wxp, wyp = world_of_plane(x, z)
+        route_points.append({"x": round(wxp, 6), "y": round(wyp, 6)})
+    route_points += [dict(pt) for pt in data["patrol_paths"]["ground_patrol_route"][1:]]   # then the old ground loop
+    data["patrol_paths"][OUTER_ROUTE_ID] = route_points
+    problems = []
+    for name, m in data["markers"].items():
+        if cell_at(*marker_plane_of(m)) not in seen:
+            problems.append("marker %s unreachable" % name)
+    for name, pts in data["patrol_paths"].items():
+        for pt in pts:
+            if cell_at(*marker_plane_of(pt)) not in seen:
+                problems.append("patrol %s point %s unreachable" % (name, pt))
+    for site in presentation.get("air_defense_landing_sites", []):
+        if tuple(site["cell"]) not in seen:
+            problems.append("landing site %s unreachable" % site["id"])
+    if problems:
+        raise SystemExit("\n".join(problems))
+
+    ordered = [tiles[c] for c in sorted(tiles, key=lambda c: (c[1], c[0] + c[1] // 2))]
+    data["tiles"] = ordered
+    offset_rows.mark_offset_layout(data, *GROWN_GRID)
+    data["place_world"]["grow"] = "GM02_WACHSEN_512X256 2026-12-05: 128x128 -> 512x256 aussen herum, ohne Verschiebung"
+    offset_rows.save_json(OUT, data)
+    counts = {}
+    for t in ordered:
+        counts[t["height_level"]] = counts.get(t["height_level"], 0) + 1
+    print("GM02 grown", len(ordered), "fresh", len(fresh), "band", len(band), "band re-evaluated", replaced,
+          "protected", len(protected), "levels", dict(sorted(counts.items())), "reachable", len(seen),
+          "wreck props", len(added_props), "route", [cell_at(*marker_plane_of(p)) for p in route_points])
+
+
 if __name__ == "__main__":
     if "--reshape-offset" in sys.argv:
         reshape_offset()
     elif "--landing-sites" in sys.argv:
         landing_sites()
+    elif "--grow-512x256" in sys.argv:
+        grow_512x256()
     else:
         main()

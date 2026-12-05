@@ -125,6 +125,7 @@
 	"mission_slot_count_override": 12,
 	"notes": [
 		"128x128 Ground Mission variant derived from Ground_Mission01_32x32 authoring shape.",
+		"05.12.2026 GM02_WACHSEN_512X256: map grown to a 512x256 odd-r rectangle; the red patrol walks the outer loop aussenkamm_route.",
 		"Uses terrain_visual_theme_id ground_mission_mixed_v1 for visual-only Nature/Station/Modular ground variety."
 	],
 	"objective": {
@@ -135,7 +136,7 @@
 		{
 			"binding_id": "red_patrol_team_route",
 			"mode": "pre_contact",
-			"patrol_path_id": "ground_patrol_route",
+			"patrol_path_id": "aussenkamm_route",
 			"target_id": "spawn_enemy_patrol"
 		},
 		{

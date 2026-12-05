@@ -12795,3 +12795,15 @@ Task `docs/tasks/HAUPTMENUE_LESBARKEIT_GEFECHT_FELD_2026_12_05.md`, Zweig `claud
 - Ehrlich: Im Normalflug gibt es keine Gelände-Deckung (keine Sichtlinie im Pfad „normal“). Der Unterschied kommt dort von Entfernung, Richtung und Würfel. Feste Seeds: craft_a über die Batterie (SE) in Stelle 1 bricht ab (Rumpf 30 %), Stelle 2 landet normal aus allen Richtungen.
 - Prüfer: `gm02_flak_landing_sites_verifier` 13/0 (neu, 1 s), `air_defense_approach_landing_verifier` 26/0 (vorher 14/12), `approach_profile_flow_verifier` 40/0 (vorher 22/5), `air_arrival_circle_verifier` Teil 1–2b 160/0 (vorher 8 rot; Teil 3 läuft wie vorher über 280 s), `air_defense_approach_plan_verifier` 56/0 (vorher 55/1), `approach_profile_rules_verifier` 76/4 (vorher 73/7; Rest: (a) feste Prüfsummen „GM02 corner“).
 - Bildbeleg über `scripts/tests/gm02_flak_landing_sites_capture_probe.gd` (1920x1080). Task: `docs/tasks/LOBBY_LANDEPRUEFUNG_2026_12_05.md`, Abschnitt L2.
+
+## GM02 Relaisgrat wächst auf 512×256 (05.12.2026)
+- Generator `tools/build_ground_mission02.py --grow-512x256` (in place, idempotent): Offset-Rechteck odd-r, Spalten −152..359, Zeilen −64..191, 131072 Felder. Die Karte wächst nur außen herum, ohne Verschiebung. Marker, Pads, Props und L2-Landestellen behalten ihre Werte. 14860 von 16384 Bestandsfeldern sind bytegleich, 1524 Felder im alten Randband wurden neu bewertet.
+- Neues Land nach Generatorregeln: Hochflächen der Stufen 2, 4 und 6, verlängertes Trockenflussbett, Felsen, Randwall an den neuen Kanten. Dazu drei Wrackfelder und die Patrouillenroute `aussenkamm_route`, an die das Szenario die Rote Patrouille bindet.
+- Prüfer:
+  - `ground_mission02_relay_ridge_verifier` 50/0 (auf 512×256 umgestellt)
+  - `gm02_flak_landing_sites_verifier` 13/0
+  - `air_defense_approach_landing_verifier` 26/0
+  - `approach_profile_flow_verifier` 40/0 (53 s → 117 s)
+  - `air_arrival_circle_verifier --no-real` 74/0 (29 s → 53 s)
+- Ladezeit der Karte: 433 ms → 3,7 s, gleich wie Windbruch.
+- Offen: Lange Einsatzläufe bleiben für den Playtest. Task: `docs/tasks/GM02_WACHSEN_512X256_2026_12_05.md`.

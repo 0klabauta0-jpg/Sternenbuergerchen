@@ -7,6 +7,14 @@ const BLOCK = preload("res://scripts/terrain/outpost_structure_blocking.gd")
 const HEX = preload("res://scripts/terrain/hex_grid.gd")
 const PATH := "res://maps/Ground_Mission02_128x128.json"
 const SCENARIO := "res://data/mission_scenarios/ground_mission02_128x128.json"
+## GM02_WACHSEN_512X256 05.12.2026: odd-r rectangle, columns -152..359, rows -64..191; the old 128 x 128 one
+## (columns 40..167, rows 0..127) sits in the middle without any shift.
+const COL_MIN := -152
+const ROW_MIN := -64
+const COLS := 512
+const ROWS := 256
+const OLD_COL_MIN := 40
+const OLD_SIZE := 128
 var passed := 0
 var failed := 0
 
@@ -25,7 +33,7 @@ func run() -> void:
 	var map = MAP.load_from_file(PATH)
 	check(map != null and not map.has_load_issue(), "map loads without a load issue")
 	var tiles: Array = map.get_tiles()
-	check(tiles.size() == 128 * 128 and map.get_grid_size() == Vector2i(128, 128), "all 16384 cells of the 128 x 128 grid are valid tiles")
+	check(tiles.size() == COLS * ROWS and map.get_grid_size() == Vector2i(COLS, ROWS), "all 131072 cells of the 512 x 256 grid are valid tiles (%d)" % tiles.size())
 	check(String(map.get_terrain_visual_theme_id()) == "frontier_illustrated_v1", "frontier look instead of the old mixed theme")
 	check(map.get_grid_topology() == "hex_axial_v1" and map.get_tactical_grid_rules() == "hex_tactical_v1", "hex topology and tactical rules")
 	check(map.get_terrain_height_rules() == TILE.EXPLICIT_HEIGHT_RULES and is_equal_approx(map.get_regional_height_step(), 1.125), "same explicit ramp rules with 1.125 physical step")
@@ -70,6 +78,7 @@ func run() -> void:
 			var tile = _tile_at_world(map, by_cell, Vector2(point.x, point.y) if point is Dictionary else point)
 			reachable = reachable and tile != null and seen.has(tile.grid_position)
 		check(reachable, "patrol route stays on reachable cells: " + route_id)
+	_check_grown_country(map, by_cell, seen)
 	var levels: Dictionary = {}
 	for marker_id in ["spawn_alpha", "spawn_enemy_defense", "objective_point"]:
 		levels[marker_id] = int(_tile_at_world(map, by_cell, map.get_marker_position(marker_id)).height_level)
@@ -120,20 +129,18 @@ func run() -> void:
 	quit(0 if failed == 0 else 1)
 
 
-## KARTE_GM02_RECHTECK 05.12.2026: odd-r offset rectangle, plane x in [40, 168), rows 0..127.
-## In the Iso view its edges run parallel to the building edges.
+## KARTE_GM02_RECHTECK / GM02_WACHSEN_512X256 05.12.2026: odd-r offset rectangle (Iso: edges parallel to the buildings).
 func _check_offset_rectangle(map, by_cell: Dictionary) -> void:
-	const X0 := 40
 	var rows_ok := true
 	var max_level := 0
-	for r in range(128):
-		for col in range(128):
-			rows_ok = rows_ok and by_cell.has(Vector2i(X0 - floori(r / 2.0) + col, r))
+	for r in range(ROW_MIN, ROW_MIN + ROWS):
+		for col in range(COLS):
+			rows_ok = rows_ok and by_cell.has(Vector2i(COL_MIN - floori(r / 2.0) + col, r))
 	for tile in by_cell.values():
 		max_level = maxi(max_level, int(tile.height_level))
-	check(rows_ok and by_cell.size() == 128 * 128, "every row r holds exactly q = 40 - floor(r/2) .. +127, no cell twice or lost")
+	check(rows_ok and by_cell.size() == COLS * ROWS, "every row r = -64..191 holds exactly q = -152 - floor(r/2) .. +511, no cell twice or lost")
 	check(max_level <= 6, "heights stay within 0..6 (max %d)" % max_level)
-	var inside := func(p: Vector2) -> bool: return p.x >= X0 - 0.5 and p.x < X0 + 127.5 and p.y >= 0.0 and p.y <= 0.5 * HEX.SQRT_THREE * 127.0
+	var inside := func(p: Vector2) -> bool: return p.x >= COL_MIN - 0.5 and p.x < COL_MIN + COLS - 0.5 and p.y >= 0.5 * HEX.SQRT_THREE * ROW_MIN and p.y <= 0.5 * HEX.SQRT_THREE * (ROW_MIN + ROWS - 1)
 	var outside: Array = []
 	for marker_id: String in map.get_marker_ids():
 		if not inside.call(_plane_of_world(map, map.get_marker_position(marker_id))): outside.append(marker_id)
@@ -147,23 +154,59 @@ func _check_offset_rectangle(map, by_cell: Dictionary) -> void:
 		var half := Vector2(float(pad.size[0]), float(pad.size[1])) * 0.5
 		var c := Vector2(float(pad.center[0]), float(pad.center[1]))
 		if not (inside.call(c - half) and inside.call(c + half)): outside.append(String(pad.id))
-	check(outside.is_empty(), "markers, patrol points, props and pads lie inside the rectangle " + str(outside))
-	# Seam: the old slanted edges (q = 0 / q = 127) no longer carry a rim wall; the new straight edges do.
+	for site: Dictionary in presentation.get("air_defense_landing_sites", []):
+		if not inside.call(Vector2(float(site.center[0]), float(site.center[1]))): outside.append(String(site.id))
+	check(outside.is_empty(), "markers, patrol points, props, pads and landing sites lie inside the rectangle " + str(outside))
+	# Seam: the old 128 edges no longer carry a rim wall; the new straight edges do.
 	var old_edge := 0
 	var old_raised := 0
 	var new_edge := 0
 	var new_raised := 0
 	for cell: Vector2i in by_cell:
-		var col := cell.x + floori(cell.y / 2.0) - X0
-		var border := mini(mini(col, 127 - col), mini(cell.y, 127 - cell.y))
-		if (cell.x == 0 or cell.x == 127) and border >= 8:
+		var col := cell.x + floori(cell.y / 2.0)
+		var old_col := col - OLD_COL_MIN
+		if old_col >= 0 and old_col < OLD_SIZE and cell.y >= 0 and cell.y < OLD_SIZE and (old_col == 0 or old_col == OLD_SIZE - 1 or cell.y == 0 or cell.y == OLD_SIZE - 1):
 			old_edge += 1
 			old_raised += 1 if int(by_cell[cell].height_level) > 0 else 0
-		if (col == 0 or col == 127) and cell.y >= 2 and cell.y <= 125:
+		var new_col := col - COL_MIN
+		var row := cell.y - ROW_MIN
+		if ((new_col == 0 or new_col == COLS - 1) and row >= 2 and row <= ROWS - 3) or ((row == 0 or row == ROWS - 1) and new_col >= 2 and new_col <= COLS - 3):
 			new_edge += 1
 			new_raised += 1 if int(by_cell[cell].height_level) >= 2 else 0
-	check(old_edge > 40 and old_raised * 4 < old_edge, "no rim ridge left along the old slanted edges (%d of %d raised)" % [old_raised, old_edge])
-	check(new_edge > 200 and new_raised == new_edge, "rim wall follows the new straight edges (%d of %d raised)" % [new_raised, new_edge])
+	check(old_edge > 400 and old_raised * 10 < old_edge, "no rim ridge left along the old 128 edges (%d of %d raised)" % [old_raised, old_edge])
+	check(new_edge > 1400 and new_raised == new_edge, "rim wall follows the new straight edges (%d of %d raised)" % [new_raised, new_edge])
+
+
+## GM02_WACHSEN_512X256: the new country carries content, not only empty rim.
+func _check_grown_country(map, by_cell: Dictionary, seen: Dictionary) -> void:
+	var presentation: Dictionary = map.get_place_presentation()
+	var sites_ok := Array(presentation.get("air_defense_landing_sites", [])).size() == 2
+	for site: Dictionary in presentation.get("air_defense_landing_sites", []):
+		sites_ok = sites_ok and seen.has(Vector2i(int(site.cell[0]), int(site.cell[1])))
+	check(sites_ok, "both L2 landing sites are reachable on foot from the landing field")
+	var outer := 0
+	var route: Array = map.get_patrol_path("aussenkamm_route")
+	for point in route:
+		var cell: Vector2i = HEX.round_axial(HEX.plane_to_axial(_plane_of_world(map, Vector2(point.x, point.y) if point is Dictionary else point)))
+		if not _in_old_rectangle(cell): outer += 1
+	check(route.size() >= 8 and outer >= 4, "the red patrol's outer loop runs through the new country (%d of %d points outside the old map)" % [outer, route.size()])
+	var scenario_text := FileAccess.get_file_as_string(SCENARIO)
+	check(scenario_text.contains("\"patrol_path_id\": \"aussenkamm_route\""), "the scenario binds the red patrol to the outer loop")
+	var wrecks := {}
+	for prop: Dictionary in presentation.get("props", []):
+		if prop.has("site"):
+			var cell: Vector2i = HEX.round_axial(HEX.plane_to_axial(Vector2(float(prop.center[0]), float(prop.center[1]))))
+			if not _in_old_rectangle(cell) and by_cell.has(cell) and not by_cell[cell].walkable: wrecks[String(prop.site)] = true
+	check(wrecks.size() == 3, "three wreck fields with blocked footprints in the new country " + str(wrecks.keys()))
+	var reachable_new := 0
+	for cell: Vector2i in seen:
+		if not _in_old_rectangle(cell): reachable_new += 1
+	check(reachable_new > 40000, "the new country is open to walk from the landing field (%d cells)" % reachable_new)
+
+
+func _in_old_rectangle(cell: Vector2i) -> bool:
+	var col := cell.x + floori(cell.y / 2.0) - OLD_COL_MIN
+	return col >= 0 and col < OLD_SIZE and cell.y >= 0 and cell.y < OLD_SIZE
 
 
 func _plane_of_world(map, world: Vector2) -> Vector2:
