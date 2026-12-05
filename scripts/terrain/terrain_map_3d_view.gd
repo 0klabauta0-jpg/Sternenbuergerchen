@@ -1502,6 +1502,8 @@ var _kulisse_released_cells := 0
 var _kulisse_rock_rebuild_chunks: Dictionary = {}
 var _kulisse_uncached_chunks: Dictionary = {}
 var _kulisse_rock_rebuilt_chunks := 0
+var _kulisse_rock_rebuild_usec_total := 0
+var _kulisse_rock_rebuild_usec_max := 0
 var _kulisse_stats: Dictionary = {}
 var _kulisse_entries: Array = []
 var _kulisse_entry_next := 0
@@ -5511,6 +5513,8 @@ func _clear_kulisse() -> void:
 	_kulisse_rock_rebuild_chunks = {}
 	_kulisse_uncached_chunks = {}
 	_kulisse_rock_rebuilt_chunks = 0
+	_kulisse_rock_rebuild_usec_total = 0
+	_kulisse_rock_rebuild_usec_max = 0
 	_kulisse_stats = {}
 	_kulisse_entries = []
 	_kulisse_entry_next = 0
@@ -5695,6 +5699,7 @@ func _process_kulisse_rock_rebuilds() -> void:
 	_kulisse_rock_rebuild_chunks.erase(chunk)
 	if not _regional_chunk_nodes.has(chunk) or not _regional_tiles_by_chunk.has(chunk):
 		return
+	var started := Time.get_ticks_usec()
 	var retired: Node3D = _regional_chunk_nodes[chunk]
 	var was_visible := retired.visible
 	if retired.get_parent() != null:
@@ -5705,6 +5710,10 @@ func _process_kulisse_rock_rebuilds() -> void:
 	if _regional_chunk_nodes.has(chunk):
 		_regional_chunk_nodes[chunk].visible = was_visible
 	_kulisse_rock_rebuilt_chunks += 1
+	# Messwerte fuer Pruefer (nur Zahlen): Dauer je Neubau.
+	var spent := Time.get_ticks_usec() - started
+	_kulisse_rock_rebuild_usec_total += spent
+	_kulisse_rock_rebuild_usec_max = maxi(_kulisse_rock_rebuild_usec_max, spent)
 	_request_viewport_redraw()
 
 
@@ -5719,6 +5728,8 @@ func get_kulisse_debug_snapshot() -> Dictionary:
 	snapshot["released_cells"] = _kulisse_released_cells
 	snapshot["rock_rebuild_pending"] = _kulisse_rock_rebuild_chunks.size()
 	snapshot["rock_rebuilt_chunks"] = _kulisse_rock_rebuilt_chunks
+	snapshot["rock_rebuild_usec_total"] = _kulisse_rock_rebuild_usec_total
+	snapshot["rock_rebuild_usec_max"] = _kulisse_rock_rebuild_usec_max
 	snapshot["fog_mesh_searches"] = _kulisse_fog_mesh_searches
 	snapshot["fog_writes"] = _kulisse_fog_writes
 	snapshot["plan_landmarks"] = Array(_kulisse_plan.get("landmarks", []))
