@@ -29,10 +29,12 @@ all handles when a process dies. A later process therefore takes over a lock
 by renaming it to `<lock>.stale-<random>`: this only succeeds when no live
 owner exists, and only one competitor can win. After taking over a writer lock
 the GDScript writer resolves its own leftovers for that target: if the target
-is missing, the newest `.backup` is moved back with
-`restore_backup_if_missing` (older valid state); with a target present,
-`.tmp-*` and `.backup` leftovers are deleted; a temporary without target and
-without backup is kept. Lock directories without an owner file (older game
+is missing, the newest `.tmp-<s>.backup` whose own `.tmp-<s>` still exists
+(an interrupted exchange) is moved back with `restore_backup_if_missing`
+(older valid state; never overwrites an existing target). A backup without its
+temporary comes from a completed exchange and is never restored. With a target
+present, `.tmp-*` and `.backup` leftovers are deleted; leftovers without target
+and without a matching backup are kept. Lock directories without an owner file (older game
 versions) are taken over after 300 seconds. The main menu checks the save
 folders once per run; every lock attempt takes over stale locks as well.
 
