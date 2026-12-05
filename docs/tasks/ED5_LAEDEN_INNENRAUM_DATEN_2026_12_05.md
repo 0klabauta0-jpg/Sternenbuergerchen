@@ -117,7 +117,8 @@ parallele Editor-Zweig den Satz zum Bepinseln ändern kann, ohne Konflikt).
 
 **Prüfung** (Godot 4.6.2 kopflos, `APPDATA` je Lauf unter `%TEMP%\sb_innen_<nr>`):
 - `gebaeude_innenraum_verifier`: vor dem Task 195/0 (nur Einsatzkarten). Erweitert, am alten Code und alten Daten rot
-  (Zahl siehe unten), nach der Änderung `GEBAEUDE_INNENRAUM passed=600 failed=0` (Exit 0, keine Skriptfehler); davon 405
+  `passed=330 failed=270` (alle 270 Fehler bei den Läden: fehlender Datensatz, Sicht und Weg von hinten/links/rechts
+  durch die Wand, offene Wandlinie, begehbare Felder auf Wand/Einbau; die 195 Kartenprüfungen grün), nach der Änderung `GEBAEUDE_INNENRAUM passed=600 failed=0` (Exit 0, keine Skriptfehler); davon 405
   Ladenprüfungen. Bestehende 195 Prüfungen der Einsatzkarten unverändert grün.
 - Ergebnisse bei Maßstab 1,0: Türöffnung 3–5 Felder begehbar, Innenraum 160–210 von 247–261 Feldern begehbar, keine
   Nischen, kein Weg und keine Sicht von hinten oder von der Seite durch die Wand, kein begehbares Feld auf einem Körper
