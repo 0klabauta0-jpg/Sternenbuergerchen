@@ -1144,6 +1144,9 @@ var _cliff_rubble_collect: Array = []
 var _cliff_rubble_visible: bool = true
 var _cliff_rubble_active: bool = false
 var _cliff_foot_sand_active: bool = false
+## Review GE7: Lesekopie des Blut-Schalters (-1 = noch nicht gelesen, 0 aus, 1 an); verworfen in render_map und
+## refresh_landscape_mode (Esc-Einstellungen angewendet).
+var _e2_blood_visible: int = -1
 var _space_station_model_count: int = 0
 var _space_station_textured_surface_count: int = 0
 var _nature_prop_model_count: int = 0
@@ -1501,6 +1504,9 @@ var _kulisse_fog_key := "\u0001"
 var _kulisse_fog_mode := "\u0001"
 var _kulisse_fog_authored := false
 var _kulisse_fog_toned := 0
+## Review GE5 (Pruefer): Baumsuchen nach Meshes und geschriebene Nebelwerte beim Tonen der Kulisse.
+var _kulisse_fog_mesh_searches := 0
+var _kulisse_fog_writes := 0
 var _landscape_lod_queue: Array = []
 ## Paket L2: Wolkenschatten laufen mit eigener Uhr; flachere Sonne nur mit Landschaft und Einsatz-Stimmung.
 var _l2_cloud_time := 0.0
@@ -1942,6 +1948,7 @@ func render_map(terrain_map_data = null, initial_focus: Variant = null, initial_
 	var render_started_at_msec: int = Time.get_ticks_msec()
 	_camera_top_key = 0
 	_is_rendering_map = true
+	_e2_blood_visible = -1
 	_visual_streaming_refresh_queued = false
 	if terrain_map_data != null:
 		_terrain_map_data = terrain_map_data
@@ -5338,6 +5345,9 @@ func _build_regional_chunk(chunk: Vector2i, resources_only: bool = false) -> voi
 		parent.add_child(restored)
 		_regional_chunk_nodes[chunk] = restored
 		_regional_chunk_stats[chunk] = _terrain_resource_cache.get_chunk_render_counts(chunk)
+		# Review GE4: Geroell-Sichtbarkeit gehoert der Ansicht (Kamerastand), nicht dem Zwischenspeicher. Ein Wechsel des
+		# Kamerastands laeuft ueber den gemeinsamen Weg (alle Stuecke); hier wird der Zustand danach nur gelesen.
+		_update_cliff_rubble_visibility()
 		# Cached terrain is shared; visibility/door projection belongs to this view.
 		_map_root = restored
 		var previous_grid_line_count := _tile_grid_line_count
@@ -5347,6 +5357,7 @@ func _build_regional_chunk(chunk: Vector2i, resources_only: bool = false) -> voi
 		_regional_chunk_stats[chunk] = restored_counts
 		_tile_grid_line_count = previous_grid_line_count
 		_register_restored_station_door_visuals(restored)
+		_set_chunk_cliff_rubble_visible(restored, _cliff_rubble_visible)
 		_map_root = parent
 		# R02's static overlay layout belongs to the view, never to this resource cache.
 		_regional_fow_render_cache[chunk] = _build_fow_overlay_render_cache(_regional_tiles_by_chunk[chunk])
@@ -5528,8 +5539,20 @@ func _tone_kulisse_root(root: Node3D, ring_strength: float) -> void:
 		fog = FRONTIER_ART_PROFILE_SCRIPT.l4n_fog_for_distance(ring_strength, float(root.get_meta("kulisse_dist")))
 	elif root.has_meta("kulisse_cell"):
 		fog = _kulisse_landmark_fog(Vector2i(root.get_meta("kulisse_cell")))
-	for mesh_node in root.find_children("*", "MeshInstance3D", true, false):
-		(mesh_node as MeshInstance3D).set_instance_shader_parameter("l4n_fog", fog)
+	# Review GE5: unveraenderter Nebelwert (Feldzustand bzw. Rington gleich) wird nicht neu geschrieben; die Mesh-Liste merkt
+	# sich das Modell beim Bau (landscape_kulisse.build_nodes) oder beim ersten Tonen, statt je Nebelaenderung zu suchen.
+	if root.has_meta("l4n_fog") and is_equal_approx(float(root.get_meta("l4n_fog")), fog):
+		return
+	root.set_meta("l4n_fog", fog)
+	var meshes: Array = root.get_meta("kulisse_meshes", [])
+	if not root.has_meta("kulisse_meshes"):
+		_kulisse_fog_mesh_searches += 1
+		meshes = root.find_children("*", "MeshInstance3D", true, false)
+		root.set_meta("kulisse_meshes", meshes)
+	for mesh_node in meshes:
+		if is_instance_valid(mesh_node):
+			(mesh_node as MeshInstance3D).set_instance_shader_parameter("l4n_fog", fog)
+			_kulisse_fog_writes += 1
 
 
 ## Paket L4n: Nebel des Krieges auf Ring, ferne Felsen und Landmarken (nur Darstellung). Aenderung des Nebelstands: alles neu tonen;
@@ -5631,6 +5654,8 @@ func get_kulisse_debug_snapshot() -> Dictionary:
 	snapshot["ring_pending"] = _kulisse_ring.pending() if _kulisse_ring != null else 0
 	snapshot["ring"] = _kulisse_ring.get_debug_snapshot() if _kulisse_ring != null else {}
 	snapshot["hidden_cells"] = _kulisse_hidden_cells.size()
+	snapshot["fog_mesh_searches"] = _kulisse_fog_mesh_searches
+	snapshot["fog_writes"] = _kulisse_fog_writes
 	snapshot["plan_landmarks"] = Array(_kulisse_plan.get("landmarks", []))
 	snapshot["plan_ring_rocks"] = Array(_kulisse_plan.get("ring_rocks", []))
 	return snapshot
@@ -6286,7 +6311,11 @@ func get_landscape_height_field():
 
 
 ## Esc-Einstellungen: Schalter "Gelaende: Landschaft / Hexfelder" umgelegt -> Karte neu aufbauen, wenn er hier wirkt.
+## global_escape_menu._apply_runtime_settings ruft das bei jedem Anwenden der Einstellungen ueber die Gruppe auf.
 func refresh_landscape_mode() -> void:
+	# Review GE7: Lesekopie des Blut-Schalters verwerfen; das naechste neu gebaute Stueck liest den Schalter neu.
+	# Schon gebaute (und zwischengespeicherte) Stuecke behalten ihren Stand bis zum naechsten Kartenaufbau.
+	_e2_blood_visible = -1
 	if _terrain_map_data == null or _regional_tiles_by_chunk.is_empty() or _terrain_resource_prefill_only:
 		return
 	var wanted: bool = _reference_surface == null and LANDSCAPE_FIELD_SCRIPT.is_enabled() and _uses_hex_grid() and _regional_height_step > 0.0
@@ -6602,14 +6631,26 @@ func _cliff_rubble_material(mesh: Mesh, base_y: float) -> Material:
 	return dust if dust != null else rock
 
 
+## Review GE4: Geroell-Knoten (Sammelzeichnung CliffFootRubble_*) haengen direkt am Ladestueck.
+func _set_chunk_cliff_rubble_visible(chunk_node: Node, visible_now: bool) -> void:
+	for child in chunk_node.get_children():
+		if child is MultiMeshInstance3D and String(child.name).begins_with("CliffFootRubble"):
+			(child as Node3D).visible = visible_now
+
+
 ## Geroell ab Kameragroesse CLIFF_RUBBLE_HIDE_SIZE ausblenden (Uebersicht), mit Rueckschwelle wie bei der Schattenweite.
 func _update_cliff_rubble_visibility() -> void:
 	var visible_now: bool = FRONTIER_ART_PROFILE_SCRIPT.cliff_rubble_visible_for_size(_camera_size, _cliff_rubble_visible)
 	if visible_now == _cliff_rubble_visible:
 		return
 	_cliff_rubble_visible = visible_now
-	for node in find_children("CliffFootRubble*", "MultiMeshInstance3D", true, false):
-		(node as Node3D).visible = visible_now
+	# Review GE5: keine Baumsuche ueber die ganze Ansicht; Geroell haengt direkt an den Ladestuecken (_regional_chunk_nodes,
+	# auch zurueckgehaltene) bzw. an der Kartenwurzel.
+	if is_instance_valid(_map_root):
+		_set_chunk_cliff_rubble_visible(_map_root, visible_now)
+	for chunk_node in _regional_chunk_nodes.values():
+		if is_instance_valid(chunk_node):
+			_set_chunk_cliff_rubble_visible(chunk_node, visible_now)
 
 
 ## Zaehler fuer Pruefer und Aufnahme-Probe: Steine, MultiMesh-Knoten (alle / sichtbare), Staubmaterial ja/nein.
@@ -6758,7 +6799,7 @@ func _add_tile_visual(tile_data) -> void:
 		return
 	if object_type_id=="resource_wreck_solid": return # Local resource runtime owns the full current-model wreck visual.
 	if not _kulisse_hidden_cells.is_empty() and object_type_id=="glut_sandstone_04" and _kulisse_hidden_cells.has(tile_data.grid_position): return # Paket L4: die Landmarke steht auf diesem gesperrten Feld
-	if not object_type_id.is_empty() and E2_OBJECT_RULES_SCRIPT.call("skip_visual", object_type_id, self): return # Editor E2: Blut-Schalter, nur im Editor sichtbare Startpunkte
+	if not object_type_id.is_empty() and _e2_skip_visual(object_type_id): return # Editor E2: Blut-Schalter, nur im Editor sichtbare Startpunkte
 	if object_type_id == "glut_bridge_deck":
 		_add_glut_bridge_rails(tile_data, top_y)
 		return
@@ -6782,6 +6823,18 @@ func _add_tile_visual(tile_data) -> void:
 		_add_object_visual(tile_data, top_y, object_visual_type_id, true)
 	elif structure_visual_type_id.is_empty() and (bool(tile_data.blocks_los) or int(tile_data.object_height) > 0):
 		_add_object_visual(tile_data, top_y, "")
+
+
+## Review GE7: Blut-Schalter nur beim ersten Blutobjekt je render_map aus der Einstellungsdatei lesen (Lesekopie der Ansicht,
+## die Einstellung bleibt Wahrheit). Spaeter nachgeladene Stuecke verwenden dieselbe Kopie, bis render_map oder das Anwenden
+## der Esc-Einstellungen (refresh_landscape_mode) sie verwirft. Nicht-E2-Objekte enden vor jedem Regelaufruf.
+func _e2_skip_visual(object_type_id: String) -> bool:
+	var type_id: String = object_type_id.strip_edges().to_lower()
+	if not type_id.begins_with("e2_"):
+		return false
+	if _e2_blood_visible < 0 and bool(E2_OBJECT_RULES_SCRIPT.call("is_blood", type_id)):
+		_e2_blood_visible = 1 if bool(E2_OBJECT_RULES_SCRIPT.call("show_blood")) else 0
+	return bool(E2_OBJECT_RULES_SCRIPT.call("skip_visual", type_id, self, _e2_blood_visible))
 
 
 func _add_glut_bridge_rails(tile_data, top_y: float) -> void:
@@ -19937,6 +19990,12 @@ func set_authoring_markers_visible(enabled: bool) -> void:
 	_rebuild_patrol_visuals()
 
 
+## Review GE1: ausdrueckliches Editor-Merkmal der Ansicht. Einsatz, Anflug-Vorbereitung und Heimatbasis blenden die
+## Editor-Markierungen aus; nur dann zeichnet die Ansicht auch keine nur im Editor sichtbaren E2-Objekte (e2_object_rules.gd).
+func are_authoring_markers_visible() -> bool:
+	return _show_authoring_markers
+
+
 # Whole-map static preparation runs in a hidden, actor-free approach view.
 func configure_terrain_resource_prefill(map, max_payload_bytes: int = TERRAIN_RESOURCE_PAYLOAD_LIMIT) -> void:
 	if _prefill_exiting: return
@@ -19981,6 +20040,10 @@ func cancel_terrain_resource_prefill() -> void:
 	if _terrain_resource_cache != null: _terrain_resource_cache.clear()
 	# Reviewfix P1: laufende Einrichtungsschritte enden sofort ohne Ergebnis; ihre Pool-Aufgaben werden verwaist abgeholt.
 	_prefill_generation += 1
+	# Review GE6: der wartende Einrichtungsschritt gehoert jetzt einer alten Generation und setzt den Bauzustand nicht mehr zurueck;
+	# ohne das bliebe die Ansicht bis zum naechsten render_map im Bauzustand (Kamera-Einpassung und Nachladen gesperrt).
+	if _prefill_setup_pending:
+		_is_rendering_map = false
 	_prefill_setup_pending = false
 	_prefill_orphan_pool_jobs()
 	_prefill_setup_tick.emit()

@@ -777,9 +777,14 @@ func _refresh_groups_section() -> void:
 	var count_box := get_spinbox("E2GroupCountSpinBox")
 	if count_box != null:
 		count_box.value = int(values.get("zahl", 2))
-	_fill_option(get_option_button("E2GroupWeaponOption"), BESTUECKEN.WEAPON_ITEMS, String(values.get("waffe", "rifle")))
-	_fill_option(get_option_button("E2GroupArmorOption"), BESTUECKEN.ENEMY_ARMOR, String(values.get("ruestung", "medium")))
-	_fill_option(get_option_button("E2GroupBehaviorOption"), BESTUECKEN.VERHALTEN, String(values.get("verhalten", "wache")))
+	_fill_option(get_option_button("E2GroupWeaponOption"), _with_current(BESTUECKEN.WEAPON_ITEMS, String(values.get("waffe", "rifle")), "Eigene Waffe"), String(values.get("waffe", "rifle")))
+	_fill_option(get_option_button("E2GroupArmorOption"), _with_current(BESTUECKEN.ENEMY_ARMOR, String(values.get("ruestung", "medium")), "Eigene Rüstung"), String(values.get("ruestung", "medium")))
+	# ED3: ein eigenes Taktikprofil (nicht Wache/Streife/Halten) steht als eigener Eintrag zur Wahl und bleibt so erhalten.
+	var behaviors: Array = BESTUECKEN.VERHALTEN.duplicate(true)
+	var shown_behavior: String = String(values.get("verhalten", "wache"))
+	if not BESTUECKEN.PROFILE_BY_VERHALTEN.has(shown_behavior):
+		behaviors.append({"value": shown_behavior, "label": "Eigenes Profil (%s)" % shown_behavior})
+	_fill_option(get_option_button("E2GroupBehaviorOption"), behaviors, shown_behavior)
 	_fill_option(get_option_button("E2GroupPatrolOption"), OBJECT_PROPERTIES.call("get_patrol_path_options"), String(values.get("streife_weg", "")))
 	var has_group: bool = not selected_id.is_empty()
 	for control_name in ["E2GroupCountSpinBox"]:
@@ -790,6 +795,13 @@ func _refresh_groups_section() -> void:
 		var option := get_option_button(option_name)
 		if option != null:
 			option.disabled = not has_group
+	# Nacharbeit ED3: bei eigenem Profil bleibt die Streifenbindung, wie sie im Auftrag steht; der Weg ist hier gesperrt.
+	var patrol_option := get_option_button("E2GroupPatrolOption")
+	if patrol_option != null:
+		var own_profile: bool = has_group and not BESTUECKEN.PROFILE_BY_VERHALTEN.has(shown_behavior)
+		if own_profile:
+			patrol_option.disabled = true
+		patrol_option.tooltip_text = "Eigenes Profil: Streifenweg bleibt wie im Auftrag. Erst ein Verhalten wählen, um ihn hier zu ändern." if own_profile else ""
 	var remove_button := get_button("E2GroupRemoveButton")
 	if remove_button != null:
 		remove_button.disabled = not has_group
@@ -839,10 +851,38 @@ func _apply_group_controls() -> void:
 	var group_id: String = _get_selected_metadata("E2GroupOption")
 	if scenario == null or group_id.is_empty():
 		return
+	var before: Array = _group_state(scenario)
 	BESTUECKEN.call("write_group", _host.get("_terrain_map_data"), scenario, group_id, _group_position(scenario, group_id), _read_group_controls())
-	_host.set("_scenario_feedback_text", "Gegnergruppe geändert.")
-	_host.call("_mark_scenario_dirty", true)
+	if JSON.stringify(_group_state(scenario)) == JSON.stringify(before):
+		_host.set("_scenario_feedback_text", "Keine Änderung an der Gegnergruppe.")
+	else:
+		_host.set("_scenario_feedback_text", "Gegnergruppe geändert.")
+		_host.call("_mark_scenario_dirty", true)
 	refresh()
+
+
+## Alles, was write_group anfassen kann: Gruppen, Streifenbindungen, Wellen, endlicher Bestand. Taktik in Speicherform,
+## weil geladene Gruppen die ausfuehrliche Normalform tragen (z. B. leere Diagnosen), geschriebene die Speicherform.
+## Verglichen wird als JSON, weil Listen geladen als PackedStringArray, geschrieben als Array vorliegen koennen.
+func _group_state(scenario) -> Array:
+	var groups: Array = []
+	for group_variant in Array(scenario.get("enemy_groups")):
+		var group: Dictionary = Dictionary(group_variant).duplicate(true)
+		if group.has("tactics"):
+			group["tactics"] = ENEMY_TEAM_TACTICS_PROFILE_SCRIPT.call("serialize_config", group.get("tactics"), Vector2i.ZERO)
+		groups.append(group)
+	return [groups, Array(scenario.get("patrol_bindings")).duplicate(true),
+		Dictionary(scenario.get("wave_config")).duplicate(true), Dictionary(scenario.get("vertical_slice")).duplicate(true)]
+
+
+## Auswahlliste plus Eintrag fuer den aktuellen Wert, wenn er nicht darin steht ("" = keine Vorgabe, sonst eigene Kennung).
+func _with_current(options: Array, current: String, own_label: String) -> Array:
+	for entry_variant in options:
+		if String(Dictionary(entry_variant).get("value", "")) == current:
+			return options
+	var result: Array = options.duplicate(true)
+	result.append({"value": current, "label": "Keine Vorgabe" if current.is_empty() else "%s (%s)" % [own_label, current]})
+	return result
 
 
 func _on_group_add_pressed() -> void:

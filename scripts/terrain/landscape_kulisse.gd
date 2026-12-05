@@ -469,7 +469,10 @@ static func build_nodes(parent: Node3D, entries: Array, height_fn: Callable, cel
 		if bool(entry["ring"]):
 			haze = ART.l4_haze_for_distance(float(entry["dist"]))
 			root.set_meta("kulisse_haze", haze)
-		for mesh_node in model.find_children("*", "MeshInstance3D", true, false):
+		var meshes: Array = model.find_children("*", "MeshInstance3D", true, false)
+		# Review GE5: die Ansicht tont den Nebel ueber diese Liste, ohne bei jeder Nebelaenderung erneut zu suchen.
+		root.set_meta("kulisse_meshes", meshes)
+		for mesh_node in meshes:
 			var mi := mesh_node as MeshInstance3D
 			if mi.mesh != null:
 				stats["triangles"] = int(stats["triangles"]) + _tri_count(mi.mesh)

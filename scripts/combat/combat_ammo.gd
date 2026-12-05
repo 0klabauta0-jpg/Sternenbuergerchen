@@ -32,6 +32,11 @@ func _init() -> void:
 	_reload_scale = AMMO_RULES.reload_scale(_rules)
 
 
+## Wurde im Einsatz schon geschossen (Zaehler je Einheit und Waffe)?
+func has_shots() -> bool:
+	return not _shots.is_empty()
+
+
 func reset() -> void:
 	_entries.clear()
 	_shots.clear()

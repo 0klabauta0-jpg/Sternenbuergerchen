@@ -20,6 +20,10 @@ const ORBIT = preload("res://scripts/mission/orbit_intent_checkpoint.gd")
 static func prepare(data: Dictionary, adapter: Node, target_root: Node = null) -> Dictionary:
 	var keys := ["home_sha256", "campaign_run_id", "identity", "pilot_id", "active_ids", "roster", "campaign", "supply", "onboarding", "equipment", "market", "fleet", "navigation", "systems", "wings", "actors", "ground", "lifecycle", "transport", "root_receipts", "space_requests", "route_bindings", "base_personnel", "mission_config", "orbit_intent"]
 	if data.has("home_hex_tactical"): keys.append("home_hex_tactical")
+	# Gegnerblock (mission_enemy_precontact.v1); der Abgleich mit der frischen Szene erfolgt in campaign_active_scene_preflight.gd.
+	if data.has("enemies"):
+		keys.append("enemies")
+		if not data.enemies is Dictionary: return _bad("invalid_active_checkpoint")
 	if data.size()!=keys.size() or not data.has_all(keys) or not is_instance_valid(adapter) or not adapter.has_method("preview_departure") or not adapter.has_method("_built_home_pad_ids"): return _bad("invalid_active_checkpoint")
 	for key in ["identity","campaign","supply","onboarding","equipment","market","fleet","navigation","systems","wings","actors","ground","lifecycle","transport","root_receipts","orbit_intent"]:
 		if not data[key] is Dictionary: return _bad("invalid_active_checkpoint")

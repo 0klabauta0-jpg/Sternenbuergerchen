@@ -22,6 +22,19 @@ func write_text(path: String, data: String) -> void:
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	file.store_string(data)
 
+func _order_dict(path: String) -> Dictionary:
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	return Dictionary(parsed) if parsed is Dictionary else {}
+
+func _order_map(path: String) -> String:
+	return String(_order_dict(path).get("map_file_path", ""))
+
+func _order_has_point(path: String, interaction_id: String) -> bool:
+	for point in Array(Dictionary(_order_dict(path).get("vertical_slice", {})).get("interaction_points", [])):
+		if String(Dictionary(point).get("interaction_id", "")) == interaction_id:
+			return true
+	return false
+
 func _run() -> void:
 	var isolation: Dictionary = GUARD.verdict_from_environment()
 	if not isolation.ok:
@@ -88,6 +101,76 @@ func _run() -> void:
 	write_text(INVALID, JSON.stringify({"scenario_id": "target", "map_file_path": "user://missing_map.json"}))
 	dialog.file_selected.emit(INVALID)
 	check(editor.call("get_current_mission_scenario_dict") == before and editor.get("_current_map_path") == MAP_A, "missing map preserves drafts")
+	# Befund ED6 (Code-Review 04.12.2026): Karte laden und Neue Karte fragen wie das Hauptmenue auch bei ungespeichertem Auftrag.
+	var load_dialog: FileDialog = editor.get_node("UI/LoadDialog")
+	var new_dialog = editor.call("_get_new_map_dialog")
+	for action in ["load", "new"]:
+		for map_dirty in [false, true]:
+			for scenario_dirty in [false, true]:
+				editor.call("_load_map", MAP_A)
+				editor.set("_dirty", map_dirty)
+				editor.set("_scenario_dirty", scenario_dirty)
+				confirm.hide()
+				load_dialog.hide()
+				if new_dialog != null:
+					new_dialog.hide()
+				var label := "ED6 %s map_dirty=%s scenario_dirty=%s" % [action, map_dirty, scenario_dirty]
+				var expected: bool = map_dirty or scenario_dirty
+				editor.call("_on_load_pressed" if action == "load" else "_on_new_map_pressed")
+				check(confirm.visible == expected, label + " confirmation")
+				if not expected:
+					var opened: bool = load_dialog.visible if action == "load" else (new_dialog == null or new_dialog.visible)
+					check(opened, label + " opens dialog directly")
+					continue
+				check(String(editor.get("_pending_dialog_action")) == action and not load_dialog.visible, label + " waits for decision")
+				confirm.canceled.emit()
+				confirm.hide()
+				check(editor.get("_current_map_path") == MAP_A and editor.get("_dirty") == map_dirty and editor.get("_scenario_dirty") == scenario_dirty, label + " cancel keeps map and order")
+	load_dialog.hide()
+	if new_dialog != null:
+		new_dialog.hide()
+	# Nacharbeit ED6: ein Auftrag haengt nach Kartenwechsel nicht an der fremden Karte und wird nicht umgehaengt.
+	# Nur Wegwerfkopien unter user:// werden beschrieben; MAP_B wird nur gelesen.
+	var own_map := "user://review_editor_switch_map_a.json"
+	var order_a := "user://review_editor_switch_order_a.json"
+	DirAccess.copy_absolute(ProjectSettings.globalize_path(MAP_A), ProjectSettings.globalize_path(own_map))
+	editor.call("_load_map", own_map)
+	var crate_tile = editor.get("_terrain_map_data").call("get_tiles")[40]
+	editor.call("set_palette_type_for_authoring", "e2_kiste")
+	editor.set("_last_painted_grid", Vector2i(-1, -1))
+	editor.call("_apply_brush_at_world_position", crate_tile.world_position)
+	editor.call("commit_undo_transaction")
+	editor.call("_save_current_map")
+	check(int(editor.call("save_mission_scenario_from_editor", order_a)) == OK, "ED6b order A saved")
+	var crate_id := "e2_crate_%d_%d" % [crate_tile.grid_position.x, crate_tile.grid_position.y]
+	check(_order_map(order_a) == own_map and _order_has_point(order_a, crate_id), "ED6b order A belongs to map A with crate " + crate_id)
+	check(bool(editor.call("load_mission_scenario_for_editor", order_a)) and not editor.get("_scenario_dirty"), "ED6b order A loaded clean")
+	confirm.hide()
+	editor.call("_on_load_pressed")
+	check(not confirm.visible, "ED6b clean order: load asks nothing")
+	load_dialog.hide()
+	load_dialog.file_selected.emit(MAP_B)
+	check(editor.get("_current_map_path") == MAP_B, "ED6b map B loaded")
+	check(String(editor.get("_current_scenario_path")).is_empty() and not editor.get("_scenario_dirty"), "ED6b foreign order closed: no path, not dirty (%s)" % String(editor.get("_current_scenario_path")))
+	check(String(editor.call("get_current_mission_scenario_dict").get("map_file_path", "")) == MAP_B, "ED6b fresh order belongs to map B")
+	editor.call("save_mission_scenario_from_editor", order_a)
+	check(_order_map(order_a) == own_map and _order_has_point(order_a, crate_id), "ED6b order A on disk keeps its map and crate")
+	# zweite Sicherung: ausdruecklich in A's Datei speichern wird abgelehnt
+	var refused: int = int(editor.call("save_mission_scenario_from_editor", order_a))
+	check(refused != OK and String(editor.get("_scenario_feedback_text")).contains("anderen Karte"), "ED6b saving into another map's order is refused (%s)" % String(editor.get("_scenario_feedback_text")))
+	# gleicher Karte: Auftrag bleibt
+	check(bool(editor.call("load_mission_scenario_for_editor", order_a)), "ED6b order A loaded again")
+	editor.call("_load_map", own_map)
+	check(editor.get("_current_scenario_path") == order_a, "ED6b reloading the order's own map keeps the order")
+	# Neu: frischer Auftrag
+	editor.call("_create_new_map", Vector2i(16, 16))
+	check(String(editor.get("_current_scenario_path")).is_empty() and not editor.get("_scenario_dirty"), "ED6b new map starts with a fresh order")
+	# Rueckfragetext passt zum Ablauf
+	editor.set("_scenario_dirty", true)
+	editor.call("_on_load_pressed")
+	check(confirm.visible and confirm.dialog_text.contains("Auftrag"), "ED6b dialog text names the order (%s)" % confirm.dialog_text)
+	confirm.canceled.emit()
+	confirm.hide()
 	editor.queue_free()
 	for i in 3: await process_frame
 	print("REVIEW_EDITOR_SWITCH checks=%d failures=%d" % [checks, failures])

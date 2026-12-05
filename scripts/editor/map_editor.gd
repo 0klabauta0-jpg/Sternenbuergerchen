@@ -971,9 +971,32 @@ func _load_map(path: String, prepared_map = null, prepared_version: String = "")
 	_clear_adjacency_debug_overlay()
 	_refresh_marker_overlay()
 	_refresh_marker_editor_controls()
-	if _current_scenario_path.is_empty() and not _scenario_dirty:
-		_mission_scenario = _create_default_mission_scenario()
+	_settle_mission_scenario_after_map_change(true)
 	_refresh_mission_authoring_controls()
+
+
+## Nacharbeit ED6: nach Laden einer Karte gehoert der Auftrag zu ihr oder er wird geschlossen (frischer Standard-Auftrag ohne
+## Pfad, nicht ungespeichert). Bei "Neu" (allow_keep = false) immer frisch. Ein ungespeicherter Auftrag derselben Karte
+## wurde vorher per Rueckfrage verworfen und wird aus seiner Datei neu gelesen.
+func _settle_mission_scenario_after_map_change(allow_keep: bool) -> void:
+	if allow_keep and _mission_scenario != null and String(_mission_scenario.get("map_file_path")).strip_edges() == _current_map_path:
+		if not _scenario_dirty:
+			return
+		if not _current_scenario_path.is_empty():
+			var version: String = ATOMIC_VERSION_WRITER.file_version(_current_scenario_path)
+			var reloaded = MISSION_SCENARIO_DATA_SCRIPT.call("load_from_file", _current_scenario_path)
+			if reloaded != null and PackedStringArray(reloaded.get("_load_issues")).is_empty() and String(reloaded.get("map_file_path")).strip_edges() == _current_map_path:
+				_mission_scenario = reloaded
+				_scenario_version = version
+				_mark_scenario_dirty(false)
+				return
+	var closed_path: String = _current_scenario_path
+	_mission_scenario = _create_default_mission_scenario()
+	_current_scenario_path = ""
+	_scenario_version = "missing"
+	_mark_scenario_dirty(false)
+	if not closed_path.is_empty():
+		_scenario_feedback_text = "Auftrag %s geschlossen: Er gehört zu einer anderen Karte. Neuer Auftrag für diese Karte." % closed_path.get_file()
 
 
 func _building_id_at_selected() -> String:
@@ -1087,6 +1110,7 @@ func _move_object_to_grid(source_grid: Vector2i, target_grid: Vector2i) -> bool:
 	var values: Dictionary = OBJECT_PROPS.read_values(source)
 	var rotation := float(source.object_rotation_degrees)
 	var scale_value := float(source.object_scale)
+	var own_fields: Dictionary = _object_own_fields(source, object_id)
 	var owns_undo_transaction: bool = _ensure_undo_transaction("move_object")
 	_store_undo_state(source)
 	_store_undo_state(target)
@@ -1094,6 +1118,8 @@ func _move_object_to_grid(source_grid: Vector2i, target_grid: Vector2i) -> bool:
 	_tile_catalog.apply_type_to_tile(target, object_id)
 	target.object_rotation_degrees = rotation
 	target.object_scale = scale_value
+	for key in own_fields:
+		target.set(key, own_fields[key])
 	_on_object_placed(target, object_id)
 	for key in values.keys():
 		OBJECT_PROPS.write_value(target, String(key), values[key])
@@ -1107,6 +1133,21 @@ func _move_object_to_grid(source_grid: Vector2i, target_grid: Vector2i) -> bool:
 	_building_feedback("Objekt verschoben. Strg+Z: rückgängig.")
 	_queue_editor_ui_refresh(EDITOR_UI_REFRESH_SELECTION | EDITOR_UI_REFRESH_PROPERTIES | EDITOR_UI_REFRESH_TOOL_STATE)
 	return true
+
+
+## Befund ED7: Kachelwerte, die der Kartenbauer am Objekt geaendert hat (Abweichung vom Katalogwert desselben Objekts
+## auf demselben Boden). Nur diese wandern beim Verschieben mit; alle anderen bleiben Katalogwerte am Zielfeld.
+const OBJECT_OWN_TILE_FIELDS: Array = ["walkable", "blocks_los", "cover_value", "object_height"]
+
+
+func _object_own_fields(tile, object_id: String) -> Dictionary:
+	var probe = TERRAIN_TILE_DATA_SCRIPT.from_dict(tile.to_dict())
+	_tile_catalog.apply_type_to_tile(probe, object_id)
+	var result: Dictionary = {}
+	for key in OBJECT_OWN_TILE_FIELDS:
+		if probe.get(key) != tile.get(key):
+			result[key] = tile.get(key)
+	return result
 
 
 func _object_move_target_is_free_ground(tile) -> bool:
@@ -1195,8 +1236,7 @@ func _create_new_map(grid_size: Vector2i = DEFAULT_NEW_MAP_GRID_SIZE) -> void:
 	_clear_adjacency_debug_overlay()
 	_refresh_marker_overlay()
 	_refresh_marker_editor_controls()
-	if _current_scenario_path.is_empty() and not _scenario_dirty:
-		_mission_scenario = _create_default_mission_scenario()
+	_settle_mission_scenario_after_map_change(false)
 	_refresh_mission_authoring_controls()
 
 
@@ -1549,7 +1589,7 @@ func _apply_brush_at_world_position(world_position: Vector2) -> void:
 			if not _selected_type_id.is_empty() and _tile_catalog != null and _tile_catalog.has_type(_selected_type_id):
 				_store_undo_state(target_tile)
 				var previous_object_type: String = String(target_tile.object_type_id).strip_edges().to_lower() if target_tile.object_type_id is String else ""
-				if not previous_object_type.is_empty() and previous_object_type != _selected_type_id:
+				if not previous_object_type.is_empty() and previous_object_type != _selected_type_id and (_brush_type_replaces_object(target_tile, _selected_type_id) or not _brush_keeps_object_site(target_tile, _selected_type_id)):
 					_on_object_removing(target_tile) # E2-Verdrahtung: alter Anker weg, bevor ein anderes Objekt die Kachel übernimmt
 				if _tile_catalog.apply_type_to_tile(target_tile, _selected_type_id):
 					if _palette_type_uses_object_scale(_selected_type_id):
@@ -1580,6 +1620,25 @@ func _apply_brush_at_world_position(world_position: Vector2) -> void:
 	_set_selected_grid_position(center_grid)
 	_queue_editor_ui_refresh(EDITOR_UI_REFRESH_SELECTION | EDITOR_UI_REFRESH_PROPERTIES)
 	_queue_hover_preview_hide()
+
+
+## Befund ED4: ersetzt oder leert der Pinseltyp das Objekt der Kachel? Boden- und Strukturtypen lassen es stehen.
+## Probe auf einer Kopie über denselben Katalogpfad, damit die Regel nur im Katalog steht.
+func _brush_type_replaces_object(tile, type_id: String) -> bool:
+	var probe = TERRAIN_TILE_DATA_SCRIPT.from_dict(tile.to_dict())
+	_tile_catalog.apply_type_to_tile(probe, type_id)
+	return String(probe.object_type_id).strip_edges().to_lower() != String(tile.object_type_id).strip_edges().to_lower()
+
+
+## Nacharbeit ED4: taugt das Feld nach dem Pinsel noch als Standort eines Objekts? Dieselbe Bedingung wie beim Verschieben
+## (`_object_move_target_is_free_ground`), geprueft am Boden ohne Objekt. Sonst raeumt der Pinsel ein E2-Objekt samt Anker
+## wie vor ED4 ab (`_on_object_removing`); andere Objekte laesst `_on_object_removing` unveraendert.
+func _brush_keeps_object_site(tile, type_id: String) -> bool:
+	var probe = TERRAIN_TILE_DATA_SCRIPT.from_dict(tile.to_dict())
+	_tile_catalog.apply_type_to_tile(probe, type_id)
+	probe.object_type_id = ""
+	_tile_catalog.apply_base_gameplay_fields_to_tile(probe)
+	return _object_move_target_is_free_ground(probe)
 
 
 func _apply_height_tool_at_world_position(world_position: Vector2) -> void:
@@ -5409,12 +5468,20 @@ func save_mission_scenario_from_editor(path: String = "") -> Error:
 	var scenario = _ensure_mission_scenario()
 	if scenario == null:
 		return ERR_CANT_CREATE
-	_sync_object_anchors() # E2-Verdrahtung: auch vor dem Live-Test (der speichert über diese Funktion)
 	var save_path: String = path.strip_edges()
 	if save_path.is_empty():
 		save_path = _current_scenario_path
 	if save_path.is_empty():
 		save_path = DEFAULT_SCENARIO_PATH
+	# Nacharbeit ED6, zweite Sicherung: eine Auftragsdatei einer anderen Karte wird nicht still umgehaengt (vor dem Abgleich,
+	# der sonst die Anker dieser Karte entfernt).
+	var foreign_map: String = _scenario_file_map_path(save_path)
+	var own_map: String = _current_map_path if not _current_map_path.is_empty() else DEFAULT_NEW_MAP_PATH
+	if not foreign_map.is_empty() and foreign_map != own_map:
+		_scenario_feedback_text = "Auftrag nicht gespeichert: %s gehört zu einer anderen Karte (%s). Unter anderem Namen speichern." % [save_path.get_file(), foreign_map.get_file()]
+		_refresh_mission_authoring_controls()
+		return ERR_FILE_ALREADY_IN_USE
+	_sync_object_anchors() # E2-Verdrahtung: auch vor dem Live-Test (der speichert über diese Funktion)
 	scenario.set("map_file_path", _current_map_path if not _current_map_path.is_empty() else DEFAULT_NEW_MAP_PATH)
 	var expected_version: String = _scenario_version if save_path == _current_scenario_path else ATOMIC_VERSION_WRITER.file_version(save_path)
 	var save_error: Error = scenario.call("save_to_file", save_path, expected_version)
@@ -5435,6 +5502,16 @@ func save_mission_scenario_from_editor(path: String = "") -> Error:
 	_mark_scenario_dirty(false)
 	_refresh_mission_authoring_controls()
 	return OK
+
+
+## Karte, zu der eine vorhandene Auftragsdatei gehoert ("" = Datei fehlt oder ohne Karte).
+func _scenario_file_map_path(path: String) -> String:
+	if path.is_empty() or not FileAccess.file_exists(path):
+		return ""
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not (parsed is Dictionary):
+		return ""
+	return String(Dictionary(parsed).get("map_file_path", "")).strip_edges()
 
 
 func set_mission_scenario_authoring_fields(data: Dictionary) -> void:
@@ -9943,8 +10020,9 @@ func _remove_patrol_waypoint(index: int) -> void:
 	_queue_3d_map_refresh()
 
 
+## Laden und Neu fragen wie das Hauptmenue auch bei ungespeichertem Auftrag (Befund ED6, Code-Review 04.12.2026).
 func _on_load_pressed() -> void:
-	if _dirty:
+	if _dirty or _scenario_dirty:
 		_open_dirty_confirmation("load")
 		return
 
@@ -9952,7 +10030,7 @@ func _on_load_pressed() -> void:
 
 
 func _on_new_map_pressed() -> void:
-	if _dirty:
+	if _dirty or _scenario_dirty:
 		_open_dirty_confirmation("new")
 		return
 
@@ -10192,7 +10270,13 @@ func _open_dirty_confirmation(action_name: String) -> void:
 		return
 
 	_pending_dialog_action = action_name
-	confirm_dialog.dialog_text = "Ungespeicherte Änderungen gehen verloren. Fortfahren?"
+	match action_name:
+		"load":
+			confirm_dialog.dialog_text = "Ungespeicherte Änderungen an Karte und Auftrag gehen verloren. Ein Auftrag, der nicht zur gewählten Karte gehört, wird geschlossen. Fortfahren?"
+		"new":
+			confirm_dialog.dialog_text = "Ungespeicherte Änderungen an Karte und Auftrag gehen verloren. Die neue Karte beginnt mit einem neuen Auftrag. Fortfahren?"
+		_:
+			confirm_dialog.dialog_text = "Ungespeicherte Änderungen an Karte und Auftrag gehen verloren. Fortfahren?"
 	confirm_dialog.popup_centered()
 
 

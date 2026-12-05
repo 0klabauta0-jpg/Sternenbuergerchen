@@ -334,6 +334,19 @@ func _options_for_field(field: Dictionary, values: Dictionary) -> Array:
 	return Array(field.get("options", []))
 
 
+## Nacharbeit ED3/5: ein gespeicherter Wert ausserhalb der Liste (z. B. eigenes Taktikprofil einer Gegnergruppe) erscheint als
+## eigener Eintrag, statt einen falschen Listeneintrag zu zeigen. Er wird nur geschrieben, wenn der Nutzer etwas anderes waehlt.
+func _with_current_value(options: Array, value) -> Array:
+	if value == null:
+		return options
+	for entry_variant in options:
+		if str(Dictionary(entry_variant).get("value", "")) == str(value):
+			return options
+	var result: Array = options.duplicate(true)
+	result.append({"value": value, "label": "Keine Vorgabe" if str(value).is_empty() else "Eigener Wert (%s)" % str(value)})
+	return result
+
+
 func _refresh_schema_values(tile) -> void:
 	if tile == null or _schema_box == null:
 		return
@@ -353,7 +366,7 @@ func _refresh_schema_values(tile) -> void:
 			"enum":
 				var option := input as OptionButton
 				if option != null:
-					var wanted_options: Array = _options_for_field(field, values_dict)
+					var wanted_options: Array = _with_current_value(_options_for_field(field, values_dict), value)
 					if str(wanted_options) != str(option.get_meta("options_signature", "")):
 						_fill_option_button(option, wanted_options)
 					for index in range(option.item_count):

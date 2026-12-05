@@ -178,7 +178,9 @@ var _cell_edge: FastNoiseLite
 var _plate: FastNoiseLite
 var _plate_edge: FastNoiseLite
 var _regions: Dictionary = {}
-var _region_order: Array = []
+## Review GE8: letzte Nutzung je Region (Zaehlerstand); verdraengt wird die am laengsten nicht genutzte, nicht die aelteste.
+var _region_used: Dictionary = {}
+var _region_tick := 0
 var _region_mutex := Mutex.new()
 var _top_cache: Dictionary = {}
 var _top_mutex := Mutex.new()
@@ -320,7 +322,7 @@ func configure(tiles: Array, p_height_step: float, p_cell_size: float, flat_cell
 	_plate = _make_cellular(map_seed + 29, PLATE_FREQ, FastNoiseLite.RETURN_CELL_VALUE)
 	_plate_edge = _make_cellular(map_seed + 29, PLATE_FREQ, FastNoiseLite.RETURN_DISTANCE2_SUB)
 	_regions.clear()
-	_region_order.clear()
+	_region_used.clear()
 	_top_cache.clear()
 	tile_count = tiles.size()
 	var low := Vector2i(2147483647, 2147483647)
@@ -825,6 +827,9 @@ func chunk_of_plane(x: float, z: float) -> Vector2i:
 func region(chunk: Vector2i) -> Region:
 	_region_mutex.lock()
 	var cached = _regions.get(chunk)
+	if cached != null:
+		_region_tick += 1
+		_region_used[chunk] = _region_tick
 	_region_mutex.unlock()
 	if cached != null:
 		return cached
@@ -839,9 +844,19 @@ func region(chunk: Vector2i) -> Region:
 	region_build_usec += used
 	region_build_count += 1
 	_regions[chunk] = rg
-	_region_order.append(chunk)
-	if _region_order.size() > REGION_CACHE:
-		_regions.erase(_region_order.pop_front())
+	_region_tick += 1
+	_region_used[chunk] = _region_tick
+	if _regions.size() > REGION_CACHE:
+		# Nur beim Neubau (ohnehin teuer): die am laengsten nicht genutzte Region suchen (REGION_CACHE Eintraege).
+		var oldest = null
+		var oldest_tick := _region_tick + 1
+		for key: Vector2i in _region_used:
+			var last_use: int = _region_used[key]
+			if last_use < oldest_tick:
+				oldest_tick = last_use
+				oldest = key
+		_regions.erase(oldest)
+		_region_used.erase(oldest)
 	_region_mutex.unlock()
 	return rg
 
@@ -869,7 +884,7 @@ func prepare_threads() -> void:
 func clear_regions() -> void:
 	_region_mutex.lock()
 	_regions.clear()
-	_region_order.clear()
+	_region_used.clear()
 	_region_mutex.unlock()
 
 

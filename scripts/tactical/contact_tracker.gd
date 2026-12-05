@@ -23,6 +23,11 @@ func reset_all() -> void:
 	_relay_queue_by_key.clear()
 
 
+## Kein Eintrag und keine wartende Weitermeldung (auch kein "zuletzt gesehen"): Anfangszustand einer frischen Einsatzszene.
+func is_empty() -> bool:
+	return _entries_by_key.is_empty() and _relay_queue_by_key.is_empty()
+
+
 func get_contact_state(fireteam_id: String, enemy_unit_id: String, current_tick: int = -1) -> Dictionary:
 	var key: String = _make_entry_key(fireteam_id, enemy_unit_id)
 	if key.is_empty():

@@ -9493,6 +9493,12 @@ func request_operation(operation: String, payload: Dictionary = {}) -> Dictionar
 
 
 func _request_operation_from_base(operation: String, payload: Dictionary = {}) -> Dictionary:
+	# Die eingebettete Sternkarte sendet "Ansehen: <Ort>" als open_location_view (wie die Sternkarte des Ablaufs).
+	# Fuer einen geladenen Ort ist das in der Basis focus_location am bestehenden Ort, kein neuer Einsatz
+	# (PLAYTEST_BEDIENFAELLE_2026_12_04, Fall 3); vorher endete es hier als unknown_operation.
+	if operation == "open_location_view" and String(payload.get("location_id", "")) not in ["", "homebase", "star_map"]:
+		operation = "focus_location"
+		payload = {"location_id": String(payload.get("location_id", ""))}
 	var base_runtime: Node = get_base_personnel_runtime()
 	if base_runtime != null:
 		var gate_payload: Dictionary = payload.duplicate(true)

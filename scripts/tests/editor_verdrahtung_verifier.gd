@@ -40,6 +40,9 @@ func _run() -> void:
 	await _check_group_flow()
 	await _check_eraser_undo()
 	await _check_single_marker_undo()
+	await _check_overpaint_keeps_e2()
+	await _check_group_panel_keeps_tactics()
+	await _check_group_panel_loaded_order()
 	await _check_buildings()
 	await _check_panel_fit(Vector2i(1920, 1080))
 	await _check_panel_fit(Vector2i(1280, 720))
@@ -435,6 +438,210 @@ func _check_single_marker_undo() -> void:
 		if String(method.get("name", "")) == "restore":
 			restore_defaults = Array(method.get("default_args", [])).size()
 	_check(restore_defaults == 0, "Nacharbeit 3: EXTERN_UNDO.restore hat keinen Standardwert fuer den Markerumfang (%d)" % restore_defaults)
+	editor.queue_free()
+	await process_frame
+
+
+# --- 3c: Boden uebermalen laesst E2-Objekte stehen (Befund ED4, Code-Review 04.12.2026) ------------------------------
+
+func _check_overpaint_keeps_e2() -> void:
+	var editor = await _open_editor(Vector2i(24, 24))
+	var props: GDScript = load("res://scripts/editor/editor_object_properties.gd")
+	var group_grid := Vector2i(10, 10)
+	var crate_grid := Vector2i(11, 10)
+	var deco_grid := Vector2i(9, 10)
+	await _paint_object(editor, "e2_gegnergruppe", group_grid)
+	await _paint_object(editor, "e2_kiste", crate_grid)
+	await _paint_object(editor, "station_container_wide", deco_grid)
+	props.call("write_value", _tile(editor, group_grid), "zahl", 3)
+	props.call("write_value", _tile(editor, crate_grid), "art", "munition")
+	var group_before: Dictionary = _group(editor, "e2_gegner_10_10").duplicate(true)
+	var crate_before: Dictionary = _point(editor, "e2_crate_11_10").duplicate(true)
+	_check(Array(group_before.get("enemy_ids", [])).size() == 3 and String(crate_before.get("crate_kind", "")) == "munition", "ED4: Gegnergruppe (3) und Munitionskiste neben einer Deckung gesetzt")
+	var brush: OptionButton = editor.call("_get_brush_size_option_button")
+	brush.select(1)
+	_check(int(editor.call("_get_brush_radius")) == 1, "ED4: Pinselgroesse 3x3")
+	_check(bool(editor.call("set_palette_type_for_authoring", "ground_flat")), "ED4: Boden (ground_flat) gewaehlt")
+	editor.set("_last_painted_grid", Vector2i(-1, -1))
+	editor.call("_apply_brush_at_world_position", _tile(editor, group_grid).world_position)
+	editor.call("commit_undo_transaction")
+	await _settle(2)
+	_check(String(_tile(editor, deco_grid).object_type_id) == "station_container_wide", "ED4: Deckung bleibt nach dem Uebermalen stehen")
+	_check(String(_tile(editor, group_grid).object_type_id) == "e2_gegnergruppe" and String(_tile(editor, crate_grid).object_type_id) == "e2_kiste", "ED4: Gegnergruppe und Kiste bleiben auf ihren Kacheln")
+	_check(_group(editor, "e2_gegner_10_10") == group_before, "ED4: Szenarioeintrag der Gruppe unveraendert (Zahl %d)" % Array(_group(editor, "e2_gegner_10_10").get("enemy_ids", [])).size())
+	_check(_point(editor, "e2_crate_11_10") == crate_before and _map(editor).call("has_marker", "e2_kiste_11_10"), "ED4: Kiste behaelt Art Munition und Marker (%s)" % String(_point(editor, "e2_crate_11_10").get("crate_kind", "-")))
+	await _press_key(KEY_Z, true)
+	_check(String(_tile(editor, group_grid).object_type_id) == "e2_gegnergruppe" and _group(editor, "e2_gegner_10_10") == group_before and _point(editor, "e2_crate_11_10") == crate_before, "ED4: Strg+Z nach dem Uebermalen: Objekte und Szenario wie vorher")
+	await _press_key(KEY_Y, true)
+	_check(String(_tile(editor, group_grid).type_id) == "ground_flat" and _group(editor, "e2_gegner_10_10") == group_before and _point(editor, "e2_crate_11_10") == crate_before, "ED4: Strg+Y uebermalt wieder, Szenario bleibt")
+	brush.select(0)
+	# Nacharbeit 3: ein Strukturpinsel (Mauer) macht das Feld als Standort ungeeignet -> E2-Objekt geht samt Anker, Undo stellt alles her
+	var wall_grid := Vector2i(14, 14)
+	await _paint_object(editor, "e2_gegnergruppe", wall_grid)
+	props.call("write_value", _tile(editor, wall_grid), "zahl", 4)
+	var wall_group_before: Dictionary = _group(editor, "e2_gegner_14_14").duplicate(true)
+	_check(Array(wall_group_before.get("enemy_ids", [])).size() == 4, "Nacharbeit 3: Gegnergruppe (4) fuer den Strukturpinsel gesetzt")
+	await _paint_object(editor, "station_wall", wall_grid)
+	_check(String(_tile(editor, wall_grid).type_id) == "station_wall", "Nacharbeit 3: Mauer liegt auf dem Feld")
+	_check(String(_tile(editor, wall_grid).object_type_id).is_empty() and _group(editor, "e2_gegner_14_14").is_empty(), "Nacharbeit 3: Mauer entfernt Gegnergruppe samt Szenarioeintrag (Objekt '%s')" % String(_tile(editor, wall_grid).object_type_id))
+	await _press_key(KEY_Z, true)
+	_check(String(_tile(editor, wall_grid).object_type_id) == "e2_gegnergruppe" and _group(editor, "e2_gegner_14_14") == wall_group_before, "Nacharbeit 3: Strg+Z stellt Gruppe, Feld und Szenarioeintrag her")
+	await _press_key(KEY_Y, true)
+	_check(String(_tile(editor, wall_grid).type_id) == "station_wall" and _group(editor, "e2_gegner_14_14").is_empty(), "Nacharbeit 3: Strg+Y setzt die Mauer wieder und entfernt die Gruppe")
+	editor.queue_free()
+	await process_frame
+
+
+# --- 3d: Bereich Gegnergruppen behaelt eigene Taktik (Befund ED3, Code-Review 04.12.2026) -----------------------------
+
+func _check_group_panel_keeps_tactics() -> void:
+	var editor = await _open_editor(Vector2i(24, 24))
+	var scenario = _scenario(editor)
+	var groups: Array = Array(scenario.get("enemy_groups")).duplicate(true)
+	groups.append({"group_id": "ed3_sturm", "team_id": "team_bravo", "display_name": "Sturmtrupp", "spawn_position": Vector2(96.0, 96.0),
+		"enemy_ids": ["ed3_sturm_01", "ed3_sturm_02", "ed3_sturm_03", "ed3_sturm_04"], "tactics": {"profile_id": "aggressive_push"}})
+	scenario.set("enemy_groups", groups)
+	var bindings: Array = Array(scenario.get("patrol_bindings")).duplicate(true)
+	bindings.append({"binding_id": "ed3_route", "target_id": "ed3_sturm", "patrol_path_id": "ed3_weg", "mode": "pre_contact"})
+	scenario.set("patrol_bindings", bindings)
+	var finite_before: bool = bool(Dictionary(scenario.get("vertical_slice")).get("finite_enemy_roster", false))
+	editor.call("_refresh_mission_authoring_controls")
+	await _settle(2)
+	var group_option: OptionButton = editor.call("_get_scenario_option_button", "E2GroupOption")
+	var behavior: OptionButton = editor.call("_get_scenario_option_button", "E2GroupBehaviorOption")
+	var spin: SpinBox = editor.call("_get_scenario_spinbox", "E2GroupCountSpinBox")
+	_check(group_option != null and behavior != null and spin != null and _choose(group_option, "ed3_sturm"), "ED3: Bereich Gegnergruppen zeigt die Gruppe ed3_sturm")
+	if group_option == null or behavior == null or spin == null:
+		editor.queue_free()
+		return
+	await _settle(2)
+	print("INFO: ED3 Verhalten angezeigt: %s, Zahl %d, endlicher Bestand vorher %s" % [_option_value(behavior), int(spin.value), str(finite_before)])
+	_check(int(spin.value) == 4 and _option_value(behavior) != "wache", "ED3: eigenes Profil wird nicht als Wache angezeigt (%s)" % _option_value(behavior))
+	spin.value = 5.0
+	await _settle(2)
+	var group: Dictionary = _group(editor, "ed3_sturm")
+	var profile: String = String(Dictionary(group.get("tactics", {})).get("profile_id", ""))
+	_check(Array(group.get("enemy_ids", [])).size() == 5, "ED3: Zahl 5 steht im Szenario")
+	_check(profile == "aggressive_push", "ED3: Zahl aendern behaelt das Profil aggressive_push (%s)" % profile)
+	_check(not group.has("armor_id"), "ED3: Zahl aendern setzt keine Ruestung (%s)" % str(group.get("armor_id", "-")))
+	_check(bool(Dictionary(scenario.get("vertical_slice")).get("finite_enemy_roster", false)) == finite_before, "ED3: endlicher Bestand unveraendert (%s)" % str(Dictionary(scenario.get("vertical_slice")).get("finite_enemy_roster", false)))
+	var kept_binding: bool = false
+	for binding_variant in Array(scenario.get("patrol_bindings")):
+		if String(Dictionary(binding_variant).get("target_id", "")) == "ed3_sturm" and String(Dictionary(binding_variant).get("patrol_path_id", "")) == "ed3_weg":
+			kept_binding = true
+	_check(kept_binding, "ED3: Streifenbindung der Gruppe bleibt")
+	_check(String(group.get("display_name", "")) == "Sturmtrupp", "ED3: Name bleibt")
+	behavior = editor.call("_get_scenario_option_button", "E2GroupBehaviorOption")
+	_check(_choose(behavior, "wache"), "ED3: Verhalten 'Wache' ausdruecklich gewaehlt")
+	await _settle(2)
+	profile = String(Dictionary(_group(editor, "ed3_sturm").get("tactics", {})).get("profile_id", ""))
+	_check(profile == "guard_hold", "ED3: geaendertes Verhalten setzt weiter das Editorprofil (%s)" % profile)
+	editor.queue_free()
+	await process_frame
+
+
+# --- 3e: Nacharbeit ED3 mit geladenem (normalisiertem) Auftrag ------------------------------------------------------
+
+const ORDER_SCRATCH: String = "user://editor_verdrahtung_verifier_ed3_order.json"
+
+
+func _group_tactic(editor, group_id: String, key: String) -> String:
+	return str(Dictionary(_group(editor, group_id).get("tactics", {})).get(key, "<fehlt>"))
+
+
+func _select_group(editor, group_id: String) -> bool:
+	var group_option: OptionButton = editor.call("_get_scenario_option_button", "E2GroupOption")
+	var chosen: bool = group_option != null and _choose(group_option, group_id)
+	await _settle(2)
+	return chosen
+
+
+func _bump_group_count(editor) -> void:
+	var spin: SpinBox = editor.call("_get_scenario_spinbox", "E2GroupCountSpinBox")
+	spin.value = spin.value + 1.0
+	await _settle(2)
+
+
+func _check_group_panel_loaded_order() -> void:
+	var editor = await _open_editor(Vector2i(24, 24))
+	_map(editor).call("set_patrol_path", "nb_weg", [_tile(editor, Vector2i(3, 3)).world_position, _tile(editor, Vector2i(8, 3)).world_position])
+	editor.call("_save_current_map")
+	var data: Dictionary = editor.call("get_current_mission_scenario_dict")
+	data["map_file_path"] = MAP_SCRATCH
+	var template: Dictionary = Dictionary(Array(data.get("enemy_groups", []))[0]).duplicate(true)
+	var groups: Array = []
+	var specs: Dictionary = {
+		"nb_ohne": {"profile_id": "guard_hold"},
+		"nb_sani": {"profile_id": "guard_hold", "weapon_id": "medictool"},
+		"nb_sturm": {"profile_id": "aggressive_push"},
+	}
+	for group_id in specs:
+		var group: Dictionary = template.duplicate(true)
+		group["group_id"] = group_id
+		group["display_name"] = group_id
+		group["enemy_ids"] = [group_id + "_01", group_id + "_02"]
+		group["tactics"] = specs[group_id]
+		group.erase("armor_id")
+		groups.append(group)
+	data["enemy_groups"] = groups
+	data["patrol_bindings"] = [{"binding_id": "nb_sturm_route", "target_id": "nb_sturm", "patrol_path_id": "nb_weg", "mode": "pre_contact"}]
+	var file := FileAccess.open(ORDER_SCRATCH, FileAccess.WRITE)
+	file.store_string(JSON.stringify(data))
+	file = null
+	_check(bool(editor.call("load_mission_scenario_for_editor", ORDER_SCRATCH)), "Nacharbeit 1: Auftrag mit drei Gruppen geladen (normalisiert)")
+	await _settle(2)
+	print("INFO: Nacharbeit 1 geladen: nb_ohne weapon_id='%s' heavy=%s, nb_sani weapon_id='%s'" % [_group_tactic(editor, "nb_ohne", "weapon_id"), _group_tactic(editor, "nb_ohne", "heavy_weapon_role"), _group_tactic(editor, "nb_sani", "weapon_id")])
+	var weapon_option: OptionButton = editor.call("_get_scenario_option_button", "E2GroupWeaponOption")
+	# Gruppe ohne Waffe: zweimal nur die Zahl aendern
+	_check(await _select_group(editor, "nb_ohne"), "Nacharbeit 1: Gruppe ohne Waffe gewaehlt")
+	var heavy_before: String = _group_tactic(editor, "nb_ohne", "heavy_weapon_role")
+	await _bump_group_count(editor)
+	await _bump_group_count(editor)
+	_check(Array(_group(editor, "nb_ohne").get("enemy_ids", [])).size() == 4, "Nacharbeit 1: zwei Zahlaenderungen stehen im Auftrag")
+	_check(_group_tactic(editor, "nb_ohne", "weapon_id") == "", "Nacharbeit 1: Gruppe ohne Waffe bleibt ohne Waffe ('%s')" % _group_tactic(editor, "nb_ohne", "weapon_id"))
+	_check(_group_tactic(editor, "nb_ohne", "heavy_weapon_role") == heavy_before, "Nacharbeit 1: schwere Rolle unveraendert (%s)" % _group_tactic(editor, "nb_ohne", "heavy_weapon_role"))
+	_check(not _group(editor, "nb_ohne").has("armor_id"), "Nacharbeit 1: keine Ruestung nach zwei Aenderungen")
+	# Gueltige Waffe ausserhalb der Liste: eigener Eintrag, bleibt
+	_check(await _select_group(editor, "nb_sani"), "Nacharbeit 1: Gruppe mit Sanitaetswerkzeug gewaehlt")
+	weapon_option = editor.call("_get_scenario_option_button", "E2GroupWeaponOption")
+	_check(_option_value(weapon_option) == "medictool", "Nacharbeit 1: Fenster zeigt die eigene Waffe (%s)" % _option_value(weapon_option))
+	await _bump_group_count(editor)
+	await _bump_group_count(editor)
+	_check(_group_tactic(editor, "nb_sani", "weapon_id") == "medictool", "Nacharbeit 1: eigene Waffe bleibt nach zwei Aenderungen (%s)" % _group_tactic(editor, "nb_sani", "weapon_id"))
+	# Ausdrueckliche Waffenwahl wirkt weiter
+	weapon_option = editor.call("_get_scenario_option_button", "E2GroupWeaponOption")
+	_check(_choose(weapon_option, "smg"), "Nacharbeit 1: Maschinenpistole gewaehlt")
+	await _settle(2)
+	_check(_group_tactic(editor, "nb_sani", "weapon_id") == "smg", "Nacharbeit 1: ausdrueckliche Waffenwahl wird geschrieben")
+	# Nacharbeit 4: Streifenweg bei eigenem Profil gesperrt, keine Scheinaenderung
+	_check(await _select_group(editor, "nb_sturm"), "Nacharbeit 4: Gruppe mit eigenem Profil gewaehlt")
+	var patrol_option: OptionButton = editor.call("_get_scenario_option_button", "E2GroupPatrolOption")
+	_check(patrol_option.disabled and not patrol_option.tooltip_text.is_empty(), "Nacharbeit 4: Streifenweg bei eigenem Profil gesperrt mit Hinweis (%s)" % patrol_option.tooltip_text)
+	editor.set("_scenario_dirty", false)
+	weapon_option = editor.call("_get_scenario_option_button", "E2GroupWeaponOption")
+	_choose(weapon_option, _option_value(weapon_option))
+	await _settle(2)
+	var feedback: String = String(editor.get("_scenario_feedback_text"))
+	_check(not bool(editor.get("_scenario_dirty")) and not feedback.contains("geändert"), "Nacharbeit 4: unveraenderte Auswahl meldet keine Aenderung (%s)" % feedback)
+	# Nacharbeit 5: Eigenschaftsfeld einer E2-Gruppe mit eigenem Profil
+	var tile_grid := Vector2i(5, 5)
+	await _paint_object(editor, "e2_gegnergruppe", tile_grid)
+	var all_groups: Array = Array(_scenario(editor).get("enemy_groups")).duplicate(true)
+	for index in range(all_groups.size()):
+		if String(Dictionary(all_groups[index]).get("group_id", "")) == "e2_gegner_5_5":
+			var tactics: Dictionary = Dictionary(Dictionary(all_groups[index]).get("tactics", {})).duplicate(true)
+			tactics["profile_id"] = "aggressive_push"
+			all_groups[index]["tactics"] = tactics
+	_scenario(editor).set("enemy_groups", all_groups)
+	await _click_tool(editor, "auswaehlen")
+	editor.call("_select_grid_with_selection_tool", tile_grid, false)
+	await _settle(4)
+	var verhalten := _option(editor, "verhalten")
+	print("INFO: Nacharbeit 5: Eigenschaftsfeld zeigt Verhalten '%s'" % _option_value(verhalten))
+	_check(verhalten != null and _option_value(verhalten) == "aggressive_push", "Nacharbeit 5: Eigenschaftsfeld zeigt das eigene Profil (%s)" % _option_value(verhalten))
+	var props: GDScript = load("res://scripts/editor/editor_object_properties.gd")
+	props.call("write_value", _tile(editor, tile_grid), "zahl", 4)
+	_check(_group_tactic(editor, "e2_gegner_5_5", "profile_id") == "aggressive_push", "Nacharbeit 5: Zahl im Eigenschaftsfeld behaelt das eigene Profil (%s)" % _group_tactic(editor, "e2_gegner_5_5", "profile_id"))
 	editor.queue_free()
 	await process_frame
 
