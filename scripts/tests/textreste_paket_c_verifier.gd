@@ -80,6 +80,15 @@ func _run() -> void:
 	_check(smoke.contains("func _expects_home_upload() -> bool:\n\treturn false") or smoke.contains("func _expects_home_upload() -> bool:\r\n\treturn false"), "Skirmish-Durchlauf erwartet keinen Upload")
 	_check(campaign_smoke.contains("func _expects_home_upload() -> bool:"), "Kampagnen-Durchlauf erwartet den Upload weiter")
 
+	# Nutzerwunsch 05.12.2026: GM02 heisst im Gefecht-Menue deutsch und ohne Groessenzusatz.
+	var title := ""
+	for entry: Dictionary in load("res://scripts/meta/skirmish_start_configuration.gd").SKIRMISH_MAPS:
+		if String(entry.path).ends_with("Ground_Mission02_128x128.json"):
+			title = String(entry.title)
+	_check(title == "Relaisgrat", "Gefecht-Menü: GM02 heißt Relaisgrat (%s)" % title)
+	var scenario: Dictionary = JSON.parse_string(_read("res://data/mission_scenarios/ground_mission02_128x128.json"))
+	_check(String(scenario.display_name) == "Relaisgrat", "GM02-Szenario heißt Relaisgrat (%s)" % scenario.display_name)
+
 func _collect_texts(value: Variant, into: PackedStringArray) -> void:
 	if value is Dictionary:
 		for key in value:

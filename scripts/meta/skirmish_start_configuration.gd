@@ -11,7 +11,7 @@ const GROUND_MAPS = preload("res://scripts/mission/productive_ground_maps.gd")
 const SKIRMISH_MAPS: Array = [
 	{"path": "res://maps/Ground_Mission01_32x32.json", "title": "Patrouille und Verteidigung (klein)",
 		"scenario": "res://data/mission_scenarios/ground_mission01_default.json", "time_limit": 1200.0, "win_condition": ""},
-	{"path": "res://maps/Ground_Mission02_128x128.json", "title": "Relay Ridge (groß)",
+	{"path": "res://maps/Ground_Mission02_128x128.json", "title": "Relaisgrat",
 		"scenario": "res://data/mission_scenarios/ground_mission02_128x128.json", "time_limit": 1800.0, "win_condition": ""},
 	{"path": "res://maps/windbruch_outpost.json", "title": "Windbruch – Rebellenlager",
 		"scenario": "res://data/mission_scenarios/windbruch_free_camp.json", "time_limit": 1200.0, "win_condition": "objective_capture"},

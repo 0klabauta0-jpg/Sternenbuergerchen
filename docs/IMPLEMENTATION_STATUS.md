@@ -12708,3 +12708,8 @@ Task `docs/tasks/DARSTELLUNG_RAND_2026_12_05.md`, Zweig `claude/darstellung-rand
 - Prüfung (headless): `textreste_paket_c_verifier` vorher 13/23, nachher 36/0. `usability_m1_paket_c` 40/0, `usability_m1_paket_a` 54/0, `ammo_supply` 151/0, `commodity_market` 124/0, `campaign_hint_arrows_toggle` 57/0, `playtest_mission_context_cursor` 23 PASS, `ship_return_halten_ohne_kampagne` 5/0, `task_1140` 22, `task_1141` 14, `task_625` 42/0, `task_650` 34/0. Vorbestehend rot mit gleichem Wert: `task_623` 38/4, `task_624` 42/2.
 - Offen für den Playtest: Der Smoke und `campaign_intro_loop_smoke` liefen nicht (mehrere Minuten), nur Syntaxprüfung; hinter dem alten Abbruch ist der Skirmish-Durchlauf noch nie gelaufen. Die längeren „Credits“-Texte sind nicht im Bild geprüft. `polisa_verwaltung_verifier` und `einsatz_ausfuehren_rechtsklick_verifier` überschritten 100 s.
 - Folgepunkte: Die Auftragskarte nennt nach der Datenbergung auch im Skirmish den Weg nach Polisa. „Cr“ und „Ausführen“ bleiben in `mission_tactical_sandbox_controller.gd`; die Statusmeldungen der Mehrspieler-Lobby zur Kartenübertragung sind noch englisch.
+
+## Gefecht-Menü: Relaisgrat (05.12.2026)
+
+- Nutzerwunsch: Die Karte hieß „Relay Ridge (groß)“. Titel in `skirmish_start_configuration.gd` und Szenarioname (`ground_mission02_128x128.json` samt Generator) heißen jetzt „Relaisgrat“, ohne Größenzusatz. IDs, Dateinamen und `maps/` unverändert.
+- Prüfung (headless): `textreste_paket_c_verifier` vorher 36/2, nachher 38/0. `skirmish_map_preview_probe` 62/0, `ground_mission02_relay_ridge_verifier` 44/0. Kein Bildbeleg.

@@ -257,7 +257,7 @@ func _place_enemy_authoring_configs(map_data) -> void:
 func _build_scenario():
 	var scenario = MISSION_SCENARIO_DATA_SCRIPT.new()
 	scenario.scenario_id = "ground_mission02_128x128"
-	scenario.display_name = "Ground Mission 02: Relay Ridge"
+	scenario.display_name = "Relaisgrat"
 	scenario.map_file_path = MAP_PATH
 	scenario.time_limit_seconds = 1800.0
 	scenario.mission_slot_count_override = 12
