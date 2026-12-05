@@ -42,14 +42,14 @@ func _run() -> void:
 	var host_fireteams: PackedStringArray = PackedStringArray(peer_fireteams.get(1, PackedStringArray()))
 	var active_client_fireteams: PackedStringArray = PackedStringArray(peer_fireteams.get(active_client_peer_id, PackedStringArray()))
 	var spectator_fireteams: PackedStringArray = PackedStringArray(peer_fireteams.get(spectator_peer_id, PackedStringArray()))
-	_assert(host_fireteams.size() == 1 and active_client_fireteams.size() == 1 and spectator_fireteams.is_empty(), "Three-player Coop lobby allocates two active Fireteams and one Spectator")
-	var assigned_tokens := PackedStringArray()
-	for ids in [host_fireteams, active_client_fireteams, spectator_fireteams]:
-		if not ids.is_empty():
-			assigned_tokens.append(String(ids[0]).strip_edges().to_lower())
-	_assert(assigned_tokens.size() == 2 and _unique_strings(assigned_tokens).size() == 2, "Three-player Coop lobby does not duplicate active Fireteams")
-	_assert(assigned_tokens.has("blue") and assigned_tokens.has("gold"), "Product Coop allocation uses the two mission Fireteams")
-	_assert(String(Dictionary(assignments.get("peer_roles", {})).get(spectator_peer_id, "")) == "spectator", "Third peer receives explicit Spectator role")
+	# Gemeinsame Teamsteuerung (docs/dev/multiplayer_session_lobby.md, 13.11.2026): Koop teilt die
+	# Fireteams des Hosts nicht exklusiv auf; jeder aktive Spieler steuert blue und gold, kein Peer
+	# wird automatisch Zuschauer. Der dritte Peer ist ein Mitspieler desselben Teams.
+	var shared_fireteams := PackedStringArray(["blue", "gold"])
+	_assert(host_fireteams == shared_fireteams and active_client_fireteams == shared_fireteams and spectator_fireteams == shared_fireteams, "Three-player Coop lobby shares the host Fireteams with every active player")
+	_assert(_unique_strings(host_fireteams + active_client_fireteams + spectator_fireteams).size() == 2, "Three-player Coop lobby creates no additional Fireteams")
+	var peer_roles: Dictionary = Dictionary(assignments.get("peer_roles", {}))
+	_assert(String(peer_roles.get(active_client_peer_id, "")) == "commander" and String(peer_roles.get(spectator_peer_id, "")) == "commander", "Third Coop peer is an active teammate, not an automatic Spectator")
 	_assert(String(Dictionary(assignments.get("peer_teams", {})).get(active_client_peer_id, "")) == "team_alpha", "Client setup cannot overwrite authoritative Coop team normalization")
 
 	_assert(bool(host_lobby.call("set_ready", true)), "Host marks ready")
@@ -71,8 +71,9 @@ func _run() -> void:
 	var spectator_driver: Node = spectator_mission.get_node("CombatLoopDriver")
 	var active_client_controller: Node = active_client_mission.get_node("TacticalController")
 	var spectator_controller: Node = spectator_mission.get_node("TacticalController")
-	var host_fireteam: String = String(host_fireteams[0]).strip_edges().to_lower()
-	var active_client_fireteam: String = String(active_client_fireteams[0]).strip_edges().to_lower()
+	# Beide steuern dieselben Fireteams; fuer die parallele Interaktion nimmt jeder eine andere.
+	var host_fireteam: String = "blue"
+	var active_client_fireteam: String = "gold"
 	var host_unit: Node2D = _find_unit(host_mission, host_fireteam)
 	var active_client_unit: Node2D = _find_unit(host_mission, active_client_fireteam)
 	_assert(host_unit != null and active_client_unit != null, "Both assigned Coop Fireteams resolve authoritative mission units")
@@ -87,6 +88,17 @@ func _run() -> void:
 	var command_b: Dictionary = _build_command("cargo_landing_hold", "hold_zone", "defend", active_client_fireteam, String(active_client_unit.call("get_unit_id")), String(team_by_peer.get(active_client_peer_id, "team_alpha")), target_b)
 	var conflict: Dictionary = _build_command("station_computer_alpha", "computer", "take", active_client_fireteam, String(active_client_unit.call("get_unit_id")), String(team_by_peer.get(active_client_peer_id, "team_alpha")), target_a)
 	var host_result: Dictionary = Dictionary(host_sim.call("submit_network_command_for_peer", command_a, 1))
+	if String(host_result.get("reason", "")) == "interaction_unknown":
+		# Seit dem Hostvertrag vom 13.11.2026 (astra_network_fixes_20261113) nimmt der Host nur in der Karte
+		# gebundene Interaktionen an. Die Standardkarte der Lobby (GM01) hat keine; der parallele
+		# Interaktionsteil braucht ein Lobby-Szenario mit echten Bindungen (docs/tasks/LOBBY_LANDEPRUEFUNG_2026_12_05.md).
+		_assert(false, "Product lobby mission exposes two authored network Interactions for the parallel playtest (host: interaction_unknown)")
+		_cleanup(fixture)
+		await process_frame
+		await _test_assignment_policy_contract()
+		print("=== RESULTS: %d passed, %d failed ===" % [_passed, _failed])
+		quit(1 if _failed > 0 else 0)
+		return
 	active_client_sim.rpc_id(1, "request_command", command_b)
 	await _poll_all(apis, 20)
 	active_client_controller.set("_network_mission_interaction_feedback", {"display_token": "COM", "fireteam_id": active_client_fireteam})
@@ -99,12 +111,14 @@ func _run() -> void:
 	var conflict_feedback: Dictionary = Dictionary(active_client_controller.call("get_network_mission_interaction_feedback_snapshot"))
 	_assert(not bool(conflict_feedback.get("accepted", true)) and String(conflict_feedback.get("reason_label", "")) == "ANDERES FIRETEAM AKTIV", "Active client receives human reservation feedback")
 	_assert(String(conflict_feedback.get("compact_line", "")).contains(active_client_fireteam.to_upper()) and not String(conflict_feedback.get("compact_line", "")).contains("interaction_reserved"), "Active client feedback names Fireteam without technical reason")
-	spectator_controller.set("_network_mission_interaction_feedback", {"display_token": "COM", "fireteam_id": host_fireteam})
-	spectator_sim.rpc_id(1, "request_command", command_a)
+	# Der Mitspieler darf befehlen; die Reservierung der Interaktion gilt fuer ihn genauso.
+	var teammate_conflict: Dictionary = _build_command("station_computer_alpha", "computer", "take", active_client_fireteam, String(active_client_unit.call("get_unit_id")), String(team_by_peer.get(spectator_peer_id, "team_alpha")), target_a)
+	spectator_controller.set("_network_mission_interaction_feedback", {"display_token": "COM", "fireteam_id": active_client_fireteam})
+	spectator_sim.rpc_id(1, "request_command", teammate_conflict)
 	await _poll_all(apis, 20)
 	var spectator_feedback: Dictionary = Dictionary(spectator_controller.call("get_network_mission_interaction_feedback_snapshot"))
-	_assert(not bool(spectator_feedback.get("accepted", true)) and String(spectator_feedback.get("reason_label", "")) == "ZUSCHAUER KANN NICHT BEFEHLEN", "Spectator cannot issue a known Fireteam command")
-	_assert(String(spectator_feedback.get("compact_line", "")).contains("BLOCKIERT") and not String(spectator_feedback.get("compact_line", "")).contains("fireteam_not_assigned"), "Spectator rejection remains human-readable")
+	_assert(not bool(spectator_feedback.get("accepted", true)) and String(spectator_feedback.get("reason_label", "")) == "ANDERES FIRETEAM AKTIV", "Coop teammate hits the same Interaction reservation as the active client")
+	_assert(String(spectator_feedback.get("compact_line", "")).contains("BLOCKIERT") and not String(spectator_feedback.get("compact_line", "")).contains("interaction_reserved"), "Teammate rejection remains human-readable")
 
 	host_unit.global_position = target_a
 	active_client_unit.global_position = target_b
@@ -119,7 +133,7 @@ func _run() -> void:
 	var active_client_line: String = String(Dictionary(active_client_controller.call("get_network_mission_interaction_feedback_snapshot")).get("compact_line", ""))
 	var spectator_line: String = String(Dictionary(spectator_controller.call("get_network_mission_interaction_feedback_snapshot")).get("compact_line", ""))
 	_assert(active_client_line.contains(host_fireteam.to_upper()) and active_client_line.contains(active_client_fireteam.to_upper()) and active_client_line.contains(" | "), "Active client HUD shows both parallel owners")
-	_assert(spectator_line.contains(host_fireteam.to_upper()) and spectator_line.contains(active_client_fireteam.to_upper()) and spectator_line.contains(" | "), "Spectator HUD shows both parallel owners after reject")
+	_assert(spectator_line.contains(host_fireteam.to_upper()) and spectator_line.contains(active_client_fireteam.to_upper()) and spectator_line.contains(" | "), "Teammate HUD shows both parallel owners after reject")
 	_assert(Array(active_client_sim.get("command_queue")).is_empty() and Array(active_client_sim.get("effects_queue")).is_empty() and Array(spectator_sim.get("command_queue")).is_empty() and Array(spectator_sim.get("effects_queue")).is_empty(), "Three-player snapshot recovery creates no client commands or effects")
 
 	_cleanup(fixture)
@@ -144,7 +158,7 @@ func _test_assignment_policy_contract() -> void:
 	coop_session.call("configure_host_state_for_test", [2, 3])
 	coop_session.call("set_lobby_player_setup", {"team_play_mode": "coop", "team_slot": "team_alpha"})
 	var initial_assignments: Dictionary = Dictionary(coop_session.call("build_session_assignments"))
-	_assert(PackedStringArray(Dictionary(initial_assignments.get("peer_fireteams", {})).get(3, PackedStringArray())).is_empty() and String(Dictionary(initial_assignments.get("peer_roles", {})).get(3, "")) == "spectator", "Excess Coop peer starts as Spectator")
+	_assert(PackedStringArray(Dictionary(initial_assignments.get("peer_fireteams", {})).get(3, PackedStringArray())) == PackedStringArray(["blue", "gold"]) and String(Dictionary(initial_assignments.get("peer_roles", {})).get(3, "")) == "commander", "Additional Coop peer joins the host Fireteams as active player")
 	var coop_teams: Dictionary = Dictionary(initial_assignments.get("peer_teams", {}))
 	_assert(String(coop_teams.get(1, "")) == "team_alpha" and String(coop_teams.get(2, "")) == "team_alpha" and String(coop_teams.get(3, "")) == "team_alpha", "Coop rebalance normalizes every peer onto host team")
 	coop_session.call("set_lobby_player_setup", {"team_play_mode": "versus", "team_slot": "team_alpha"})
@@ -153,12 +167,12 @@ func _test_assignment_policy_contract() -> void:
 	var restored_roles: Dictionary = Dictionary(restored_assignments.get("peer_roles", {}))
 	var restored_teams: Dictionary = Dictionary(restored_assignments.get("peer_teams", {}))
 	_assert(PackedStringArray(restored_fireteams.get(1, PackedStringArray())) == PackedStringArray(["blue", "gold"]) and PackedStringArray(restored_fireteams.get(2, PackedStringArray())) == PackedStringArray(["red"]), "Coop to Versus restores host and first-client Fireteams")
-	_assert(PackedStringArray(restored_fireteams.get(3, PackedStringArray())).is_empty() and String(restored_roles.get(3, "")) == "spectator", "Extra Versus peer remains Spectator without duplicate red assignment")
+	_assert(PackedStringArray(restored_fireteams.get(3, PackedStringArray())) == PackedStringArray(["red"]) and String(restored_roles.get(3, "")) == "commander", "Additional Versus peer shares the Bravo Fireteam instead of becoming Spectator")
 	_assert(String(restored_teams.get(2, "")) == "team_bravo" and String(restored_teams.get(3, "")) == "team_bravo", "Coop to Versus restores client team ownership")
 	coop_session.call("set_lobby_player_setup", {"team_play_mode": "coop", "team_slot": "team_alpha"})
 	coop_session.call("_on_peer_disconnected", 2)
 	var promoted_assignments: Dictionary = Dictionary(coop_session.call("build_session_assignments"))
-	_assert(PackedStringArray(Dictionary(promoted_assignments.get("peer_fireteams", {})).get(3, PackedStringArray())) == PackedStringArray(["gold"]) and String(Dictionary(promoted_assignments.get("peer_roles", {})).get(3, "")) == "commander", "Premission disconnect promotes waiting Spectator into free Coop Fireteam")
+	_assert(PackedStringArray(Dictionary(promoted_assignments.get("peer_fireteams", {})).get(3, PackedStringArray())) == PackedStringArray(["blue", "gold"]) and String(Dictionary(promoted_assignments.get("peer_roles", {})).get(3, "")) == "commander" and not Dictionary(promoted_assignments.get("peer_fireteams", {})).has(2), "Premission disconnect keeps the remaining Coop peer on the shared Fireteams")
 	coop_session.queue_free()
 	await process_frame
 
