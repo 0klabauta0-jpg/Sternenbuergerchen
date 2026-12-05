@@ -68,3 +68,19 @@ Git Bash, Konsolenversion, eigenes Wegwerfprofil je Lauf (`APPDATA` unter `%TEMP
 ## Ergebnis
 
 Rot vor der Behebung (`fuehrung_nachfolge_kampagne_verifier`, 05.12.): 44/5. Original-, Vertretungs- und Mitgliederliste waren nach dem Absetzen leer, `campaign_pilot` hatte keinen Bonus, und nach dem Ausfall des Führers (`down`) übernahm niemand.
+
+Grün nach der Behebung, jeder Lauf mit Exit 0 und ohne `SCRIPT ERROR` oder `Parse Error`:
+
+| Prüfer | Ergebnis | Dauer |
+|---|---|---|
+| `fuehrung_nachfolge_kampagne_verifier` | 53/0 | 96 s |
+| `gefechts_save_feuerpause_verifier` (mit Pflichtbelegung `acting_leads`) | 123/0 | 687 s |
+| `gefechts_save_fortsetzen_verifier` | 75/0 | 404 s |
+| `campaign_casualty_roster_verifier` | 330/0 | 604 s |
+| `mission_actor_checkpoint_verifier` | 17/0 | 4 s |
+| `stable_mission_lifecycle_checkpoint_verifier` | 33/0 | 4 s |
+| `funk_persoenlichkeit_20261128_verifier` | 121/0 | 16 s |
+
+Im grünen Lauf übernimmt `campaign_pilot`, die Ereigniszeile meldet „campaign_pilot ACTING LEAD“, und die Originalliste behält `campaign_leader`. Im Feuerpausen-Prüfer ist die Truppvertretung in beiden Pausen belegt und nach dem Fortsetzen gleich. Die zwei neuen Pflichtprüfungen dort wurden gegen den alten Treiber nicht eigens laufen gelassen. Laut Befund der Feuerpausen-Arbeit war die Liste dort aber leer.
+
+Ein erster Durchgang von Ausfall- und Feuerpausen-Prüfer brach ohne Ergebniszeile und ohne Absturzhinweis ab (nach 144 s bzw. 5 s). Einzeln neu gestartet liefen beide vollständig grün durch.
