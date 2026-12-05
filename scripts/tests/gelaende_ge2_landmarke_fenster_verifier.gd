@@ -3,12 +3,14 @@ extends SceneTree
 ## eine Landmarke der Kulisse bekommen (_kulisse_hidden_cells). Die Landmarke kommt erst Bilder spaeter (_update_kulisse) und
 ## entfaellt ersatzlos, wenn ihr Modell nicht laedt. In dieser Zeit sieht das gesperrte Feld wie freier Boden aus.
 ## Spielwahrheit bleibt unberuehrt: das Feld ist in den Kartendaten gesperrt (walkable = false), das prueft Fall C.
-## A. Direktstart (ohne Anflug-Vorbereitung): Ladestuecke stehen nach render_map, verdeckte Felder ohne Fels und ohne Landmarke;
-##    gemessen wird, wie viele Bilder vergehen, bis alle Landmarken stehen.
-## B. Fehlendes Modell (ein Landmarkentyp liefert keine Szene): nach dem Aufbau der Kulisse bleiben Felder ohne Fels und Landmarke.
+## Entscheidung 05.12.2026 (Task-Datei GE2): Option b umgesetzt, Option a (Ladeanzeige bis die Kulisse steht) bewusst NICHT gewaehlt.
+## A. Direktstart (ohne Anflug-Vorbereitung), Modelle vorhanden: nach dem Aufbau der Kulisse steht auf jedem verdeckten Feld eine
+##    Landmarke, nichts wird freigegeben oder neu gebaut. Das Ladefenster davor (verdeckte Felder ohne Fels und ohne Landmarke, bis die
+##    Kulisse steht) wird nur gemessen und als NICHT_GEWAEHLT ausgewiesen; es ist kein Fehlschlag und keine Pruefung.
+## B. Fehlendes Modell (alle Landmarkentypen liefern keine Szene): die Ansicht gibt die verdeckten Felder frei und baut die gebauten
+##    Ladestuecke mit normalem Blocker-Fels (glut_sandstone_04) neu; danach traegt jedes freigegebene Feld in gebauten Stuecken Fels.
 ## Echte Karte Ground_Mission02 (ohne Aschental-Referenzlandschaft; satellite_crash_site traegt eine und zeigt keine Kulisse), Umgebung SB_GELAENDE_LANDSCHAFT=1. Kopflos, aendert keine Datei.
 ## Ausgabe: GE2_LANDMARKE_FENSTER passed=N failed=M
-## Stand 04.12.2026: A und B bleiben rot, bis entschieden ist, wie das Ladefenster aussehen soll (Task-Datei GE2).
 const VIEW = preload("res://scripts/terrain/terrain_map_3d_view.gd")
 const KULISSE = preload("res://scripts/terrain/landscape_kulisse.gd")
 const MAP_DATA = preload("res://scripts/terrain/terrain_map_data.gd")
@@ -72,6 +74,28 @@ func _wait_kulisse(view, max_frames: int) -> int:
 	return frames
 
 
+## Blocker-Fels (glut_sandstone_04) in den gebauten Ladestuecken: Sammelzeichnung (Instanzen) und Einzelmodelle; nur fuer Pruefer.
+func _rock_count(view) -> int:
+	var count := 0
+	for chunk_node in Dictionary(view.get("_regional_chunk_nodes")).values():
+		if not is_instance_valid(chunk_node):
+			continue
+		for batch in (chunk_node as Node).find_children("StaticPropBatch_glut_sandstone_04*", "MultiMeshInstance3D", true, false):
+			var mm: MultiMesh = (batch as MultiMeshInstance3D).multimesh
+			if mm != null:
+				count += mm.visible_instance_count if mm.visible_instance_count >= 0 else mm.instance_count
+		count += (chunk_node as Node).find_children("Asset_glut_sandstone_04_*", "Node3D", true, false).size()
+	return count
+
+
+func _wait_rebuilds(view, max_frames: int) -> int:
+	var frames := 0
+	while frames < max_frames and int(view.get_kulisse_debug_snapshot().get("rock_rebuild_pending", 0)) > 0:
+		await process_frame
+		frames += 1
+	return frames
+
+
 func _run() -> void:
 	_check(OS.get_environment("SB_GELAENDE_LANDSCHAFT") == "1", "Landschaft per Umgebung an")
 	var map = MAP_DATA.load_from_file(MAP)
@@ -101,8 +125,11 @@ func _run() -> void:
 	var frames: int = await _wait_kulisse(view, 6000)
 	var open_after := _uncovered(view)
 	print("INFO A: Kulisse fertig nach %d Bildern / %d ms (kopflos), danach ohne Landmarke: %d" % [frames, Time.get_ticks_msec() - wait_started, open_after])
-	_check(chunk_built and open_at_start == 0, "A: im ersten Bild nach dem Direktstart traegt jedes verdeckte Feld Fels oder Landmarke (%d ohne)" % open_at_start)
+	# Option a (Ladeanzeige bis die Kulisse steht) ist nicht gewaehlt: das Ladefenster bleibt bestehen und wird nur ausgewiesen.
+	print("NICHT_GEWAEHLT: Option a (Ladefenster) - im ersten Bild nach dem Direktstart %d von %d verdeckten Feldern ohne Fels und Landmarke (Stueck gebaut=%s), Kulisse nach %d Bildern fertig" % [open_at_start, hidden.size(), str(chunk_built), frames])
 	_check(open_after == 0, "A: nach dem Aufbau der Kulisse steht auf jedem verdeckten Feld eine Landmarke (%d ohne)" % open_after)
+	var snap_a: Dictionary = view.get_kulisse_debug_snapshot()
+	_check(int(snap_a.get("released_cells", -1)) == 0 and int(snap_a.get("rock_rebuilt_chunks", -1)) == 0, "A: mit vorhandenen Modellen wird kein Feld freigegeben und kein Stueck neu gebaut (frei %d, neu gebaut %d)" % [int(snap_a.get("released_cells", -1)), int(snap_a.get("rock_rebuilt_chunks", -1))])
 	view.queue_free()
 	await process_frame
 	# B. Fehlendes Modell: alle Landmarkentypen des Plans liefern keine Szene.
@@ -113,11 +140,30 @@ func _run() -> void:
 	for key: String in types:
 		KULISSE._scenes[key] = null
 	var view_b = _start_view(map, tile.world_position)
+	var built_chunks: Dictionary = Dictionary(view_b.get("_regional_chunk_nodes")).duplicate()
+	var rocks_before := _rock_count(view_b)
+	var hidden_in_built := 0
+	var built_with_hidden := {}
+	for cell: Vector2i in hidden:
+		var c: Vector2i = view_b.call("_get_ground_batch_chunk_position", cell)
+		if built_chunks.has(c):
+			hidden_in_built += 1
+			built_with_hidden[c] = true
 	await _wait_kulisse(view_b, 6000)
-	var missing: Array = Array(view_b.get_kulisse_debug_snapshot().get("missing", []))
+	var rebuild_frames: int = await _wait_rebuilds(view_b, 6000)
+	var snap_b: Dictionary = view_b.get_kulisse_debug_snapshot()
+	var missing: Array = Array(snap_b.get("missing", []))
 	var open_b := _uncovered(view_b)
-	print("INFO B: fehlende Modelle %d, verdeckte Felder ohne Fels und Landmarke: %d" % [missing.size(), open_b])
-	_check(open_b == 0, "B: fehlt ein Landmarkenmodell, zeigt das gesperrte Feld trotzdem Fels (%d Felder ohne Fels und Landmarke)" % open_b)
+	var rocks_after := _rock_count(view_b)
+	print("INFO B: fehlende Modelle %d, freigegeben %d, verdeckt noch %d, ohne Fels und Landmarke %d; gebaute Stuecke %d (mit verdeckten Feldern %d), neu gebaut %d nach %d Bildern; Fels in gebauten Stuecken %d -> %d (verdeckte Felder darin %d)" % [missing.size(), int(snap_b.get("released_cells", 0)), int(snap_b.get("hidden_cells", 0)), open_b, built_chunks.size(), built_with_hidden.size(), int(snap_b.get("rock_rebuilt_chunks", 0)), rebuild_frames, rocks_before, rocks_after, hidden_in_built])
+	_check(missing.size() == Array(plan.landmarks).size(), "B: alle %d Landmarkenmodelle fehlen (gemeldet %d)" % [Array(plan.landmarks).size(), missing.size()])
+	_check(int(snap_b.get("released_cells", 0)) == hidden.size() and int(snap_b.get("hidden_cells", -1)) == 0 and open_b == 0, "B: fehlt das Landmarkenmodell, werden alle %d verdeckten Felder freigegeben (frei %d, verdeckt noch %d, ohne Fels und Landmarke %d)" % [hidden.size(), int(snap_b.get("released_cells", 0)), int(snap_b.get("hidden_cells", -1)), open_b])
+	_check(int(snap_b.get("rock_rebuild_pending", -1)) == 0 and int(snap_b.get("rock_rebuilt_chunks", 0)) == built_with_hidden.size(), "B: jedes gebaute Stueck mit freigegebenen Feldern ist neu gebaut (%d von %d, wartend %d)" % [int(snap_b.get("rock_rebuilt_chunks", 0)), built_with_hidden.size(), int(snap_b.get("rock_rebuild_pending", -1))])
+	_check(hidden_in_built > 0 and rocks_after - rocks_before == hidden_in_built, "B: freigegebene Felder in gebauten Stuecken tragen Blocker-Fels (%d neue Felsen fuer %d Felder)" % [rocks_after - rocks_before, hidden_in_built])
+	var still_blocked := true
+	for cell: Vector2i in hidden:
+		still_blocked = still_blocked and not bool(map.get_tile_at_grid(cell).walkable)
+	_check(still_blocked, "B: freigegebene Felder bleiben in den Kartendaten gesperrt (reine Darstellung)")
 	view_b.queue_free()
 	await process_frame
 	KULISSE._scenes.clear()
@@ -128,8 +174,6 @@ func _run() -> void:
 
 func _finish() -> void:
 	VIEW.drain_orphan_pool_tasks(true)
-	if _failed > 0:
-		print("ERWARTET_ROT: Entscheidung GE2 offen, siehe docs/tasks/GELAENDE_REVIEW_BEFUNDE_2026_12_04.md")
 	print("=== RESULTS: %d passed, %d failed ===" % [_passed, _failed])
 	print("GE2_LANDMARKE_FENSTER passed=%d failed=%d" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
