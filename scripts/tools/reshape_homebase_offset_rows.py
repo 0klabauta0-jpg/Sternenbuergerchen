@@ -102,18 +102,22 @@ COL_MIN = middle_row_col_min(-30, ROW_MIN, ROWS)  # -21: Zeile r = 18 behaelt q 
 FINE = 4
 
 
+_PLACES = None
+
+
 def _places():
-    spec = importlib.util.spec_from_file_location("places", ROOT / "scripts/tools/build_playtest_20261110_places.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-places = _places()
+    """Ortsgenerator erst bei Bedarf laden, damit der wiederverwendbare Teil ohne Nebenwirkung importierbar bleibt."""
+    global _PLACES
+    if _PLACES is None:
+        spec = importlib.util.spec_from_file_location("places", ROOT / "scripts/tools/build_playtest_20261110_places.py")
+        _PLACES = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(_PLACES)
+    return _PLACES
 
 
 def generated_tile(name, q, r, old_width=24, old_height=20):
     """Dieselbe Aussenregel wie places.expand() fuer ein Feld ausserhalb des Kerns."""
+    places = _places()
     tile = places.ground(q, r)
     distance = math.hypot(q - old_width / 2, r - old_height / 2)
     ridge = math.sin(q * .13) + math.cos(r * .17) + math.sin((q + r) * .09)
@@ -150,7 +154,7 @@ def reshape_navigation(coarse):
     coarse_cells = {tile_key(t): t for t in coarse["tiles"]}
 
     def fill(q, r):
-        tile = places.ground(q, r)
+        tile = _places().ground(q, r)
         coarse_tile = coarse_cells.get(round_axial(q / FINE, r / FINE))
         tile["walkable"] = bool(coarse_tile and coarse_tile["walkable"])
         tile["blocks_los"] = not tile["walkable"]
@@ -163,9 +167,81 @@ def reshape_navigation(coarse):
     print("base_interior_navigation", stats)
 
 
+ROCK_ID = "spacekit_rock_large_a"
+MAPPING = ROOT / "data" / "terrain_3d_asset_mapping.json"
+FIELD_ASSET_SCALE = ROOT / "scripts" / "terrain" / "field_asset_scale.gd"
+# Kampagnen-Felsformationen (HomebaseRockRules) zeigen eigene Einzelhex-Felsen, keine Plateaus.
+ROCK_RULE_CELLS = {(10, -7), (12, -8), (16, -8), (9, -7), (11, -7), (11, -8), (13, -8), (15, -8), (17, -8)}
+
+
+def normalize_rock_scales(name):
+    """object_scale der Plateaufelder auf 1: die Plateaugroesse steht zentral in reference_mesa (model_scale_contract)."""
+    path = ROOT / "maps" / (name + ".json")
+    data = load_json(path)
+    changed = 0
+    for tile in data["tiles"]:
+        if tile.get("object_type_id") == ROCK_ID and tile.get("object_scale", 1) != 1:
+            tile["object_scale"] = 1
+            changed += 1
+    if changed:
+        save_json(path, data)
+    print(name, "object_scale auf 1:", changed)
+    return data
+
+
+def _home_units_per_meter():
+    import re
+    match = re.search(r"const HOME_UNITS_PER_METER := ([0-9.]+)", FIELD_ASSET_SCALE.read_text(encoding="utf-8"))
+    return float(match.group(1))
+
+
+def mesa_footprint_radius(q, r, units_per_meter):
+    """Wie FrontierPlaceProps.mesa_footprint_radius mit seed = q*1709 + r*73 (Darstellungsweg der Heimatbasis)."""
+    spec = load_json(MAPPING)["models"][ROCK_ID]["reference_mesa"]
+    seed = q * 1709 + r * 73
+    variation = 1.0 + float(spec.get("size_variation", 0.0)) * (((seed * 7919 + 104729) % 1000) / 500.0 - 1.0)
+    return float(spec.get("footprint_m", 18.0)) * units_per_meter * variation * 0.5
+
+
+def block_mesa_footprints(coarse):
+    """Sperrt in der feinen Laufkarte alle Felder unter den Plateaus der Kampagnenbasis (idempotent).
+
+    Kreis um die Plateaumitte mit dem Katalogradius; feines Feld in der Ebene wie BaseInteriorNavigation.plane_at_grid.
+    """
+    nav = load_json(NAV)
+    units = _home_units_per_meter()
+    rocks = [tile_key(t) for t in coarse["tiles"] if t.get("object_type_id") == ROCK_ID and tile_key(t) not in ROCK_RULE_CELLS]
+    by_key = {tile_key(t): t for t in nav["tiles"]}
+    blocked = 0
+    for q, r in rocks:
+        cx, cz = q + r * 0.5, r * math.sqrt(3.0) * 0.5
+        radius = mesa_footprint_radius(q, r, units)
+        reach = int(math.ceil(radius * FINE)) + 2
+        for fr in range(r * FINE - reach, r * FINE + reach + 1):
+            for fq in range(q * FINE - reach - reach // 2 - 1, q * FINE + reach + reach // 2 + 2):
+                tile = by_key.get((fq, fr))
+                if tile is None:
+                    continue
+                px, pz = (fq + fr * 0.5) / FINE, fr * math.sqrt(3.0) * 0.5 / FINE
+                if (px - cx) ** 2 + (pz - cz) ** 2 > radius * radius:
+                    continue
+                if tile["walkable"] or not tile["blocks_los"]:
+                    tile["walkable"] = False
+                    tile["blocks_los"] = True
+                    blocked += 1
+    nav.setdefault("place_world", {})["mesa_blocking"] = {
+        "source": "data/terrain_3d_asset_mapping.json:spacekit_rock_large_a.reference_mesa",
+        "rocks": len(rocks), "units_per_meter": units, "shape": "circle of mesa_footprint_radius per rock cell"}
+    save_json(NAV, nav)
+    print("base_interior_navigation Plateau-Sperren neu:", blocked, "Plateaus:", len(rocks))
+
+
 def main():
     maps = {name: reshape_coarse(name) for name in COARSE}
     reshape_navigation(maps["campaign_intro_base"])
+    for name in COARSE:
+        maps[name] = normalize_rock_scales(name)
+    block_mesa_footprints(maps["campaign_intro_base"])
 
 
 if __name__ == "__main__":

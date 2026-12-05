@@ -5177,7 +5177,9 @@ func _select_tiles_for_visual_render(tiles: Array) -> Array:
 	# The fixed stage already owns the full ground and its solid models. Keep its
 	# small set of raised tile caps/grid/FoW resident once instead of rebuilding
 	# the whole 9408-cell overlay whenever the camera crosses a chunk boundary.
-	_visual_streaming_active = tiles.size() > VISUAL_STREAMING_TILE_THRESHOLD and not is_instance_valid(_authored_visual_layout_root) and not (_orbital_deck_owns_ground and is_instance_valid(_place_dressing_root))
+	# BASIS_KARTE_RECHTECK_2026_12_05: Die Heimatbasis (9408 Felder, flache feste Buehne) bleibt ganz geladen, damit
+	# herausgezoomt der echte rechteckige Kartenrand sichtbar ist statt eines gedeckelten Sichtfensters.
+	_visual_streaming_active = tiles.size() > VISUAL_STREAMING_TILE_THRESHOLD and not _homebase_visuals_enabled and not is_instance_valid(_authored_visual_layout_root) and not (_orbital_deck_owns_ground and is_instance_valid(_place_dressing_root))
 	if not _visual_streaming_active:
 		_visual_streaming_active_chunk_key = "full"
 		_visual_streaming_active_chunks.clear()
@@ -6481,9 +6483,34 @@ func _build_active_visual_chunk_lookup() -> Dictionary:
 		return _camera_regional_chunks()
 	var focus_grid := Vector2i(roundi(_focus_grid_position.x), roundi(_focus_grid_position.y))
 	var focus_chunk: Vector2i = _get_ground_batch_chunk_position(focus_grid)
+	if _uses_hex_grid():
+		return _hex_plane_window_chunks(focus_chunk)
 	for chunk_x in range(focus_chunk.x - _visual_streaming_chunk_radius, focus_chunk.x + _visual_streaming_chunk_radius + 1):
 		for chunk_y in range(focus_chunk.y - _visual_streaming_chunk_radius, focus_chunk.y + _visual_streaming_chunk_radius + 1):
 			var chunk_position := Vector2i(chunk_x, chunk_y)
+			if _visual_chunk_overlaps_map(chunk_position):
+				result[chunk_position] = true
+	return result
+
+
+## BASIS_KARTE_RECHTECK_2026_12_05: Sichtfenster fuer Hexkarten als Rechteck in der Ebene (Welt-x/z, Gebaeudeachsen).
+## Ein Quadrat in axialen Blockindizes waere ein Parallelogramm, dessen Rand das Hexraster schraeg abschneidet.
+## Gleicher Radius wie bisher; ein Block zaehlt, wenn seine Mitte im Rechteck liegt.
+func _hex_plane_window_chunks(focus_chunk: Vector2i) -> Dictionary:
+	var result: Dictionary = {}
+	var radius: int = _visual_streaming_chunk_radius
+	var size := float(GROUND_MULTIMESH_CHUNK_SIZE)
+	var focus_plane: Vector2 = HEX_GRID_SCRIPT.axial_to_plane(_focus_grid_position)
+	var half := Vector2((float(radius) + 0.5) * size, (float(radius) + 0.5) * size * sqrt(3.0) * 0.5)
+	# Die Zeilenversetzung verschiebt q ueber die Fensterhoehe um bis zu einen halben Radius.
+	var q_extra: int = ceili(float(radius + 1) * 0.5) + 1
+	for chunk_x in range(focus_chunk.x - radius - q_extra, focus_chunk.x + radius + q_extra + 1):
+		for chunk_y in range(focus_chunk.y - radius - 1, focus_chunk.y + radius + 2):
+			var chunk_position := Vector2i(chunk_x, chunk_y)
+			var center_axial := Vector2((float(chunk_x) + 0.5) * size - 0.5, (float(chunk_y) + 0.5) * size - 0.5)
+			var delta: Vector2 = HEX_GRID_SCRIPT.axial_to_plane(center_axial) - focus_plane
+			if absf(delta.x) > half.x or absf(delta.y) > half.y:
+				continue
 			if _visual_chunk_overlaps_map(chunk_position):
 				result[chunk_position] = true
 	return result

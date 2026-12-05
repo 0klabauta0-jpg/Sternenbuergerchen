@@ -48,7 +48,8 @@ func _run() -> void:
 	for path in ["res://maps/homebase_frontier_exploration.json", "res://maps/campaign_intro_base.json"]:
 		var facts := _map_facts(path)
 		_check(int(facts.tiles) == 9408 and facts.topology == "hex_axial_v1", "%s: 9408 Hexfelder hex_axial_v1 unveraendert" % path.get_file())
-		_check(facts.q == Vector2i(-30, 65) and facts.r == Vector2i(-30, 67), "%s: axialer Bereich q -30..65, r -30..67 unveraendert" % path.get_file())
+		# BASIS_KARTE_RECHTECK_2026_12_05: versetzte Zeilen statt Parallelogramm (q -54..89 ueber alle Zeilen, r -30..67).
+		_check(facts.q == Vector2i(-54, 89) and facts.r == Vector2i(-30, 67), "%s: versetzte Zeilen, q -54..89, r -30..67" % path.get_file())
 		_check(int(facts.roads) == 357, "%s: 357 Strassenfelder bleiben Kartenwahrheit" % path.get_file())
 
 	var home = PROFILE.new()
