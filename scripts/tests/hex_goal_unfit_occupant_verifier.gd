@@ -92,6 +92,8 @@ func _run()->void:
 	_test_chain_behind_stuck_waiter(false)
 	_test_no_free_neighbour_keeps_waiting()
 	_test_two_units_one_fallen_goal_take_different_cells()
+	_test_redirect_tries_next_neighbour()
+	_test_redirect_retries_bounded()
 	_finish()
 
 ## K1: Alle Zellen im Umkreis von 2 um das Ziel sind von Fitten belegt: es gibt keine Ausweichzelle. Die Einheit wartet weiter auf das
@@ -160,6 +162,69 @@ func _test_unfit_goal_redirected()->void:
 	var saved:Dictionary=movement.export_state()
 	var prepared:Dictionary=movement.prepare_restore_state(JSON.parse_string(JSON.stringify(saved)))
 	_check(prepared.get("ok",false),"a redirected goal still passes real movement save validation")
+	# A4: den geladenen Zustand wirklich uebernehmen; danach muss die befohlene Zelle weiter auf die Ausweichzelle zeigen.
+	if prepared.get("ok",false):
+		var published:Dictionary=movement.publish_prepared_restore(prepared.prepared)
+		_check(published.get("ok",false),"A4: the prepared restore of a redirected move publishes")
+		_check(movement.effective_goal_for("a","move_a",Vector2i(3,0))==grid,"A4: after load the commanded cell still maps to the redirect cell")
+		_check(sim.has_hex_position_arrived("a",original_target,"move_a"),"A4: after load the redirected move counts as arrived for the commanded target")
+		_check(checkpoint._command_is_stable(sim,rig.actors.a,command),"A4: after load the next save sees the move as finished (no mission_movement_pending)")
+		var actor_command=rig.actors.a.get_current_unit_command()
+		_check(actor_command==null or checkpoint._command_is_stable(sim,rig.actors.a,actor_command),"A4: after load the actor's own current command is stable")
+		var resaved:Dictionary=movement.export_state()
+		var carried:=false
+		for intent in resaved.get("accepted_intents",[]):
+			if intent.get("unit_id")=="a":carried=intent.get("redirected_from")==[3,0]
+		_check(carried,"A4: the next save still carries the commanded cell (redirected_from)")
+		var before_id:String=String(sim.get_hex_movement_readout("a").get("command_id",""))
+		sim.enqueue_command(_command("a",original_target,"move_a"))
+		_run_ticks(rig,4)
+		_check(String(sim.get_hex_movement_readout("a").get("command_id",""))==before_id and sim.get_hex_unit_state("a").grid==grid,"A4: re-sending the same command after load keeps the same order and cell")
+	_free_rig(rig)
+
+## A5: Die erste Ausweichzelle ist nicht erreichbar (Sackgasse hinter dem Gefallenen). Die Umleitung versucht das naechste Nachbarfeld
+## (hoechstens MAX_REDIRECT_RETRIES Mal), ohne je Bild neu zu suchen. Vorlage: Codex review_alternative.gd.
+func _test_redirect_tries_next_neighbour()->void:
+	var cells:=[Vector2i(0,1),Vector2i(0,2),Vector2i(1,0),Vector2i(2,0),Vector2i(2,1)]
+	var rig:Dictionary=_rig(Vector2i(3,3),cells,[{"id":"a","grid":Vector2i(2,1)},{"id":"d","grid":Vector2i(0,1),"vital":"down"}])
+	var sim=rig.sim
+	var movement=sim.get("_hex_movement_runtime")
+	sim.enqueue_command(_command("a",rig.terrain.grid_to_world(Vector2i(0,1)),"move_a"))
+	var jobs:=0
+	for i in range(160):
+		sim._physics_process(0.25)
+		jobs+=int(movement.get_audit().get("navigation_jobs_created",0))
+		if sim.has_hex_destination_arrived("a","move_a"):break
+	var readout:Dictionary=sim.get_hex_movement_readout("a")
+	print("INFO A5 readout=",readout," grid=",sim.get_hex_unit_state("a").grid," jobs=",jobs)
+	_check(sim.has_hex_destination_arrived("a","move_a") and sim.get_hex_unit_state("a").grid==Vector2i(1,0),"A5: after the dead-end neighbour fails the redirect reaches the next usable neighbour")
+	_check(sim.has_hex_position_arrived("a",rig.terrain.grid_to_world(Vector2i(0,1)),"move_a"),"A5: the second redirect cell counts as arrived for the commanded cell")
+	_check(jobs<=4,"A5: navigation jobs stay bounded (<=4, got %d)"%jobs)
+	_free_rig(rig)
+
+## A5: Keine Ausweichzelle ist erreichbar (Tasche hinter dem Gefallenen, der Zugang steht voll). Nach hoechstens drei weiteren Versuchen
+## bleibt der Befehl bei unreachable_target stehen; danach entsteht keine neue Wegsuche mehr (kein Neuversuch je Bild).
+func _test_redirect_retries_bounded()->void:
+	# Fuenf freie Nachbarn des Gefallenen (2,2) liegen in einer Tasche, die nur ueber ihn oder den fitten f (3,2) erreichbar ist.
+	var cells:=[Vector2i(1,2),Vector2i(1,3),Vector2i(2,3),Vector2i(2,1),Vector2i(3,1),Vector2i(2,2),Vector2i(3,2),Vector2i(4,2),Vector2i(5,2)]
+	var rig:Dictionary=_rig(Vector2i(6,4),cells,[{"id":"a","grid":Vector2i(5,2)},{"id":"f","grid":Vector2i(3,2)},{"id":"d","grid":Vector2i(2,2),"vital":"down"}])
+	var sim=rig.sim
+	var movement=sim.get("_hex_movement_runtime")
+	sim.enqueue_command(_command("a",rig.terrain.grid_to_world(Vector2i(2,2)),"move_a"))
+	var jobs:=0
+	var late_jobs:=0
+	for i in range(120):
+		sim._physics_process(0.25)
+		var created:int=int(movement.get_audit().get("navigation_jobs_created",0))
+		jobs+=created
+		if i>=80:late_jobs+=created
+	var readout:Dictionary=sim.get_hex_movement_readout("a")
+	print("INFO A5 bounded readout=",readout," grid=",sim.get_hex_unit_state("a").grid," jobs=",jobs," late_jobs=",late_jobs)
+	_check(sim.get_hex_unit_state("a").grid==Vector2i(5,2),"A5 bound: the unit does not move when no redirect cell is reachable")
+	_check(jobs==1+3,"A5 bound: exactly one initial plus three retry searches (got %d)"%jobs)
+	_check(String(readout.get("status",""))=="blocked" and String(readout.get("reason",""))=="unreachable_target","A5 bound: once the retries are spent the order stays on unreachable_target")
+	_check(late_jobs==0,"A5 bound: no new search per frame once the retries are spent")
+	_check(not sim.has_hex_destination_arrived("a","move_a"),"A5 bound: the order is not reported as arrived")
 	_free_rig(rig)
 
 func _test_fit_occupant_still_waits()->void:
