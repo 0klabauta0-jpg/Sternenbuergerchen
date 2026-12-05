@@ -111,5 +111,13 @@ func _run() -> void:
 	for reason: String in ["mission_lifecycle_busy", "away_from_checkpoint", "world_active", "shuttle_active", "campaign_unavailable"]:
 		var existing: String = PROJECTION.blocked_text(reason)
 		_check(not existing.is_empty() and existing != GENERIC and existing.length() <= MAX_LENGTH, "bestehender Grund %s behaelt seinen Satz" % reason)
+	# SPERREN_VERWAIST_UEBERNEHMEN_2026_12_05 (Nachtrag): Der Satz nennt den Besitzer der Sperre, wenn die Sperre ihn kennt.
+	var locked_plain: String = PROJECTION.blocked_text("checkpoint_write_locked")
+	var locked_other: String = PROJECTION.blocked_text("checkpoint_write_locked", "other_instance")
+	var locked_own: String = PROJECTION.blocked_text("checkpoint_write_locked", "own")
+	_check(locked_other.contains("zweite laufende Spielinstanz") and locked_other.contains("andere Instanz") and locked_other.length() <= MAX_LENGTH, "gesperrter Spielstand, zweite Instanz: Satz nennt die andere Instanz")
+	_check(locked_own.contains("neu starten") and not locked_own.contains("zweite laufende") and locked_own.length() <= MAX_LENGTH, "gesperrter Spielstand, eigener Lauf nach Fehler: Satz raet zum Neustart")
+	_check(not locked_plain.is_empty() and locked_plain != locked_other and locked_plain != locked_own, "gesperrter Spielstand ohne bekannten Besitzer behaelt den allgemeinen Satz")
+	_check(PROJECTION.blocked_text("checkpoint_write_locked", "recent_unknown") == locked_plain and PROJECTION.blocked_text("checkpoint_write_locked", "home") == locked_plain, "unbekannter Besitzer und Basis-Zusatz liefern den allgemeinen Satz")
 	print("CAMPAIGN_SAVE_BLOCKED_TEXT passed=%d failed=%d" % [_passed, _failed])
 	quit(1 if _failed else 0)

@@ -173,6 +173,11 @@ static func pending_text(reason: String, detail: String = "") -> String:
 
 static func blocked_text(reason: String, detail: String = "") -> String:
 	if reason == "checkpoint_write_locked":
+		# SPERREN_VERWAIST_UEBERNEHMEN_2026_12_05: detail traegt den Besitzer der Sperre, wenn die Sperre ihn kennt (save_lock.gd).
+		if detail == "other_instance":
+			return "Eine zweite laufende Spielinstanz verwendet den Spielstand gerade. Bitte die andere Instanz schließen."
+		if detail == "own":
+			return "Nach einem Speicherfehler bleibt der Spielstand in diesem Lauf gesperrt. Bitte das Spiel neu starten."
 		return "Der Spielstand wird gerade verwendet oder ist nach einem Fehler gesperrt. Bitte später erneut versuchen."
 	if reason in ["checkpoint_lock_marker_failed", "checkpoint_lock_release_failed", "checkpoint_lock_scope_invalid"]:
 		return "Die Speichersperre konnte nicht sicher verwendet oder freigegeben werden. Bitte den Spielstand prüfen."

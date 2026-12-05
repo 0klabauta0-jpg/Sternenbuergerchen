@@ -10431,6 +10431,8 @@ func request_campaign_save() -> Dictionary:
 		# Speichern, erster Teil / 21.11.: der Satz nennt Grund und Zeitpunkt; "home" trennt den Basis-Satz vom Einsatz-Satz.
 		var detail := String(result.get("detail", "")) if result.has("detail") else ("" if is_instance_valid(_active_mission) else "home")
 		if reason == "mission_lifecycle_unsupported" and detail.is_empty(): detail = crash_save_detail()
+		# Die Kampagnensperre nennt ihren Besitzer ("holder"); der Satz unterscheidet zweite Instanz und eigenen Lauf nach Fehler.
+		if reason == "checkpoint_write_locked": detail = String(result.get("holder", ""))
 		result["message"] = load("res://scripts/meta/campaign_save_projection.gd").blocked_text(reason, detail)
 	return result
 
