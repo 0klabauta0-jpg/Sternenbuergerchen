@@ -35,7 +35,6 @@ const STYLE_TOOLTIPS := {
 ## Approach path per mission craft (task LA, 2026-11-22): the second axis next to the style.
 ## Numbers live in data/combat/air_defense_units.json "approach_paths"; a missing block
 ## makes every path behave like "normal". Normal never changes a result.
-const LOS = preload("res://scripts/core/los_system.gd")
 const PATH_STEEP := "steil"
 const PATH_NORMAL := "normal"
 const PATH_LOW := "tief"
@@ -379,13 +378,42 @@ static func lifted_ground(height_at: Callable, layout: Variant, lz_massif: int, 
 		return level
 
 
-## One volley per sample. Line of sight is true unless terrain_masking is set (approach
-## path "tief"): then every contact in reach is checked with LosSystem.find_first_blocker_grid
-## against the map's height levels, between the weapon mount and the ship's flight height.
+## Terrain cover on the approach (task FLUGABWEHR_DECKUNG_ANFLUG_2026_12_05): data block "terrain_cover"
+## (enabled, mount_levels, sample_step_hex). rules: optional replacement of the whole data file (tests).
+static func cover_rules(rules: Dictionary = {}) -> Dictionary:
+	var source: Dictionary = rules if not rules.is_empty() else AD.definition()
+	return Dictionary(source.get("terrain_cover", {}))
+
+
+## Is the sight line checked on this path? The data block switches it on for every path; a path's own
+## terrain_masking (tief) keeps it on without the block.
+static func cover_enabled(path_data: Dictionary, rules: Dictionary = {}) -> bool:
+	return bool(path_data.get("terrain_masking", false)) or bool(cover_rules(rules).get("enabled", false))
+
+
+## Probe step along the approach (hex fields): the path's own sample_step_hex, else terrain_cover's, else SAMPLE_STEP_HEX.
+static func sample_step_for(path_data: Dictionary, rules: Dictionary = {}) -> float:
+	return float(path_data.get("sample_step_hex", cover_rules(rules).get("sample_step_hex", SAMPLE_STEP_HEX)))
+
+
+## Static sight line over the map's height levels (no physics): at every field strictly between the two cells the
+## straight line has the height lerp(from_height, to_height, t); a field whose height level lies ABOVE it covers.
+## Equal height is an edge the line grazes: clear. Heights in terrain levels (level x level height on both sides).
+static func sight_line_clear(from_cell: Vector2i, to_cell: Vector2i, from_height: float, to_height: float, height_at: Callable) -> bool:
+	var line: Array[Vector2i] = HEX.line(from_cell, to_cell)
+	var last: int = line.size() - 1
+	for index in range(1, last):
+		var line_height: float = lerpf(from_height, to_height, float(index) / float(last))
+		if float(height_at.call(line[index])) > line_height + 0.000001:
+			return false
+	return true
+
+
+## One volley per sample. Line of sight is true unless terrain_masking is set (data block terrain_cover
+## or path "tief"): then every contact in reach is checked with sight_line_clear against the map's
+## height levels, between the weapon mount and the ship's flight height.
 static func build_volleys(vehicles: Array, samples: Array, height_at: Callable, crew_ready: bool, profile_id: String = APPROACH_PROFILE, terrain_masking: bool = false, silenced: Dictionary = {}, ship_ground_at: Callable = Callable()) -> Array:
 	var volleys: Array = []
-	var los: Variant = LOS.new() if terrain_masking else null
-	var reader: Variant = _HeightReader.new(height_at) if terrain_masking else null
 	for index in range(samples.size()):
 		var cell: Vector2i = plane_to_cell(Vector2(samples[index]))
 		# ship_ground_at (optional): ground level the SHIP flies over (LZ massif lifted); the terrain reader below keeps the real map heights.
@@ -400,9 +428,8 @@ static func build_volleys(vehicles: Array, samples: Array, height_at: Callable, 
 				contact["in_reach"] = in_reach
 				contact["in_weapon_range"] = in_weapon_range(String(vehicle.unit_id), range_hex)
 				if in_reach:
-					var mount: float = float(int(vehicle.ground_level) + AD.MOUNT_LEVELS)
-					var blocker: Vector2i = los.find_first_blocker_grid(Vector2i(vehicle.cell), cell, reader, Vector2.INF, Vector2.INF, false, Vector2(mount, mount + float(height_delta)))
-					contact["has_line_of_sight"] = blocker == LOS.NO_BLOCKER_GRID
+					var mount: float = float(int(vehicle.ground_level) + AD.mount_levels())
+					contact["has_line_of_sight"] = sight_line_clear(Vector2i(vehicle.cell), cell, mount, mount + float(height_delta), height_at)
 			# Steil: this battery's volleys before its kept window do not see the ship (and lose its track).
 			if Dictionary(silenced.get(String(vehicle.instance_id), {})).has(index):
 				contact["range_hex"] = OUTSIDE_WINDOW_RANGE
@@ -422,30 +449,6 @@ static func in_weapon_range(unit_id: String, range_hex: int) -> bool:
 static func reach_hex(unit_id: String) -> int:
 	var unit_data: Dictionary = AD.unit(unit_id)
 	return maxi(int(unit_data.get("sight_range_hex", 0)), int(unit_data.get("radar_range_hex", 0)))
-
-
-## The map's height levels as a terrain reader for LosSystem: every cell is an occluder
-## as high as its height level (the map's own blocks_los flags only carry walls).
-class _HeightReader:
-	extends RefCounted
-	class _Tile:
-		extends RefCounted
-		var height_level: int = 0
-		var blocks_los: bool = true
-		var object_height: int = 0
-	var _height_at: Callable
-	func _init(height_at: Callable) -> void:
-		_height_at = height_at
-	func get_grid_topology() -> String:
-		return HEX.TOPOLOGY_ID
-	func get_tile_at_grid(cell: Vector2i):
-		var tile := _Tile.new()
-		tile.height_level = int(_height_at.call(cell))
-		return tile
-	func blocks_los_at_grid(_cell: Vector2i) -> bool:
-		return true
-	func get_object_height_at_grid(_cell: Vector2i) -> int:
-		return 0
 
 
 ## Known style or "" for an unknown value (commands reject "", stored state falls back).
@@ -703,7 +706,7 @@ static func approach_volleys(context: Dictionary) -> Dictionary:
 	var vehicles: Array = Array(context.get("vehicles", []))
 	var start_plane: Vector2 = Vector2(context.get("start_plane", Vector2.ZERO))
 	var lz_plane: Vector2 = Vector2(context.get("lz_plane", Vector2.ZERO))
-	var step: float = float(path_data.get("sample_step_hex", SAMPLE_STEP_HEX))
+	var step: float = sample_step_for(path_data, rules)
 	var samples: Array = []
 	# A4 Schritt 5: Tiefflug umfliegt Massive. Nur mit Datenschalter avoid_massifs UND uebergebener Einteilung (massif_layout); sonst wie bisher.
 	var route: Dictionary = {}
@@ -721,9 +724,9 @@ static func approach_volleys(context: Dictionary) -> Dictionary:
 	var window: Dictionary = {}
 	if path_data.has("exposure_factor"):
 		window = exposure_window(samples, vehicles, float(path_data.exposure_factor))
-	var masking: bool = bool(path_data.get("terrain_masking", false))
+	var masking: bool = cover_enabled(path_data, rules)
 	var volleys: Array = build_volleys(vehicles, samples, height_at, bool(context.get("crew_ready", false)), profile_id, masking, silenced_volleys(window), ship_ground_at)
-	return {"path": path, "path_data": path_data, "vehicles": vehicles, "samples": samples, "style": style, "profile_id": profile_id,
+	return {"path": path, "path_data": path_data, "vehicles": vehicles, "samples": samples, "style": style, "profile_id": profile_id, "masking": masking,
 		"decision": decision_for_style(style), "window": window, "volleys": volleys, "route": route}
 
 
@@ -762,14 +765,14 @@ static func resolve(context: Dictionary) -> Dictionary:
 		# Nur Datenfeld fuer die Anzeige (label: "umflogen (+N Felder)" / "Massiv überflogen" / ""); der Controller zeigt es nicht von selbst.
 		var route: Dictionary = approach.route
 		plan["approach_route"] = {"mode": String(route.mode), "reason": String(route.reason), "label": String(route.label), "detour_fields": int(route.detour_fields), "over_lz_massif": bool(route.over_lz_massif)}
-	if not path_data.is_empty() and bool(plan.get("ok", false)):
-		_apply_path_effects(plan, path, path_data, vehicles, volleys, window, context, rules)
+	if (not path_data.is_empty() or bool(approach.masking)) and bool(plan.get("ok", false)):
+		_apply_path_effects(plan, path, path_data, vehicles, volleys, window, context, rules, bool(approach.masking))
 	return plan
 
 
 ## LA: terrain cover report, steil window and the one accident roll, written into the plan
 ## (plan.path_report, a changed plan.message / outcome / hull_percent). Only for paths with data.
-static func _apply_path_effects(plan: Dictionary, path: String, path_data: Dictionary, vehicles: Array, volleys: Array, window: Dictionary, context: Dictionary, rules: Dictionary) -> void:
+static func _apply_path_effects(plan: Dictionary, path: String, path_data: Dictionary, vehicles: Array, volleys: Array, window: Dictionary, context: Dictionary, rules: Dictionary, masking: bool = false) -> void:
 	var report := {"path": path, "stations_total": vehicles.size(), "stations_in_range": [], "stations_masked": [], "window": {}}
 	if not window.is_empty():
 		var window_stations: Dictionary = {}
@@ -778,7 +781,7 @@ static func _apply_path_effects(plan: Dictionary, path: String, path_data: Dicti
 		report["window"] = {"in_range": int(window.in_range), "kept": int(window.kept), "factor": float(window.factor), "stations": window_stations}
 	var sentences: Array = []
 	var flight_name: String = String(PATH_FLIGHT_NAMES.get(path, path))
-	if bool(path_data.get("terrain_masking", false)):
+	if masking or bool(path_data.get("terrain_masking", false)):
 		var cover: Dictionary = station_cover(vehicles, volleys)
 		var masked: Array = cover.masked
 		report["stations_masked"] = masked

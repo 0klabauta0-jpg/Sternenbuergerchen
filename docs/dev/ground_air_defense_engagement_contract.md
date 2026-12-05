@@ -29,7 +29,7 @@ abbekommt. Zuerst als Gegner **[N]**.
 | Anflugstil je Schiff (statt Abfrage "abdrehen?") | `approach_style` in Schiffskarte und Planungszustand, Befehl `set_dropship_approach_style`, Dreier-Zeile "Vorsichtig / Normal / Aggressiv" in der Schiffskarte; Regeln unten |
 | Tiefflug mit Preis | Profil `low` bei "vorsichtig", Streukreis der Kampagnen-Feldlandung x 1,5 |
 | Anflugart je Schiff (Steil / Normal / Tief) | umgesetzt am 22.11. (Abschnitt LA): zweite Zeile "Anflug:" in der Schiffskarte, Planungszustand `approach_path`, Befehl `set_dropship_approach_path`; Regeln im Abschnitt "Anflugart" unten |
-| Sichtlinie gegen Gelaende im Anflug | umgesetzt **nur fuer Anflugart "Tief"** (22.11.); bei "Normal" und "Steil" weiter immer frei |
+| Sichtlinie gegen Gelaende im Anflug | umgesetzt fuer **jede Anflugart** (05.12., Task `docs/tasks/FLUGABWEHR_DECKUNG_ANFLUG_2026_12_05.md`): gerade Linie Lafette -> Schiff ueber die Hoehenstufen, Block `terrain_cover`; vorher nur "Tief" (22.11.) |
 | Unfall im Anflug (Steil / Tief), auch ohne Flugabwehr am Ort | umgesetzt am 22.11.: Rumpf -20 bis -40 Punkte, Landung geht weiter |
 | Absturz im Anflug | **offen**; Zerstoerung wird zum erzwungenen Abbruch mit Rumpf 1 % |
 | Start und Abholen (Abflug) unter Beschuss | **offen** |
@@ -47,7 +47,12 @@ Der Regelkern besitzt keinen Zustand. Er liefert einen Vorschlag (`runtime_autho
 - **0-Grad-Horizont [N]:** Radar und Waffe wirken nur auf Ziele auf oder ueber der eigenen Hoehe. Liegt das
   Schiff tiefer als die Lafette, wird es weder erfasst noch beschossen. Die Lafette sitzt eine Hoehenstufe
   ueber dem Boden des Fahrzeugs.
-- Gelaende zwischen Fahrzeug und Schiff verdeckt das Schiff (Sichtlinie).
+- Gelaende zwischen Fahrzeug und Schiff verdeckt das Schiff (Sichtlinie), bei jeder Anflugart (05.12.):
+  An jedem Probenpunkt (`terrain_cover.sample_step_hex`, 4 Felder) eine gerade Linie von der Lafette (Boden +
+  `terrain_cover.mount_levels`) zum Schiff (Boden unter dem Schiff + Flughoehe). Ein Feld dazwischen, dessen Hoehenstufe
+  ueber der Linienhoehe an dieser Stelle liegt, verdeckt; gleich hoch (Kante) verdeckt nicht. Rein statisch aus den
+  Kartenhoehen, `sight_line_clear` in `air_defense_approach_plan.gd`. `terrain_cover.enabled = false` schaltet die
+  Deckung ausser im Tiefflug ab.
 - **Tiefflug [N]:** Anflugprofil `low` haelt eine Hoehenstufe ueber dem Boden unter dem Schiff, `normal` sechs.
   Tiefflug ueber tieferem Gelaende bleibt damit unter dem Horizont einer Stellung auf dem Kamm. Auf gleicher
   Hoehe wie die Stellung schuetzt er nicht. Preis: Landegenauigkeit schlechter (Streukreis x 1,5,
@@ -74,8 +79,8 @@ sich jede Art wie "Normal". Regelkern: `scripts/mission/air_defense_approach_pla
 | Art | Flugabwehr | Unfallrisiko |
 | --- | --- | --- |
 | Normal (Standard) | rechnet exakt wie vor LA, kein Wurf | keines |
-| Steil | kuerzere Zeit im Wirkbereich, **je Stellung** gerechnet: von den Salven, in denen das Schiff in der Waffenreichweite (Minimum bis Maximum) dieser Stellung liegt, bleiben die letzten `ceil(n x 0,6)` (`exposure_factor`); in den frueheren hat diese Stellung keine Spur auf das Schiff und muss es neu erfassen (Warnung, Aufschaltung). Bei n = 1 oder 2 faellt nichts weg, ab n = 3 mindestens eine Salve; keine Gelaendedeckung, Flughoehe wie der Stil | `pmax` 0,15 |
-| Tief | Flughoehe `low`; fuer jede Stellung und jeden Stuetzpunkt (alle 4 Felder plus LZ, `sample_step_hex`) wird die Sichtlinie mit `LosSystem.find_first_blocker_grid` gegen die Hoehenstufen der Karte geprueft, zwischen Lafette (Boden + 1) und Schiff. Eine Stellung, die nie freie Sicht hat, greift nicht ein | `pmax` 0,25 |
+| Steil | kuerzere Zeit im Wirkbereich, **je Stellung** gerechnet: von den Salven, in denen das Schiff in der Waffenreichweite (Minimum bis Maximum) dieser Stellung liegt, bleiben die letzten `ceil(n x 0,6)` (`exposure_factor`); in den frueheren hat diese Stellung keine Spur auf das Schiff und muss es neu erfassen (Warnung, Aufschaltung). Bei n = 1 oder 2 faellt nichts weg, ab n = 3 mindestens eine Salve; Gelaendedeckung wie bei jeder Anflugart (seit 05.12.), Flughoehe wie der Stil | `pmax` 0,15 |
+| Tief | Flughoehe `low`; fuer jede Stellung und jeden Stuetzpunkt (alle 4 Felder plus LZ, `sample_step_hex`) wird die Sichtlinie gegen die Hoehenstufen der Karte geprueft, zwischen Lafette (Boden + 1) und Schiff (seit 05.12. dieselbe gerade Linie wie bei jeder Anflugart; vorher die Plateau-Regel von `LosSystem.find_first_blocker_grid`). Eine Stellung, die nie freie Sicht hat, greift nicht ein | `pmax` 0,25 |
 - Unfallwahrscheinlichkeit = `pmax x (1 - Pilot)^2`. "Pilot" ist die Flugfertigkeit des Piloten fuer dieses
   Schiff: `dropship_piloting` bei der Landefaehre, `fighter_piloting` beim Jaeger (gilt fuer die ganze
   Anflugrechnung, auch Flugabwehr und Landegenauigkeit). Landefaehre oder Jaeger sagt der `craft_type` der
@@ -91,7 +96,8 @@ sich jede Art wie "Normal". Regelkern: `scripts/mission/air_defense_approach_pla
 - Ergebnis des Anflugs: `path_report` mit `stations_total`, `stations_in_range` (Stellungen, die das Schiff in
   Waffenreichweite hatten), `stations_masked` (Instanz-IDs, davon nie freie Sicht), `window` (`in_range`, `kept`,
   `factor`, je Stellung `stations`) und `accident` (`probability`, `roll`, `occurred`, `hull_loss`, `reason`).
-  Rueckmeldung der Schiffskarte: "Tiefflug: 1 von 2 Stellungen durch Gelaende verdeckt." (gezaehlt werden nur
+  Rueckmeldung der Schiffskarte: "Tiefflug: 1 von 2 Stellungen durch Gelaende verdeckt." (seit 05.12. auch
+  "Normalflug: ..." und "Steilflug: ...") (gezaehlt werden nur
   Stellungen, die das Schiff in Waffenreichweite hatten) und/oder "Unfall im Tiefflug: Rumpf -30 %." (nach dem
   Flugabwehr-Satz, falls es einen gibt). Nach Flak-Treffern steht die Rumpfzahl einmal, nach dem Unfall:
   "Flugabwehr: 2 Treffer. Unfall im Steilflug: Rumpf -30 %, jetzt 55 %."
@@ -179,6 +185,7 @@ Zum Vergleich: Cutlass 340, Buccaneer 230, Veteran 145 Punkte. Aufruestbar spaet
 
 ## Pruefung
 `godot --headless -s scripts/tests/air_defense_engagement_verifier.gd` (37 Pruefpunkte).
+`godot --headless --path . -s scripts/tests/air_defense_sight_line_verifier.gd` (Sichtlinie: frei, verdeckt, Kante, Konfiguration).
 `godot --headless --path . -s scripts/tests/air_defense_approach_plan_verifier.gd` (32 Pruefpunkte, GM02-Kartendaten).
 `godot --headless --path . -s scripts/tests/air_defense_approach_landing_verifier.gd` (25 Pruefpunkte, echter Controller auf GM02).
 `godot --headless --path . -s scripts/tests/map_services_verifier_20261114.gd` (Reparatur am Servicepad, auch `AirAssetStatus`).

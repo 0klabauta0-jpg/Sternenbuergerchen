@@ -102,6 +102,13 @@
       "tief": {"profile": "low", "terrain_masking": true, "sample_step_hex": 4.0, "accident_max": 0.25, "avoid_massifs": true, "max_detour_factor": 1.6}
     }
   },
+  "terrain_cover": {
+    "status": "deckung_anflug_2026_12_05",
+    "task": "docs/tasks/FLUGABWEHR_DECKUNG_ANFLUG_2026_12_05.md",
+    "enabled": true,
+    "mount_levels": 1,
+    "sample_step_hex": 4.0
+  },
   "range_falloff": {"full_until_fraction": 0.5, "factor_at_max_range": 0.5},
   "infantry_counters": {
     "rocket_launcher": {"display_name": "Panzerfaust", "proposed_skirmish_points": 60},

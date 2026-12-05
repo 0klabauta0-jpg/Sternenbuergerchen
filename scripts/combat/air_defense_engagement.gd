@@ -8,7 +8,8 @@ extends RefCounted
 
 const SYSTEMS = preload("res://scripts/tactical/space_component_systems.gd")
 const DATA_PATH := "res://data/combat/air_defense_units.json"
-## Height of a weapon mount above its ground cell, in terrain height levels.
+## Height of a weapon mount above its ground cell, in terrain height levels (fallback; the data block
+## terrain_cover.mount_levels sets it, see mount_levels()).
 const MOUNT_LEVELS := 1
 const VOLLEY_SECONDS := 2.0
 const DECISION_PRESS_ON := "press_on"
@@ -59,12 +60,18 @@ static func break_off_hull_fraction(approach_style: String = "") -> float:
 	return float(table.get(style, table.get("normal", fallback)))
 
 
+## Height of a weapon mount above its ground cell, in terrain height levels: terrain_cover.mount_levels
+## (task FLUGABWEHR_DECKUNG_ANFLUG_2026_12_05), MOUNT_LEVELS without the block.
+static func mount_levels() -> int:
+	return int(Dictionary(definition().get("terrain_cover", {})).get("mount_levels", MOUNT_LEVELS))
+
+
 ## Ship height minus weapon mount height, in terrain height levels.
 ## Negative means the ship is below the weapon's horizon.
 static func height_delta_levels(ship_ground_level: int, profile_id: String, unit_ground_level: int) -> int:
 	var profiles: Dictionary = definition().get("approach_profiles", {})
 	var profile: Dictionary = profiles.get(profile_id, profiles.get("normal", {}))
-	return ship_ground_level + int(profile.get("clearance_levels", 6)) - (unit_ground_level + MOUNT_LEVELS)
+	return ship_ground_level + int(profile.get("clearance_levels", 6)) - (unit_ground_level + mount_levels())
 
 
 ## Can this unit see and engage the ship at this moment?

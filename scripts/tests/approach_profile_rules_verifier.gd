@@ -137,7 +137,8 @@ func _tief_masking() -> void:
 		"pilot_skill": 0.5, "seed": "mask", "model_id": "cutlass", "integrity": 100, "approach_style": "aggressiv"}
 	var normal: Dictionary = PLAN.resolve(context.merged({"approach_path": "normal"}))
 	var tief: Dictionary = PLAN.resolve(context.merged({"approach_path": "tief"}))
-	check(types(normal.result, "hagel@A").has("flak_volley") and types(normal.result, "hagel@B").has("flak_volley"), "(b) normal: both batteries fire, the ridge changes nothing")
+	# Terrain cover on every path (FLUGABWEHR_DECKUNG_ANFLUG_2026_12_05): the ridge (8) stands above the normal flight height (6).
+	check(not types(normal.result, "hagel@A").has("flak_volley") and types(normal.result, "hagel@B").has("flak_volley"), "(b) normal: the ridge above the flight line covers battery A as well, B fires")
 	check(types(tief.result, "hagel@B").has("flak_volley"), "(b) tief: the battery with a clear view still fires")
 	check(not types(tief.result, "hagel@A").has("flak_volley") and types(tief.result, "hagel@A").has("masked"), "(b) tief: the battery behind the ridge is masked and does not engage")
 	var report: Dictionary = Dictionary(tief.get("path_report", {}))
@@ -173,7 +174,7 @@ func _steil_window() -> void:
 	var normal_fire: int = types(normal.result).count("flak_volley")
 	var steil_fire: int = types(steil.result).count("flak_volley")
 	check(steil_fire < normal_fire, "(c) fewer opportunities to fire: %d flak volleys against %d" % [steil_fire, normal_fire])
-	check(String(steil.approach_profile) == "normal" and Array(steil.path_report.stations_masked).is_empty(), "(c) steil flies at normal height and takes no terrain cover")
+	check(String(steil.approach_profile) == "normal" and Array(steil.path_report.stations_masked).is_empty(), "(c) steil flies at normal height; over flat ground nothing covers it")
 
 ## (b2) Tief on the REAL GM02 heights (the map file is only read). L2: into the covered landing site behind the crest
 ## ("Senke hinter dem Felskamm", read from the map) on the SE approach the Hagel has the ship in weapon range but no clear
@@ -195,7 +196,8 @@ func _tief_real_heights(vehicles: Array) -> void:
 	var tief: Dictionary = PLAN.resolve(context.merged({"approach_path": "tief"}))
 	var report: Dictionary = Dictionary(tief.get("path_report", {}))
 	check(not hagel_id.is_empty() and Array(report.get("stations_masked", [])) == [hagel_id] and Array(report.get("stations_in_range", [])).size() == 2, "(b2) GM02 real heights: only the Hagel is masked, both batteries had the ship in weapon range: " + str(report.get("stations_masked")))
-	check(types(normal.result, hagel_id).has("flak_volley"), "(b2) the same approach flown as normal: the Hagel fires")
+	# Since FLUGABWEHR_DECKUNG_ANFLUG_2026_12_05 the crest covers the normal approach too (straight sight line mount -> ship).
+	check(not types(normal.result, hagel_id).has("flak_volley") and types(normal.result, hagel_id).has("masked"), "(b2) the same approach flown as normal: the crest covers the Hagel as well: " + String(normal.message))
 	check(not types(tief.result, hagel_id).has("flak_volley") and types(tief.result, hagel_id).has("masked"), "(b2) flown as tief: the Hagel is masked by the crest and does not fire")
 	check(String(tief.message).contains("Tiefflug: 1 von 2 Stellungen durch Gelände verdeckt."), "(b2) the card sentence counts the stations that had the ship in weapon range: " + String(tief.message))
 	check(int(tief.volley_count) == int(normal.volley_count) and String(tief.approach_profile) == "low", "(b2) tief flies the same %d volleys as normal, at the low profile" % int(tief.volley_count))

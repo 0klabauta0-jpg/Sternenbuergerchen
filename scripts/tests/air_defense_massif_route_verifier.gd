@@ -214,7 +214,7 @@ func _part_fake_mountain() -> void:
 	print("INFO Weg um den Berg (350 Felder): %.1f ms je Aufruf" % ms)
 	_check(ms < 1500.0, "Wegberechnung schnell genug (%.1f ms je Aufruf)" % ms)
 
-	# Abdeckung: Berg zwischen Stellung und Schiff deckt (alt), mit LZ auf dem Berg ist die letzte Strecke ungedeckt (Anhebung)
+	# Abdeckung: Berg zwischen Stellung und Schiff deckt; mit LZ auf dem Berg fliegt das Schiff in Terrassenhoehe (Anhebung)
 	var battery := _vehicle(Vector2i(14, 0), 0)
 	var top_lz := _plane(Vector2i(0, 0))
 	var ctx := {"vehicles": [battery], "start_plane": Vector2(-60.0, 0.0), "lz_plane": top_lz, "height_at": _height_fake, "crew_ready": true, "approach_path": "tief", "seed": "top"}
@@ -238,7 +238,11 @@ func _part_fake_mountain() -> void:
 		delta_ok = delta_ok and int(Dictionary(Dictionary(lifted.volleys[index]).contacts[id]).height_delta_levels) == 9 + 1 - 1
 	_check(over_massif >= 2, "LZ oben: mehrere Messpunkte ueber dem eigenen Massiv (%d)" % over_massif)
 	_check(masked_old >= 1, "Gegenprobe: ohne Anhebung deckt der Berg einen Teil der Strecke (%d verdeckt)" % masked_old)
-	_check(masked_new == 0, "LZ oben: die ganze Strecke ueber dem Massiv ist ungedeckt (verdeckt %d)" % masked_new)
+	# Sichtlinie seit FLUGABWEHR_DECKUNG_ANFLUG_2026_12_05 als gerade Linie Lafette -> Schiff: das Schiff kommt von
+	# Westen ueber das Plateau (Terrasse 9, Flughoehe 10), die Stellung steht am Ostfuss (Lafette 1). Der Ostrand des
+	# Plateaus (Hoehe 9) liegt ueber der Linie und deckt das Schiff ueber dem Massiv (frueher: Plateau-Regel, nie gedeckt).
+	print("INFO LZ oben: verdeckt ohne Anhebung %d, mit Anhebung %d von %d Messpunkten ueber dem Massiv" % [masked_old, masked_new, over_massif])
+	_check(masked_new == over_massif, "LZ oben: der Plateaurand deckt das tief fliegende Schiff vor der Stellung am Fuss (verdeckt %d von %d)" % [masked_new, over_massif])
 	_check(delta_ok, "LZ oben: Flughoehe = Terrassenhoehe + 1 ueber dem ganzen Massiv")
 	_check(String(lifted.route.mode) == PLAN.ROUTE_STRAIGHT and bool(lifted.route.over_lz_massif) and String(lifted.route.label) == "Massiv überflogen", "LZ oben: Weg gerade, Text \"Massiv überflogen\"")
 	# Ausserhalb des Massivs bleibt die echte Hoehe

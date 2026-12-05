@@ -6,16 +6,19 @@ extends SceneTree
 ## 2. both lie inside Hagel's weapon range.
 ## 3. line of sight for a low approach (terrain masking as path "tief" computes it): site 1 open, site 2 behind the crest.
 ## 4. both are reachable on foot from the west landing deck gm02_pad_alpha.
-## 5. fixed seeds (dice, not a rule): a normal approach into site 2 lands from every direction; flying into site 1
-##    over the battery (SE) is broken off. A normal approach has no terrain masking today.
+## 5. fixed seeds (dice, not a rule): a normal approach into site 2 lands from at least three directions; flying into site 1
+##    over the battery (SE) is broken off.
+## 6. terrain cover on a normal approach (docs/tasks/FLUGABWEHR_DECKUNG_ANFLUG_2026_12_05.md): on the last stretch into
+##    site 2 Hagel has measurably fewer firing chances than without cover; site 2 lands without a hit from at least
+##    one direction. Prints hits and hull per direction and craft, without cover (block off) and with it.
 const PLAN = preload("res://scripts/mission/air_defense_approach_plan.gd")
 const AD = preload("res://scripts/combat/air_defense_engagement.gd")
 const HEX = preload("res://scripts/terrain/hex_grid.gd")
-const LOS = preload("res://scripts/core/los_system.gd")
 const MAP_PATH := "res://maps/Ground_Mission02_128x128.json"
 const HULL_HALF := Vector2(8.0, 7.8)
 const OFFSETS := {"NW": Vector2(-180.0, -112.0), "NE": Vector2(180.0, -112.0), "SW": Vector2(-180.0, 112.0), "SE": Vector2(180.0, 112.0)}
 const OFFMAP_DISTANCE := 3200.0 # DROP_OFFMAP_MAX_DISTANCE: GM02 is large enough for the clamp
+const LAST_STRETCH := 4 # probe points before (and including) the landing point
 var passed := 0
 var failed := 0
 var tiles := {}
@@ -77,11 +80,40 @@ func _init() -> void:
 			var plan: Dictionary = _resolve(vehicles, height_at, covered_cell, craft, angle, "normal")
 			if bool(plan.landing_allowed):
 				landed.append(angle)
-		check(landed.size() == 4, "fixed seed %s: a normal approach into site 2 lands from every direction %s" % [craft, str(landed)])
+		# With terrain cover Hagel fires fewer volleys, so the one dice stream shifts for the Donnerkeil behind it:
+		# craft_b from NE now takes a missile hit and breaks off (dice, not the crest). Three of four stay the bar.
+		check(landed.size() >= 3, "fixed seed %s: a normal approach into site 2 lands from at least three of four directions %s" % [craft, str(landed)])
 	var hot: Dictionary = _resolve(vehicles, height_at, open_cell, "craft_a", "SE", "normal")
 	print("site 1, SE over the battery, normal: ", hot.message)
 	check(not bool(hot.landing_allowed) and String(hot.message).begins_with("Flugabwehr: Anflug abgebrochen"), "fixed seed craft_a: flying into site 1 over the battery (SE) is broken off: " + String(hot.message))
+	_check_cover(vehicles, height_at, open_cell, covered_cell, String(hagel.instance_id))
 	_finish()
+
+
+## 6. Terrain cover on a normal approach: firing chances of Hagel on the last stretch and the dice result per direction,
+## once with the data block terrain_cover switched off ("ohne") and once as shipped ("mit").
+func _check_cover(vehicles: Array, height_at: Callable, open_cell: Vector2i, covered_cell: Vector2i, hagel_id: String) -> void:
+	var off_rules: Dictionary = AD.definition().duplicate(true)
+	off_rules["terrain_cover"] = {"enabled": false}
+	var chances := {"ohne": 0, "mit": 0}
+	var clean_landing: Array = []
+	for site in [["Stelle 1", open_cell], ["Stelle 2", covered_cell]]:
+		for angle in OFFSETS.keys():
+			var line := "%s %s:" % [site[0], angle]
+			for variant in ["ohne", "mit"]:
+				var rules: Dictionary = off_rules if variant == "ohne" else {}
+				var last: int = _last_stretch_chances(vehicles, height_at, Vector2i(site[1]), angle, hagel_id, rules)
+				if site[0] == "Stelle 2":
+					chances[variant] += last
+				line += "  %s Deckung: Hagel letzte %d Proben %d x feuerbereit" % [variant, LAST_STRETCH, last]
+				for craft in ["craft_a", "craft_b"]:
+					var plan: Dictionary = _resolve(vehicles, height_at, Vector2i(site[1]), craft, angle, "normal", rules)
+					line += ", %s %d Treffer Rumpf %d %% %s" % [craft, int(plan.hits), int(plan.hull_percent), "landet" if bool(plan.landing_allowed) else "Abbruch"]
+					if variant == "mit" and site[0] == "Stelle 2" and bool(plan.landing_allowed) and int(plan.hits) == 0:
+						clean_landing.append("%s %s" % [angle, craft])
+			print(line)
+	check(int(chances.mit) < int(chances.ohne), "site 2, last stretch: Hagel has fewer firing chances with terrain cover (%d) than without (%d)" % [int(chances.mit), int(chances.ohne)])
+	check(not clean_landing.is_empty(), "site 2 lands without a hit from at least one direction %s" % str(clean_landing))
 
 
 func _finish() -> void:
@@ -113,20 +145,35 @@ func _site_cells(cell: Vector2i) -> Array:
 
 ## Low approach line of sight exactly as path "tief" computes it (mount above Hagel, ship at the low profile).
 func _sees(hagel: Dictionary, cell: Vector2i, height_at: Callable) -> bool:
-	var mount: float = float(int(hagel.ground_level) + AD.MOUNT_LEVELS)
+	var mount: float = float(int(hagel.ground_level) + AD.mount_levels())
 	var delta: int = AD.height_delta_levels(int(height_at.call(cell)), "low", int(hagel.ground_level))
-	var blocker: Vector2i = LOS.new().find_first_blocker_grid(Vector2i(hagel.cell), cell, PLAN._HeightReader.new(height_at), Vector2.INF, Vector2.INF, false, Vector2(mount, mount + float(delta)))
-	return blocker == LOS.NO_BLOCKER_GRID
+	return PLAN.sight_line_clear(Vector2i(hagel.cell), cell, mount, mount + float(delta), height_at)
 
 
-func _resolve(vehicles: Array, height_at: Callable, cell: Vector2i, craft: String, angle: String, style: String) -> Dictionary:
+## Hagel volleys on the last LAST_STRETCH probe points that are in weapon range with a clear line (firing chances).
+func _last_stretch_chances(vehicles: Array, height_at: Callable, cell: Vector2i, angle: String, hagel_id: String, rules: Dictionary) -> int:
+	var approach: Dictionary = PLAN.approach_volleys(_context(vehicles, height_at, cell, "craft_a", angle, "normal", rules))
+	var volleys: Array = approach.volleys
+	var count := 0
+	for index in range(maxi(volleys.size() - LAST_STRETCH, 0), volleys.size()):
+		var contact: Dictionary = Dictionary(Dictionary(volleys[index]).contacts).get(hagel_id, {})
+		if PLAN.in_weapon_range("hagel", int(contact.get("range_hex", 100000))) and bool(contact.get("has_line_of_sight", true)):
+			count += 1
+	return count
+
+
+func _resolve(vehicles: Array, height_at: Callable, cell: Vector2i, craft: String, angle: String, style: String, rules: Dictionary = {}) -> Dictionary:
+	return PLAN.resolve(_context(vehicles, height_at, cell, craft, angle, style, rules))
+
+
+func _context(vehicles: Array, height_at: Callable, cell: Vector2i, craft: String, angle: String, style: String, rules: Dictionary = {}) -> Dictionary:
 	var lz_plane: Vector2 = HEX.axial_to_plane(Vector2(cell))
 	var lz_world := Vector2((lz_plane.x - lz_plane.y) * 64.0, (lz_plane.x + lz_plane.y) * 32.0)
 	var d: Vector2 = Vector2(OFFSETS[angle]).normalized() * OFFMAP_DISTANCE
 	var start_plane: Vector2 = lz_plane + Vector2((d.y / 32.0 + d.x / 64.0) * 0.5, (d.y / 32.0 - d.x / 64.0) * 0.5)
-	return PLAN.resolve({"vehicles": vehicles, "height_at": height_at, "crew_ready": true, "start_plane": start_plane, "lz_plane": lz_plane,
+	return {"vehicles": vehicles, "height_at": height_at, "crew_ready": true, "start_plane": start_plane, "lz_plane": lz_plane,
 		"pilot_skill": PLAN.DEFAULT_PILOT_SKILL, "seed": craft + str(lz_world) + ":air_defense", "integrity": 100, "model_id": "cutlass",
-		"approach_style": style, "approach_path": "normal"})
+		"approach_style": style, "approach_path": "normal", "rules": rules}
 
 
 ## Walking: neighbours connect where both edge heights match (ramps rise by one level towards ramp_direction),
