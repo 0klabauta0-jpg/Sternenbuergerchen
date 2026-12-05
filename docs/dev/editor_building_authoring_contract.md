@@ -45,6 +45,20 @@ Sie sperren keine Felder, legen keine Untergrunddaten an und duerfen sich mit
 anderen Gebaeuden ueberschneiden. Wie bei allen Gebaeudefeldern bleibt das
 Bepinseln einzelner Felder darunter gesperrt.
 
+Im Einsatz (ED5 Option 3, 05.12.2026): Die fuenf Polisa-Laeden haben je einen
+Innenraum-Datensatz in `data/visual/gebaeude_innenraum.json`. Beim Laden setzt
+`gebaeude_innenraum.gd` ueber `outpost_structure_blocking.gd` nur im
+`TerrainRegistry` (Karte bleibt unveraendert): Wandfelder und Einbauten (Theke,
+Regale, Vitrinen, Paletten) sperren Weg und Sicht, die 4 Einheiten breite
+Oeffnung und die uebrigen Innenfelder sind begehbar und sichtfrei; Innenfelder
+ohne Weg zur Tuer werden gesperrt. Das gilt fuer jede Drehung und jeden
+Massstab des Bausteins. Fenster sind keine Sichtluecke, Einbauten sperren auch
+die Sicht (Regel der Spielkarte Polisa). Offene Grenze: Ist vor der Tuer kein
+freier Boden, liegt der Laden nicht auf einer Stufe oder fuehrt die Tuer nur
+in eine Nische, setzt `gebaeude_innenraum.gd` nichts (Bericht `closed`).
+Andere Innenraeume bleiben dann wie auf der Karte gesperrt; ein Laden sperrt
+auf der Karte nichts und bleibt dann ganz durchlaessig.
+
 ## Bedienung
 - Palette `Gebaeude`: Habitat oder Freihafenhalle auswaehlen, auf freien Boden klicken.
 - Auswahlwerkzeug oder Rechtsklick: eine reservierte Zelle waehlt das ganze Gebaeude.

@@ -28,6 +28,61 @@
 			"door_normal_local": [0.0, 1.0],
 			"door_note": "Tuer mit Stufen an der Laengsseite (Blender -Y = Godot +Z), im Vorschaubild abgelesen; Pod ist nicht in Metern (Rohmass 1,0 x 0,88)"
 		},
+		{
+			"id": "polisa_laden_infanterie",
+			"model": "res://scenes/terrain/editor_polisa/polisa_laden_infanterie.tscn",
+			"interior": true,
+			"footprint_local_m": [-8.0, 8.0, -8.0, 8.0],
+			"door_local_m": [0.0, 8.0],
+			"door_normal_local": [0.0, 1.0],
+			"door_width_local_m": 4.0,
+			"blockers_local_m": [[-6.7, -2.6, -6.4, -4.8], [2.5, 6.7, -6.4, -4.8], [-7.4, -6.1, -2.7, 1.4], [-6.6, -1.9, 3.9, 5.3]],
+			"door_note": "ED5 (05.12.2026): Wandmitten +-8 (Layout raum_rect 16 x 16, Waende 0,5 dick auf der Kante), Tuer Layout door/door_width um die Raummitte; Einbauten (Regale, Staender, Theke) aus dem Hoehenraster der geladenen Szene gemessen (Dreiecke ab Boden, ohne Schilderbalken). Kein Dach-Knoten."
+		},
+		{
+			"id": "polisa_laden_ruestung",
+			"model": "res://scenes/terrain/editor_polisa/polisa_laden_ruestung.tscn",
+			"interior": true,
+			"footprint_local_m": [-8.0, 8.0, -8.0, 8.0],
+			"door_local_m": [0.0, 8.0],
+			"door_normal_local": [0.0, 1.0],
+			"door_width_local_m": 4.0,
+			"blockers_local_m": [[-7.5, 7.5, -7.1, -4.1], [-6.9, -3.5, 4.1, 5.5]],
+			"door_note": "ED5 (05.12.2026): wie Infanterie; Einbauten drei Ruestungsvitrinen (eine Reihe an der Rueckwand) und Theke, gemessen."
+		},
+		{
+			"id": "polisa_laden_technik",
+			"model": "res://scenes/terrain/editor_polisa/polisa_laden_technik.tscn",
+			"interior": true,
+			"footprint_local_m": [-8.0, 8.0, -8.0, 8.0],
+			"door_local_m": [0.0, 8.0],
+			"door_normal_local": [0.0, 1.0],
+			"door_width_local_m": 4.0,
+			"blockers_local_m": [[-6.7, -2.5, -6.4, -4.8], [2.5, 6.7, -6.4, -4.8], [6.1, 7.4, -2.7, 1.4], [1.9, 6.6, 3.9, 5.3]],
+			"door_note": "ED5 (05.12.2026): Spiegelbild von Infanterie; Einbauten gemessen."
+		},
+		{
+			"id": "polisa_laden_versorgung",
+			"model": "res://scenes/terrain/editor_polisa/polisa_laden_versorgung.tscn",
+			"interior": true,
+			"footprint_local_m": [-8.0, 8.0, -8.0, 8.0],
+			"door_local_m": [8.0, 0.0],
+			"door_normal_local": [1.0, 0.0],
+			"door_width_local_m": 4.0,
+			"blockers_local_m": [[-7.5, -3.4, -7.5, -6.0], [-1.3, 2.8, -7.5, -6.4], [-7.5, -3.4, -0.9, 0.7], [0.3, 5.1, 3.5, 4.9]],
+			"door_note": "ED5 (05.12.2026): Tuer an der rechten Seite (+x, Layout door_side right); Einbauten (zwei Warenregale, Staender, Theke) gemessen."
+		},
+		{
+			"id": "polisa_laden_fracht",
+			"model": "res://scenes/terrain/editor_polisa/polisa_laden_fracht.tscn",
+			"interior": true,
+			"footprint_local_m": [-8.0, 8.0, -8.0, 8.0],
+			"door_local_m": [-8.0, 0.0],
+			"door_normal_local": [-1.0, 0.0],
+			"door_width_local_m": 4.0,
+			"blockers_local_m": [[-3.0, 2.1, -6.9, -2.8], [1.6, 6.6, -0.4, 3.7], [-5.1, -1.1, 3.5, 4.9]],
+			"door_note": "ED5 (05.12.2026): Tuer an der linken Seite (-x, Layout door_side left); Einbauten (zwei Frachtpaletten mit Kisten, Theke) gemessen."
+		},
 		{"id": "templer_posten", "model": "res://art/tripo_models_20261124/aussenposten_templer_posten_01.glb", "interior": false, "roof_node": "Dach", "note": "noch kein Innenleben: bleibt ganz gesperrt (E4b), Haken fuer spaeter"},
 		{"id": "shady_lab", "model": "res://art/tripo_models_20261124/aussenposten_shady_lab_01.glb", "interior": false, "roof_node": "Dach", "note": "noch kein Innenleben: bleibt ganz gesperrt (E4b), Haken fuer spaeter"},
 		{"id": "muellers_farm", "model": "res://art/tripo_models_20261124/aussenposten_muellers_farm_01.glb", "interior": false, "roof_node": "Dach", "note": "noch kein Innenleben: bleibt ganz gesperrt (E4b), Haken fuer spaeter"}
