@@ -13,8 +13,12 @@ const REASONS := [
 	"home_ship_systems_unavailable",
 	# Authored non-crew actor is rejected without revealing hidden enemy positions.
 	"mission_enemy_unsupported",
-	# scripts/mission/mission_enemy_precontact_checkpoint.gd: Gegner nach dem ersten Feindkontakt (Erkennung, Kontakt, Schuss). Kommt im Einsatz an.
+	# CombatLoopDriver.get_checkpoint_fire_pause_blocker: Gefechtsstand, den der Kampfgedaechtnis-Block nicht traegt (alarmierte Streife). Kommt im Einsatz an.
 	"mission_enemy_contact_unsupported",
+	# CombatLoopDriver.get_checkpoint_fire_pause_blocker: eingereihtes Verbluten wirkt im naechsten Takt. Kommt im Einsatz an.
+	"mission_bleedout_pending",
+	# CombatLoopDriver.get_checkpoint_fire_pause_blocker: Schusswechsel laeuft, Feuerpause abwarten (GEFECHTS_SAVE_FEUERPAUSE_2026_12_05). Kommt im Einsatz an.
+	"mission_fire_pause_required",
 	# scripts/mission/stable_mission_lifecycle_checkpoint.gd Z. 20: ein Akteur gehoert nicht zur eigenen Seite (Gegner aktiv). Kommt im Einsatz an.
 	"mission_combat_unsupported",
 	# stable_mission_lifecycle_checkpoint.gd Z. 8/18: einer der neun Merker (BLOCKING_DICTS) ist belegt; wird VOR mission_combat_unsupported geprueft. Kommt im Einsatz an.
@@ -41,6 +45,8 @@ const REASONS := [
 const PLACE_WORD := {
 	"mission_lifecycle_unsupported": "Im Einsatz",
 	"mission_enemy_contact_unsupported": "Im Einsatz",
+	"mission_fire_pause_required": "Im Einsatz",
+	"mission_bleedout_pending": "Im Einsatz",
 	"mission_fleet_unsupported": "im Einsatz",
 	"home_personnel_unsupported": "Im Einsatz",
 	"home_checkpoint_mismatch": "Im Einsatz",
@@ -52,7 +58,7 @@ const PLACE_WORD := {
 const BASE_ONLY := ["checkpoint_recruit_presence_missing", "runtime_unavailable"]
 ## Gruende, die nur im Einsatz entstehen: ihr Satz beginnt nicht mit "Die Basis".
 const MISSION_ONLY := [
-	"mission_enemy_unsupported", "mission_enemy_contact_unsupported",
+	"mission_enemy_unsupported", "mission_enemy_contact_unsupported", "mission_fire_pause_required", "mission_bleedout_pending",
 	"mission_combat_unsupported", "mission_lifecycle_unsupported", "mission_planned_orders_unsupported",
 	"mission_fleet_unsupported", "home_personnel_unsupported", "home_checkpoint_mismatch", "base_checkpoint_aboard_context",
 ]
@@ -85,6 +91,10 @@ func _run() -> void:
 			_check(not text.begins_with("Die Basis"), "%s: ein Einsatz-Satz beginnt nicht mit 'Die Basis'" % reason)
 		if reason == "mission_enemy_unsupported":
 			_check(text == "Dieser Einsatz kann in der aktuellen Phase noch nicht gespeichert werden. Der letzte Spielstand bleibt erhalten.", "Einsatzgrund nennt Phase und letzten Spielstand")
+		if reason == "mission_fire_pause_required":
+			_check(text.contains("Feuerpause") and text.contains("10 Sekunden") and text.contains("zuletzt gespeicherte Stand"), "Feuerpausen-Grund nennt Feuerpause, Dauer und den geltenden letzten Stand")
+		if reason == "mission_bleedout_pending":
+			_check(text.contains("verblutet") and text.contains("zuletzt gespeicherte Stand"), "Verbluten-Grund nennt, worauf der Spieler wartet")
 		if reason == "runtime_unavailable":
 			_check(text == RUNTIME_UNAVAILABLE_TEXT, "runtime_unavailable: genauer Satz (Schiffe gelandet, alle stehen, kein Trupp)")
 		# Gezaehlt, damit jeder dieser Gruende einen eigenen Satz hat.
