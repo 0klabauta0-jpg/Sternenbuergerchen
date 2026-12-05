@@ -168,6 +168,75 @@ func _check_selected_building_properties() -> void:
 	check(int(map_data().get_tile_at_grid(free_grid).cover_value) == 33, "3: einzelnes Feld: Eigenschaften wirken weiter")
 
 
+## Letzte Runde (05.12.2026): Netzwerkwerkzeug meldet, Mauer mit Tor lehnt Tuerfelder ab, Flaechenauswahl bleibt Feldauswahl,
+## Kartenladen nennt geschlossene Laeden.
+func status_note() -> String:
+	return String(editor.get("_status_note"))
+
+
+func _check_network_paths() -> void:
+	var sid := place("polisa_laden_versorgung", Vector2i(30, 30))
+	var anchor := Vector2i(30, 30)
+	# Mauer mit Tor quer durch die Tuer (Reihe der Ladenmitte, Innenfeld x=6 bis Tuerfeld x=9)
+	var gate_path: Array[Vector2i] = [anchor + Vector2i(6, 0), anchor + Vector2i(7, 0), anchor + Vector2i(8, 0), anchor + Vector2i(9, 0)]
+	editor.set("_building_feedback_text", "")
+	var gate_ok: bool = editor.call("_apply_network_path", "wall_gate", gate_path)
+	var door_clean := true
+	for grid in gate_path.slice(1):
+		door_clean = door_clean and obj(grid).is_empty() and bool(map_data().get_tile_at_grid(grid).walkable)
+	check(not gate_ok and door_clean and feedback().contains("Türfeld"), "N2: Mauer mit Tor ueber Tuerfelder abgelehnt, Tuer frei (%s)" % feedback())
+	# Mauer ueber die Innenfelder direkt hinter der Tuer
+	var c: Dictionary = runtime_cells(sid)
+	var door_set: Dictionary = {}
+	for grid in Array(c.door):
+		door_set[grid] = true
+	var ring: Array[Vector2i] = []
+	for grid in Array(c.inner):
+		for dir in HEX.DIRECTIONS:
+			if door_set.has(Vector2i(grid) + dir):
+				ring.append(grid)
+				break
+	ring.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.y < b.y or (a.y == b.y and a.x < b.x))
+	editor.set("_building_feedback_text", "")
+	var wall_ok: bool = editor.call("_apply_network_path", "wall", ring)
+	check(wall_ok and AUTHORING.closed_shops(map_data()).has(sid), "N1: Mauer hinter der Tuer gesetzt, Laden ist zu (%d Felder)" % ring.size())
+	check(feedback().contains("in dieser Stellung von außen nicht begehbar") and status_note().contains("nicht begehbar"), "N1: Netzwerkwerkzeug meldet den geschlossenen Laden (Leiste: %s | Status: %s)" % [feedback(), status_note()])
+
+
+func _check_area_selection() -> void:
+	var sid := place("polisa_laden_versorgung", Vector2i(30, 30))
+	var wall := Vector2i(30, 30) + Vector2i(4, -9)
+	check(String(AUTHORING.id_at_grid(map_data(), wall)) == sid, "F3: Wandfeld %s gehoert dem Laden" % str(wall))
+	editor.call("_select_grid_area", wall - Vector2i(3, 3), wall, false)
+	await process_frame
+	var selection: Array = editor.call("_explicit_terrain_selection")
+	check(Vector2i(editor.get("_selected_grid_position")) == wall and String(editor.call("_building_id_at_selected")).is_empty(), "F3: Flaechenauswahl endet auf der Wand und gilt nicht als Gebaeudeauswahl")
+	check(selection.size() == 16, "F3: Gelaendeauswahl behaelt alle 16 Felder (%d)" % selection.size())
+	var wall_tile = map_data().get_tile_at_grid(wall)
+	var cover_before := int(wall_tile.cover_value)
+	editor.set("_building_feedback_text", "")
+	check(not bool(editor.call("_apply_tile_patch", wall_tile, {"cover_value": 66})) and int(wall_tile.cover_value) == cover_before and not feedback().contains("Gebäude gewählt"), "F3: Wandfeld in der Flaeche lehnt der Kachelweg je Feld ab (%s)" % feedback())
+	await select(wall)
+	check(String(editor.call("_building_id_at_selected")) == sid, "F3: Klick auf die Wand waehlt weiter den Laden")
+
+
+func _check_load_notice(path_dir: String) -> void:
+	var map = MAP.create_empty("ED5 Laden zu", Vector2i(60, 50), Vector2.ZERO, 64, 32, 3, "hex_axial_v1")
+	for tile in map.get_tiles():
+		tile.edge_type = "none"
+	var plan: Dictionary = AUTHORING.plan(map, "place", {"asset_id": "polisa_laden_versorgung", "grid": Vector2i(20, 20), "scale": 1.0, "rotation_degrees": 0.0})
+	AUTHORING.apply(map, plan)
+	var catalog = load("res://scripts/terrain/terrain_tile_catalog.gd").call("load_from_file")
+	var prop: Dictionary = Array(map.get_place_presentation().props)[0]
+	for grid in Array(INNENRAUM.wall_mode_cells_for_prop(prop, BLOCKING.cell_size()).door):
+		catalog.apply_type_to_tile(map.get_tile_at_grid(grid), "e2_kiste")
+	var closed_path := path_dir + "/zu.json"
+	map.save_to_file(closed_path)
+	editor.call("_load_map", closed_path)
+	await process_frame
+	check(status_note().contains("nicht begehbar") and status_note().contains(String(plan.building_id)), "L4: Laden der Karte mit Kisten auf allen Tuerfeldern wird beim Oeffnen genannt (%s)" % status_note())
+
+
 func _check_texts() -> void:
 	var picker := editor.get_node_or_null("UI/ObjectPanel/Scroll/VBox/BuildingList/Picker") as OptionButton
 	check(picker != null and not picker.tooltip_text.contains("Anker") and not picker.tooltip_text.is_empty(), "4: Tooltip der Gebaeudeliste ohne 'Anker' (%s)" % (picker.tooltip_text if picker != null else "-"))
@@ -188,6 +257,13 @@ func _run() -> void:
 	await _check_neighbour_warning()
 	await _check_selected_building_properties()
 	_check_texts()
+	editor.call("_load_map", path)
+	await process_frame
+	await _check_network_paths()
+	editor.call("_load_map", path)
+	await process_frame
+	await _check_area_selection()
+	await _check_load_notice(path.get_base_dir())
 	editor.queue_free()
 	await process_frame
 	print("EDITOR_ED5_BEDIENUNG passed=%d failed=%d" % [passed, failed])

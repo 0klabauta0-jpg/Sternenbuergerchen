@@ -78,7 +78,10 @@ static func wall_mode_cells_for_prop(spec: Dictionary, cell: float = 1.0) -> Dic
 
 ## ED5 Nacharbeit (05.12.2026): reine Abfrage fuer den Karteneditor (die Laufzeit nutzt sie nicht). Innenfelder aus cells(),
 ## die man von aussen erreicht, wenn is_free(grid) -> bool sagt, welche Felder begehbar sind (Karte plus Sperren). "Aussen"
-## heisst wie bei _open_ground: der Weg fuehrt zu mindestens open_min freien Feldern ausserhalb von Innenraum, Tuer und Wand.
+## heisst: der Weg fuehrt zu mindestens open_min freien Feldern ausserhalb von Innenraum, Tuer und Wand. Diese Schwelle ist
+## eine eigene Annahme des Editors, keine Regel des Einsatzes (der Wandmodus prueft keinen Zugang und nutzt _open_ground
+## nicht): ein kleiner, ringsum geschlossener Hof vor der Tuer gilt hier als "zu", obwohl man ihn im Einsatz betreten kann.
+## Hoehenstufen kennt die Abfrage nicht.
 ## not_outside: weitere Felder, die nicht als "aussen" zaehlen (Innenraum und Tuer anderer Laeden; zwei Laeden mit
 ## gegenueberliegenden Tueren bilden sonst einen geschlossenen Raum, der als offen gaelte).
 static func reachable_inner(c: Dictionary, is_free: Callable, open_min: int = 24, not_outside: Dictionary = {}) -> Array[Vector2i]:

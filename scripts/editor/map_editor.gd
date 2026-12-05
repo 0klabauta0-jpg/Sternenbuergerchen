@@ -11,6 +11,8 @@ var _building_move_id := ""
 ## ED5: ausdruecklich gewaehltes Gebaeude (Liste, Gebaeudeaktion) und die Auswahlzelle, fuer die es gilt. Nicht gespeichert.
 var _selected_building_id := ""
 var _selected_building_grid := Vector2i(-1, -1)
+## ED5 Nacharbeit: Flaechen- oder Umschalt-Auswahl aktiv -> Feldauswahl, auch wenn das letzte Feld einem Gebaeude gehoert.
+var _field_selection_active := false
 var _building_list_signature := ""
 var _building_list_rebuilds := 0
 ## Editor S4: derselbe Verschiebe-Modus traegt auch ein Einfeld-Objekt ("obj:x,y" = Quellfeld). So brechen Esc,
@@ -985,6 +987,10 @@ func _load_map(path: String, prepared_map = null, prepared_version: String = "")
 	_refresh_marker_editor_controls()
 	_settle_mission_scenario_after_map_change(true)
 	_refresh_mission_authoring_controls()
+	# ED5 Nacharbeit: geschlossene Laeden der geladenen Karte gleich nennen (z. B. Kisten auf allen Tuerfeldern).
+	var closed_shops := _closed_shops_notice()
+	if not closed_shops.is_empty():
+		_set_status_note(closed_shops.strip_edges())
 
 
 ## Nacharbeit ED6: nach Laden einer Karte gehoert der Auftrag zu ihr oder er wird geschlossen (frischer Standard-Auftrag ohne
@@ -1015,6 +1021,7 @@ func _settle_mission_scenario_after_map_change(allow_keep: bool) -> void:
 ## noch existiert), sonst aus dem gewaehlten Feld abgeleitet. Die Kennung ist reine Editor-Auswahl und wird nicht gespeichert.
 func _building_id_at_selected() -> String:
 	if _terrain_map_data==null: return ""
+	if _field_selection_active: return "" # Flaechen-/Mehrfachauswahl gilt als Feldauswahl (ED5 Nacharbeit)
 	if not _selected_building_id.is_empty():
 		if _selected_building_grid==_selected_grid_position and _building_exists(_selected_building_id): return _selected_building_id
 		_selected_building_id=""
@@ -1631,6 +1638,7 @@ func _select_tile_at_world_position(world_position: Vector2) -> void:
 func _set_selected_grid_position(grid_position: Vector2i) -> void:
 	_status_note = ""
 	_selected_building_id = ""
+	_field_selection_active = false
 	_selected_grid_position = grid_position
 	_selected_grids.clear()
 	if grid_position != Vector2i(-1, -1):
@@ -1651,6 +1659,7 @@ func _select_grid_with_selection_tool(grid_position: Vector2i, additive: bool = 
 	if tile_data == null:
 		return false
 	_selected_building_id = "" # Klick ersetzt eine Listenauswahl (ED5)
+	_field_selection_active = additive # Umschalt-Klick baut eine Feldauswahl, kein Gebaeude
 	if not additive and _building_owns_grid(grid_position):
 		_set_selected_grid_position(grid_position)
 		_queue_editor_ui_refresh(EDITOR_UI_REFRESH_SELECTION|EDITOR_UI_REFRESH_PROPERTIES|EDITOR_UI_REFRESH_TOOL_STATE)
@@ -1701,6 +1710,10 @@ func _select_grid_area(start_grid_position: Vector2i, end_grid_position: Vector2
 		return false
 	_selected_grids = next_selected_grids
 	_selected_grid_position = Vector2i(_selected_grids[_selected_grids.size() - 1]) if not _selected_grids.is_empty() else Vector2i(-1, -1)
+	# ED5 Nacharbeit: Flaechenauswahl ist eine Feldauswahl, auch wenn ihr letztes Feld ein Gebaeudefeld ist.
+	_selected_building_id = ""
+	_field_selection_active = true
+	_refresh_building_controls()
 	_queue_editor_ui_refresh(EDITOR_UI_REFRESH_SELECTION | EDITOR_UI_REFRESH_PROPERTIES | EDITOR_UI_REFRESH_TOOL_STATE)
 	return true
 
@@ -1767,11 +1780,12 @@ func _apply_brush_at_world_position(world_position: Vector2) -> void:
 		if owns_undo_transaction:
 			commit_undo_transaction()
 		_mark_dirty(true)
-		_notice_closed_shops_after_tile_change(changed_grids)
 	elif owns_undo_transaction:
 		cancel_empty_undo_transaction()
 
 	_set_selected_grid_position(center_grid)
+	if any_changed:
+		_notice_closed_shops_after_tile_change(changed_grids) # nach der Auswahl, die die Statuszeile leert
 	_queue_editor_ui_refresh(EDITOR_UI_REFRESH_SELECTION | EDITOR_UI_REFRESH_PROPERTIES)
 	_queue_hover_preview_hide()
 
@@ -2639,6 +2653,7 @@ func _apply_network_path(kind: String, path: Array[Vector2i]) -> bool:
 	_mark_dirty(true)
 	_set_selected_grid_position(Vector2i(path[path.size() - 1]))
 	_last_network_apply_snapshot = _build_network_apply_snapshot(normalized_kind, path, changed_grids, candidate_grids)
+	_notice_closed_shops_after_tile_change(changed_grids) # ED5 Nacharbeit: Mauer hinter der Tuer schneidet den Laden ab
 	_queue_editor_ui_refresh(EDITOR_UI_REFRESH_SELECTION | EDITOR_UI_REFRESH_PROPERTIES | EDITOR_UI_REFRESH_TOOL_STATE)
 	return true
 
@@ -2665,6 +2680,12 @@ func _apply_wall_gate_path(path: Array[Vector2i]) -> bool:
 				if not _tile_catalog.apply_type_to_tile(tile,"modular_floor"): return false
 			piece = {"type_id":WALL_GATE_AUTHORING.FRAME if grid == gate.frame else WALL_GATE_AUTHORING.LEAF,"rotation_degrees":gate.rotation_degrees}
 		if not _tile_catalog.apply_type_to_tile(tile,String(piece.type_id)): return false
+		# ED5 Nacharbeit: wie beim Pinsel bleibt die Tuer eines Ladens frei (kein Objekt, nicht unbegehbar)
+		if not BUILDING_AUTHORING.door_shop_id(_terrain_map_data, grid).is_empty() and (not bool(tile.walkable) or (tile.object_type_id is String and not String(tile.object_type_id).strip_edges().is_empty())):
+			_set_marker_feedback(SHOP_DOOR_NOTICE)
+			_building_feedback(SHOP_DOOR_NOTICE)
+			_set_status_note(SHOP_DOOR_NOTICE)
+			return false
 		tile.object_rotation_degrees = float(piece.rotation_degrees)
 		changes.append({"grid_position":grid,"tile_dict":tile.to_dict()})
 	var scenario = _ensure_mission_scenario()
@@ -2698,6 +2719,7 @@ func _apply_wall_gate_path(path: Array[Vector2i]) -> bool:
 	_set_selected_grid_position(path.back())
 	_last_network_apply_snapshot = _build_network_apply_snapshot(NETWORK_KIND_WALL_GATE,path,candidates,candidates)
 	_set_marker_feedback("Mauer und Tor erstellt. Karte und Szenario speichern.")
+	_notice_closed_shops_after_tile_change(candidates)
 	_queue_editor_ui_refresh(EDITOR_UI_REFRESH_SELECTION | EDITOR_UI_REFRESH_PROPERTIES | EDITOR_UI_REFRESH_TOOL_STATE)
 	return true
 
@@ -8984,6 +9006,8 @@ func _get_auto_cliff_straight_type_id(edge_offset: Vector2i) -> String:
 
 func _apply_auto_cliff_visual_tile(tile_data, type_id: String) -> bool:
 	if tile_data!=null and _building_owns_grid(Vector2i(tile_data.grid_position)): return false
+	# ED5 Nacharbeit: Klippenbild macht die Kachel unbegehbar; Tuerfelder eines Ladens bleiben frei.
+	if tile_data!=null and not BUILDING_AUTHORING.door_shop_id(_terrain_map_data, Vector2i(tile_data.grid_position)).is_empty(): return false
 	if tile_data == null or type_id.is_empty() or not _can_rewrite_auto_cliff_visual_tile(tile_data):
 		return false
 
@@ -12182,6 +12206,8 @@ func _restore_explicit_terrain_selection(transaction: Dictionary) -> void:
 	for grid in transaction.selected_grids_before:
 		if _terrain_map_data.get_tile_at_grid(Vector2i(grid)) != null: _selected_grids.append(Vector2i(grid))
 	_selected_grid_position = transaction.get("selected_primary_before", Vector2i(-1,-1))
+	_selected_building_id = ""
+	_field_selection_active = true
 
 
 func _hide_explicit_height_preview() -> void:
