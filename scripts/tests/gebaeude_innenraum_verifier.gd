@@ -16,6 +16,19 @@ const LOS_SYSTEM: GDScript = preload("res://scripts/core/los_system.gd")
 const HEX: GDScript = preload("res://scripts/terrain/hex_grid.gd")
 const MAPS: PackedStringArray = ["res://maps/satellite_crash_site.json", "res://maps/windbruch_outpost.json", "res://maps/trade_outpost.json", "res://maps/fortified_outpost.json", "res://maps/Ground_Mission02_128x128.json"]
 const NONE := Vector2i(2147483647, 2147483647)
+## ED5 Option 3 (05.12.2026): die fuenf begehbaren Polisa-Laeden. Erwartung aus dem Modell, nicht aus dem Datensatz:
+## Tuerseite und Raummass aus art/polisa_bausteine_20261201/manifest.json (Zuordnung ueber source_model im Gebaeudekatalog),
+## Koerper aus den Dreiecken der geladenen Szene (Hoehenraster). Gesetzt ueber den Gebaeudeplan des Editors.
+const AUTHORING: GDScript = preload("res://scripts/editor/building_layout_authoring.gd")
+const MAP_DATA: GDScript = preload("res://scripts/terrain/terrain_map_data.gd")
+const SHOPS: PackedStringArray = ["polisa_laden_infanterie", "polisa_laden_ruestung", "polisa_laden_technik", "polisa_laden_versorgung", "polisa_laden_fracht"]
+const SHOP_MANIFEST := "res://art/polisa_bausteine_20261201/manifest.json"
+## [Drehung, Massstab]: 0/90/15/225 Grad bei 1,0 und zwei bei 0,5 (Editor erlaubt 15-Grad-Schritte, Massstab 0,25..2,5)
+const SHOP_POSES: Array = [[0.0, 1.0], [90.0, 1.0], [15.0, 1.0], [225.0, 1.0], [0.0, 0.5], [135.0, 0.5]]
+const RASTER_STEP := 0.1
+const RASTER_LO := -8.6
+const RASTER_N := 172
+const BODY_HEIGHT := 0.3
 
 
 class MissionLoadProbe:
@@ -75,6 +88,7 @@ func _run() -> void:
 	for map_path in MAPS:
 		await _check_map(map_path)
 	_check(_buildings_checked >= 10, "begehbare Gebaeude auf den Einsatzkarten geprueft: %d (zu, weil der Zugang versperrt ist: %d)" % [_buildings_checked, _closed])
+	_check_shops()
 	print("GEBAEUDE_INNENRAUM passed=%d failed=%d" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
 
@@ -269,3 +283,240 @@ func _check_map(map_path: String) -> void:
 	control.free()
 	fixture.free()
 	await process_frame
+
+
+## --- ED5 Option 3 (05.12.2026): Polisa-Laeden -------------------------------------------------------------------
+
+var _raster := PackedFloat32Array()
+
+
+## Hoehenraster der Ladenszene im Modellrahmen (max. y je 0,1-Zelle ueber alle Dreiecke); unabhaengig vom Datensatz.
+func _build_raster(scene_path: String) -> void:
+	_raster = PackedFloat32Array()
+	_raster.resize(RASTER_N * RASTER_N)
+	_raster.fill(-10.0)
+	var inst: Node = (load(scene_path) as PackedScene).instantiate()
+	_raster_node(inst, Transform3D.IDENTITY)
+	inst.free()
+
+
+func _raster_node(node: Node, parent_xf: Transform3D) -> void:
+	var xf: Transform3D = parent_xf * (node as Node3D).transform if node is Node3D else parent_xf
+	if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
+		var mesh: Mesh = (node as MeshInstance3D).mesh
+		for s in range(mesh.get_surface_count()):
+			var arrays: Array = mesh.surface_get_arrays(s)
+			var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var idx: PackedInt32Array = PackedInt32Array() if arrays[Mesh.ARRAY_INDEX] == null else arrays[Mesh.ARRAY_INDEX]
+			var count: int = idx.size() if idx.size() > 0 else verts.size()
+			for t in range(0, count - 2, 3):
+				var a: Vector3 = xf * verts[idx[t] if idx.size() > 0 else t]
+				var b: Vector3 = xf * verts[idx[t + 1] if idx.size() > 0 else t + 1]
+				var c: Vector3 = xf * verts[idx[t + 2] if idx.size() > 0 else t + 2]
+				var top: float = maxf(a.y, maxf(b.y, c.y))
+				# Teile, die ganz ueber 2,0 im Raum haengen (Schilderbalken ab 2,7, Zierband und Leuchtstreifen an der Rueckwand ab
+				# 2,25, Vitrinendach), sind kein Koerper am Boden; Wandkronen reichen bis zur Wandmitte 8 und bleiben drin
+				var inside_room: bool = maxf(maxf(absf(a.x), absf(a.z)), maxf(maxf(absf(b.x), absf(b.z)), maxf(absf(c.x), absf(c.z)))) < 7.76
+				if inside_room and minf(a.y, minf(b.y, c.y)) >= 2.0:
+					continue
+				var x0: int = clampi(floori((minf(a.x, minf(b.x, c.x)) - RASTER_LO) / RASTER_STEP), 0, RASTER_N - 1)
+				var x1: int = clampi(floori((maxf(a.x, maxf(b.x, c.x)) - RASTER_LO) / RASTER_STEP), 0, RASTER_N - 1)
+				var z0: int = clampi(floori((minf(a.z, minf(b.z, c.z)) - RASTER_LO) / RASTER_STEP), 0, RASTER_N - 1)
+				var z1: int = clampi(floori((maxf(a.z, maxf(b.z, c.z)) - RASTER_LO) / RASTER_STEP), 0, RASTER_N - 1)
+				for iz in range(z0, z1 + 1):
+					for ix in range(x0, x1 + 1):
+						if top > _raster[iz * RASTER_N + ix]:
+							_raster[iz * RASTER_N + ix] = top
+	for child in node.get_children():
+		_raster_node(child, xf)
+
+
+## Hoechster Modellpunkt um einen lokalen Punkt (radius in Rasterzellen; 0 = nur die Zelle unter dem Punkt).
+func _model_height(local: Vector2, radius: int = 1) -> float:
+	var ix: int = floori((local.x - RASTER_LO) / RASTER_STEP)
+	var iz: int = floori((local.y - RASTER_LO) / RASTER_STEP)
+	var top := -10.0
+	for dz in range(-radius, radius + 1):
+		for dx in range(-radius, radius + 1):
+			if ix + dx >= 0 and iz + dz >= 0 and ix + dx < RASTER_N and iz + dz < RASTER_N:
+				top = maxf(top, _raster[(iz + dz) * RASTER_N + ix + dx])
+	return top
+
+
+## Tuer und Raummass je Laden aus dem Stationslayout (layout.json, rooms), Zuordnung ueber source_model im Gebaeudekatalog.
+func _shop_rooms() -> Dictionary:
+	var layout: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://art/polisar_r09_20261114/layout.json"))
+	var manifest: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(SHOP_MANIFEST))
+	var result: Dictionary = {}
+	for id in SHOPS:
+		var key: String = String(Dictionary(AUTHORING.catalog().get(id, {})).get("source_model", "")).get_file().get_basename().trim_prefix("laden_")
+		for room_variant in Array(layout.get("rooms", [])):
+			var room: Dictionary = room_variant
+			if String(room.get("id", "")) != key:
+				continue
+			var r: Array = room.rect
+			var center := Vector2((float(r[0]) + float(r[2])) * 0.5, (float(r[1]) + float(r[3])) * 0.5)
+			var door_local: Vector2 = Vector2(float(room.door[0]), float(room.door[1])) - center
+			var side: String = String(Dictionary(Dictionary(manifest.get("laeden", {})).get(key, {})).get("tuer_seite", ""))
+			result[id] = {"key": key, "half": (float(r[2]) - float(r[0])) * 0.5, "door": door_local, "normal": door_local.normalized(),
+				"door_width": float(room.door_width), "side": side}
+	return result
+
+
+func _local_of(b: Dictionary, grid: Vector2i) -> Vector2:
+	return INNENRAUM.to_local(b, HEX.axial_to_plane(Vector2(grid)) * BLOCKING.cell_size())
+
+
+func _grid_of(b: Dictionary, local: Vector2) -> Vector2i:
+	return _cell_of(INNENRAUM.to_plane(b, local))
+
+
+func _check_shops() -> void:
+	var maps_with_shops: PackedStringArray = []
+	for file in DirAccess.get_files_at("res://maps"):
+		if file.ends_with(".json") and FileAccess.get_file_as_string("res://maps/" + file).contains("polisa_laden"):
+			maps_with_shops.append(file)
+	print("INFO: Karten mit Polisa-Laeden: %d (%s)" % [maps_with_shops.size(), ", ".join(maps_with_shops)])
+	var rooms: Dictionary = _shop_rooms()
+	var los = LOS_SYSTEM.new()
+	var pathfinder = PATHFINDER.new()
+	for id in SHOPS:
+		var room: Dictionary = rooms.get(id, {})
+		_check(not room.is_empty(), "%s: Raum im Stationslayout gefunden" % id)
+		if room.is_empty():
+			continue
+		var normal: Vector2 = room.normal
+		var expected_side := "front" if normal.is_equal_approx(Vector2(0, 1)) else ("right" if normal.is_equal_approx(Vector2(1, 0)) else ("left" if normal.is_equal_approx(Vector2(-1, 0)) else "?"))
+		_check(expected_side == String(room.side), "%s: Tuerseite Layout %s = Manifest %s" % [id, expected_side, String(room.side)])
+		_build_raster(String(Dictionary(AUTHORING.catalog()[id]).model_path))
+		# Modell bestaetigt die Lage: Tueroeffnung frei, Wand gleich neben der Oeffnung und auf den anderen drei Seiten
+		var t := Vector2(-normal.y, normal.x)
+		var half: float = room.half
+		var half_door: float = float(room.door_width) * 0.5
+		var door: Vector2 = room.door
+		var door_free: bool = _model_height(door) < BODY_HEIGHT and _model_height(door + t * (half_door - 0.5)) < BODY_HEIGHT and _model_height(door - t * (half_door - 0.5)) < BODY_HEIGHT
+		var walls_there: bool = _model_height(normal * half + t * (half_door + 1.0)) > 0.5 and _model_height(normal * half - t * (half_door + 1.0)) > 0.5 and _model_height(-normal * half) > 0.5 and _model_height(t * half) > 0.5 and _model_height(-t * half) > 0.5
+		print("INFO: %s Modellhoehen Tuer %.2f/%.2f/%.2f, Wand neben Tuer %.2f/%.2f, hinten %.2f, Seiten %.2f/%.2f" % [id, _model_height(door), _model_height(door + t * (half_door - 0.5)), _model_height(door - t * (half_door - 0.5)),
+			_model_height(normal * half + t * (half_door + 1.0)), _model_height(normal * half - t * (half_door + 1.0)), _model_height(-normal * half), _model_height(t * half), _model_height(-t * half)])
+		_check(door_free and walls_there, "%s: Modell hat die Oeffnung (%.1f breit) bei %s und Waende auf allen vier Seiten" % [id, float(room.door_width), str(door)])
+		for pose in SHOP_POSES:
+			_check_shop_pose(id, room, float(pose[0]), float(pose[1]), los, pathfinder)
+
+
+func _check_shop_pose(id: String, room: Dictionary, rot: float, scale_value: float, los, pathfinder) -> void:
+	var label := "%s %d Grad x%.2f" % [id, int(rot), scale_value]
+	var map = MAP_DATA.create_empty("laden_probe", Vector2i(60, 60), Vector2.ZERO, 64.0, 32.0, 3, HEX.TOPOLOGY_ID)
+	var plan: Dictionary = AUTHORING.plan(map, "place", {"asset_id": id, "grid": Vector2i(30, 30), "scale": scale_value, "rotation_degrees": rot})
+	if not bool(plan.get("ok", false)):
+		_check(false, "%s: Laden ueber den Gebaeudeplan gesetzt (%s)" % [label, String(plan.get("error", ""))])
+		return
+	AUTHORING.apply(map, plan)
+	var prop: Dictionary = {}
+	for prop_variant in Array(map.get_place_presentation().get("props", [])):
+		if String(Dictionary(prop_variant).get("building_id", "")) == String(plan.building_id):
+			prop = prop_variant
+	var entry: Dictionary = INNENRAUM.entry_for_model(String(prop.get("path", "")))
+	_check(not entry.is_empty() and bool(entry.get("interior", false)), "%s: Innenraum-Datensatz fuer %s" % [label, String(prop.get("path", ""))])
+	var registry = REGISTRY.new()
+	registry.call("configure_iso_grid", map.get_grid_origin(), 64.0, 32.0, HEX.TOPOLOGY_ID)
+	for tile in map.get_tiles():
+		registry.call("register_tile", tile)
+	var report: Dictionary = BLOCKING.apply_to_registry(map, registry)
+	registry.call("prepare_spatial_queries")
+	var again: Dictionary = INNENRAUM.apply_to_registry(map, registry, BLOCKING.cell_size())
+	var changed_again := 0
+	for key in again:
+		changed_again += int(Dictionary(again[key]).get("changed", 0))
+	var rep: Dictionary = {}
+	for key in Dictionary(report.get("innenraum", {})):
+		rep = Dictionary(report.innenraum[key])
+	if rep.has("closed"):
+		_check(false, "%s: Laden geoeffnet (bleibt zu: %s)" % [label, String(rep.closed)])
+	var center: Array = prop.get("center", [0.0, 0.0])
+	var b: Dictionary = {"center": Vector2(float(center[0]), float(center[1])), "scale": scale_value, "rotation_deg": float(prop.get("rotation_degrees", 0.0)), "entry": entry}
+	var n: Vector2 = room.normal
+	var t := Vector2(-n.y, n.x)
+	var half: float = room.half
+	var half_door: float = float(room.door_width) * 0.5
+	var cell_local: float = 1.0 / scale_value  # ein Feld im Modellrahmen
+	# Felder um den Laden (Modellrahmen) und Innenfelder mit Abstand zur Wand
+	var near: Array[Vector2i] = []
+	var inner: Array[Vector2i] = []
+	for tile in map.get_tiles():
+		var grid: Vector2i = tile.grid_position
+		var local: Vector2 = _local_of(b, grid)
+		if maxf(absf(local.x), absf(local.y)) <= half + 3.5 * cell_local:
+			near.append(grid)
+			if maxf(absf(local.x), absf(local.y)) < half - 0.5 * cell_local:
+				inner.append(grid)
+	var target: Vector2i = _grid_of(b, Vector2.ZERO)
+	if not bool(registry.call("is_walkable", target)):
+		var best := INF
+		for grid in inner:
+			if bool(registry.call("is_walkable", grid)) and _local_of(b, grid).length() < best:
+				best = _local_of(b, grid).length()
+				target = grid
+	for dir_name in ["hinten", "links", "rechts"]:
+		var dir: Vector2 = -n if dir_name == "hinten" else (t if dir_name == "links" else -t)
+		var outside: Vector2i = _grid_of(b, dir * (half + 2.5 * cell_local))
+		# 1. Sicht von hinten und von beiden Seiten durch die Wand geblockt
+		var seen: bool = los.has_line_of_sight_with_terrain(registry.call("grid_to_world", outside), registry.call("grid_to_world", target), registry, -1.0)
+		_check(bool(registry.call("is_walkable", outside)) and not seen, "%s: Sicht von %s %s durch die Wand ins Innere %s geblockt" % [label, dir_name, str(outside), str(target)])
+		# 2. Weg von dort hinein kreuzt die Wandlinie nur in der Tueroeffnung
+		var path: Array = pathfinder.find_path(outside, target, registry)
+		var bad_crossings: Array = []
+		for i in range(1, path.size()):
+			var la: Vector2 = _local_of(b, Vector2i(path[i - 1]))
+			var lb: Vector2 = _local_of(b, Vector2i(path[i]))
+			if (maxf(absf(la.x), absf(la.y)) < half) != (maxf(absf(lb.x), absf(lb.y)) < half):
+				var mid: Vector2 = (la + lb) * 0.5
+				if mid.dot(n) <= 0.0 or absf(mid.dot(t)) > half_door:
+					bad_crossings.append(Vector2i(path[i]))
+		_check(not path.is_empty() and Vector2i(path.back()) == target and bad_crossings.is_empty(), "%s: Weg von %s hinein (%d Felder) nur durch die Tuer (Wanddurchgaenge %s)" % [label, dir_name, path.size(), str(bad_crossings)])
+	# 3. Weg von vorn durch die Tuer, ohne Umweg
+	var front: Vector2i = _grid_of(b, n * (half + 2.5 * cell_local))
+	var front_path: Array = pathfinder.find_path(front, target, registry)
+	_check(not front_path.is_empty() and Vector2i(front_path.back()) == target and front_path.size() <= ceili((half + 2.5 * cell_local) * scale_value) + 6, "%s: Weg von vorn %s durch die Tuer ins Innere (%d Felder)" % [label, str(front), front_path.size()])
+	# 4. Tueroeffnung begehbar; Wandlinie ausserhalb der Oeffnung fuer Weg und Sicht gesperrt
+	var door_open := 0
+	var wall_line := 0
+	var wall_line_open: Array = []
+	for grid in near:
+		var local: Vector2 = _local_of(b, grid)
+		var along: float = absf(local.dot(t))
+		var across: float = local.dot(n)
+		var off_line: float = absf(maxf(absf(local.x), absf(local.y)) - half)
+		if across > half - 0.5 * cell_local - 0.001 and along <= half_door and off_line <= 0.5 * cell_local + 0.001:
+			if bool(registry.call("is_walkable", grid)):
+				door_open += 1
+			continue
+		if off_line > 0.45 * cell_local:
+			continue
+		if along > half_door + 0.6 * cell_local or across <= half - 0.45 * cell_local:
+			wall_line += 1
+			if bool(registry.call("is_walkable", grid)) or not bool(registry.call("blocks_los_at_grid", grid)):
+				wall_line_open.append(grid)
+	_check(door_open >= (2 if scale_value >= 1.0 else 1), "%s: Tueroeffnung %d Felder breit begehbar" % [label, door_open])
+	_check(wall_line > 0 and wall_line_open.is_empty(), "%s: Wandlinie ausserhalb der Oeffnung gesperrt fuer Weg und Sicht (%d Felder, offen %s)" % [label, wall_line, str(wall_line_open)])
+	# 5. Innenraum: mindestens die Haelfte begehbar, alles Begehbare von der Tuer aus erreichbar (keine Nischen)
+	var reach: Dictionary = _reachable(registry, front)
+	var inner_open := 0
+	var pockets: Array = []
+	for grid in inner:
+		if bool(registry.call("is_walkable", grid)):
+			inner_open += 1
+			if not reach.has(grid):
+				pockets.append(grid)
+	# Massstab 1: mindestens die Haelfte; kleiner Massstab: mindestens ein Viertel (ein Feld bleibt ein Feld, Einbauten sperren
+	# jedes Feld, das sie beruehren, und werden dadurch relativ groesser)
+	var share: int = 2 if scale_value >= 1.0 else 4
+	_check(inner.size() > 0 and inner_open * share >= inner.size() and pockets.is_empty(), "%s: Innenraum %d von %d Feldern begehbar (mind. 1/%d), alle von der Tuer erreichbar (Nischen %s)" % [label, inner_open, inner.size(), share, str(pockets)])
+	# 6. Modell: kein begehbares Feld im Laden steht auf einem Koerper (Wand, Theke, Regal) des Modells
+	var on_body: Array = []
+	for grid in near:
+		var local: Vector2 = _local_of(b, grid)
+		if maxf(absf(local.x), absf(local.y)) <= half + 0.3 and bool(registry.call("is_walkable", grid)) and _model_height(local, 0) >= BODY_HEIGHT:
+			on_body.append("%s lokal %s h %.2f" % [str(grid), str(local.snapped(Vector2(0.01, 0.01))), _model_height(local)])
+	_check(on_body.is_empty(), "%s: kein begehbares Feld auf Wand oder Einbau des Modells (%d: %s)" % [label, on_body.size(), str(on_body.slice(0, 6))])
+	_check(changed_again == 0, "%s: zweites Anwenden aendert nichts (%d)" % [label, changed_again])
+	registry.free()
