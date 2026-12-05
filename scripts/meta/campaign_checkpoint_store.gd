@@ -25,7 +25,7 @@ static func save_pending_total_loss(record: Dictionary, path: String = PENDING_T
 
 static func _save_pending_total_loss_locked(record: Dictionary, path: String, checkpoint_path: String, expected_checkpoint_sha: String) -> Dictionary:
 	if not _valid_pending_schema(record): return {"ok":false,"reason":"invalid_pending_total_loss"}
-	if DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(checkpoint_path)): return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
+	if ATOMIC.is_write_locked(checkpoint_path): return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
 	if not FileAccess.file_exists(checkpoint_path):
 		return {"ok":false,"reason":"checkpoint_missing"}
 	var stored: Dictionary = record.duplicate(true)
@@ -38,7 +38,7 @@ static func _save_pending_total_loss_locked(record: Dictionary, path: String, ch
 		if not existing.get("ok", false): return {"ok":false,"reason":"pending_invalid"}
 		if existing.get("matches_checkpoint", false): return {"ok":false,"reason":"pending_total_loss_already_exists"}
 	if ATOMIC.write_text(path, JSON.stringify(stored, "\t", true)) != OK:
-		return {"ok":false,"reason":"checkpoint_replace_failed","retain_lock":DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(path))}
+		return {"ok":false,"reason":"checkpoint_replace_failed","retain_lock":ATOMIC.is_write_locked(path)}
 	return {"ok":true,"record":stored}
 
 ## Liest den ausstehenden Malus. ok false: keine Datei (reason pending_missing) oder unlesbar (pending_invalid).
@@ -78,7 +78,7 @@ static func clear_pending_total_loss(path: String = PENDING_TOTAL_LOSS_PATH, exp
 	return result
 
 static func _clear_pending_total_loss_locked(path: String, expected_sha: String, expected_version: String) -> Dictionary:
-	if DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(path)): return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
+	if ATOMIC.is_write_locked(path): return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
 	if not expected_version.is_empty() and (expected_version == "unreadable" or ATOMIC.file_version(path) != expected_version):
 		return {"ok":false,"reason":"pending_changed"}
 	if not expected_sha.is_empty() and FileAccess.file_exists(path) and FileAccess.get_sha256(path) != expected_sha:
@@ -560,7 +560,7 @@ static func _save_checkpoint_guarded(payload: Dictionary, path: String, fleet_st
 	var lease: Dictionary = LOCK.acquire(guarded_paths)
 	if not lease.ok: return lease
 	var saved: Dictionary
-	if path.to_lower() == DEFAULT_PATH.to_lower() and DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(PENDING_TOTAL_LOSS_PATH)):
+	if path.to_lower() == DEFAULT_PATH.to_lower() and ATOMIC.is_write_locked(PENDING_TOTAL_LOSS_PATH):
 		saved = {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
 	elif path.to_lower() == DEFAULT_PATH.to_lower() and FileAccess.file_exists(PENDING_TOTAL_LOSS_PATH):
 		var pending := load_pending_total_loss(PENDING_TOTAL_LOSS_PATH, path)
@@ -581,7 +581,7 @@ static func _save_solo_v4_prelocked(payload: Dictionary, fleet_state: Dictionary
 	if not LOCK.guarded_covers(handle, paths): return {"ok":false,"reason":"checkpoint_lock_scope_invalid"}
 	if payload.get("schema_version") != 2 or expected_version.is_empty() or expected_version == "unreadable": return {"ok":false,"reason":"invalid_home_binding"}
 	for path: String in paths:
-		if DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(path)): return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
+		if ATOMIC.is_write_locked(path): return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
 	if not retired_active_sha.is_empty() and not retired_loss_sha.is_empty(): return {"ok":false,"reason":"active_loss_conflict"}
 	if FileAccess.file_exists(paths[1]):
 		if retired_active_sha.is_empty() or FileAccess.get_sha256(paths[1]) != retired_active_sha or payload.get("retired_active_checkpoint_sha256") != retired_active_sha: return {"ok":false,"reason":"active_checkpoint_changed"}
@@ -605,7 +605,7 @@ static func _save_checkpoint_locked(payload: Dictionary, path: String, expected_
 		var scope := ["user://campaigns/blankenstein_v4/checkpoint_v2.json", "user://campaigns/blankenstein_v4/active_checkpoint_v2.json", "user://campaigns/blankenstein_v4/pending_total_loss_v2.json"]
 		if path != scope[0] or not LOCK.guarded_covers(handle, scope): return {"ok":false,"reason":"checkpoint_lock_scope_invalid"}
 		for companion: String in scope.slice(1):
-			if DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(companion)): return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
+			if ATOMIC.is_write_locked(companion): return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
 			if FileAccess.file_exists(companion):
 				var allowed_loss:bool=companion==scope[2] and not retired_loss_sha.is_empty() and FileAccess.get_sha256(companion)==retired_loss_sha and payload.get("retired_loss_checkpoint_sha256")==retired_loss_sha
 				var allowed_active:bool=companion==scope[1] and not retired_active_sha.is_empty() and FileAccess.get_sha256(companion)==retired_active_sha and payload.get("retired_active_checkpoint_sha256")==retired_active_sha
@@ -614,7 +614,7 @@ static func _save_checkpoint_locked(payload: Dictionary, path: String, expected_
 	if content.to_utf8_buffer().size() > MAX_BYTES:
 		return {"ok":false,"reason":"checkpoint_too_large"}
 	if ATOMIC.write_text(path, content, expected_version) != OK:
-		return {"ok":false,"reason":"checkpoint_replace_failed","retain_lock":DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(path))}
+		return {"ok":false,"reason":"checkpoint_replace_failed","retain_lock":ATOMIC.is_write_locked(path)}
 	var written_version: String = ATOMIC.bytes_version(content.to_utf8_buffer())
 	if handle != null and (not LOCK.guarded_covers(handle, [path]) or ATOMIC.file_version(path) != written_version):
 		return {"ok":false,"reason":"checkpoint_changed","home_saved":true}
@@ -627,7 +627,7 @@ static func _save_checkpoint_locked(payload: Dictionary, path: String, expected_
 static func _retire_invalid_checkpoint_locked(expected_sha256: String, path: String = DEFAULT_PATH) -> Dictionary:
 	if _is_v4_solo_path(path): return {"ok":false,"reason":"bound_owner_required"}
 	if not _valid_path(path): return {"ok":false,"reason":"invalid_checkpoint_path"}
-	if DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(path)): return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
+	if ATOMIC.is_write_locked(path): return {"ok":false,"reason":"checkpoint_write_locked","retain_lock":true}
 	if not FileAccess.file_exists(path): return {"ok":true,"unchanged":true}
 	if expected_sha256.length() != 64 or FileAccess.get_sha256(path) != expected_sha256: return {"ok":false,"reason":"checkpoint_changed"}
 	var prior := _load_checkpoint_from_disk(path)

@@ -1376,7 +1376,7 @@ func _save_current_map() -> Error:
 		if save_error == ERR_FILE_ALREADY_IN_USE:
 			_set_status_note("Karte wurde zwischenzeitlich geändert. Bitte neu laden oder unter anderem Namen speichern.")
 		elif save_error == ERR_BUSY:
-			_set_status_note("Karte konnte nicht gespeichert werden: Alle Spielinstanzen beenden. Ist die Karte verschwunden, zuerst ihre Sicherung wiederherstellen. Danach den leeren Ordner %s entfernen." % ATOMIC_VERSION_WRITER.lock_path_for(_current_map_path))
+			_set_status_note("Karte konnte nicht gespeichert werden: Eine zweite laufende Spiel- oder Editorinstanz verwendet die Karte gerade oder ein früherer Speicherfehler in diesem Lauf sperrt sie. Bitte die andere Instanz schließen bzw. neu starten; eine Sperre nach einem Absturz wird automatisch aufgehoben.")
 		elif save_error == ERR_UNAVAILABLE:
 			_set_status_note("Karte konnte nicht gespeichert werden: Die Windows-Speicherkomponente fehlt. Installation reparieren.")
 		else:
@@ -5600,7 +5600,7 @@ func save_mission_scenario_from_editor(path: String = "") -> Error:
 		if save_error == ERR_FILE_ALREADY_IN_USE:
 			_scenario_feedback_text = "Auftrag wurde zwischenzeitlich geändert. Bitte neu laden oder unter anderem Namen speichern."
 		elif save_error == ERR_BUSY:
-			_scenario_feedback_text = "Auftrag konnte nicht gespeichert werden: Alle Spielinstanzen beenden. Ist die Datei verschwunden, zuerst ihre Sicherung wiederherstellen. Danach den leeren Ordner %s entfernen." % ATOMIC_VERSION_WRITER.lock_path_for(save_path)
+			_scenario_feedback_text = "Auftrag konnte nicht gespeichert werden: Eine zweite laufende Spiel- oder Editorinstanz verwendet die Datei gerade oder ein früherer Speicherfehler in diesem Lauf sperrt sie. Bitte die andere Instanz schließen bzw. neu starten; eine Sperre nach einem Absturz wird automatisch aufgehoben."
 		elif save_error == ERR_UNAVAILABLE:
 			_scenario_feedback_text = "Auftrag konnte nicht gespeichert werden: Die Windows-Speicherkomponente fehlt. Installation reparieren."
 		else:

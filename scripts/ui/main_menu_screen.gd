@@ -28,6 +28,7 @@ const HOVER_SCROLL_BEHAVIOR_SCRIPT: GDScript = preload("res://scripts/ui/hover_s
 const START_ROSTER_GENERATOR_SCRIPT: GDScript = preload("res://scripts/meta/start_roster_generator.gd")
 const PLAYER_ROSTER_STORE_SCRIPT: GDScript = preload("res://scripts/meta/player_roster_store.gd")
 const ATOMIC_VERSION_WRITER = preload("res://scripts/core/atomic_file_writer.gd")
+const SAVE_LOCK = preload("res://scripts/core/save_lock.gd")
 const TEAM_NAME_GENERATOR_SCRIPT: GDScript = preload("res://scripts/meta/team_name_generator.gd")
 const PORTRAIT_IDENTITY_CATALOG_SCRIPT: GDScript = preload("res://scripts/meta/portrait_identity_catalog.gd")
 const META_UNIT_PROFILE_SCRIPT: GDScript = preload("res://scripts/meta/meta_unit_profile.gd")
@@ -247,6 +248,8 @@ func _ready() -> void:
 	_ensure_main_menu_structure()
 	_apply_release_first_play_polish()
 	_ensure_contextual_help_ui()
+	# Startpruefung der Speicherwege: verwaiste Sperren eines frueheren Absturzes uebernehmen (einmal je Lauf).
+	SAVE_LOCK.recover_user_saves_once()
 	ensure_start_roster_exists()
 	HOVER_SCROLL_BEHAVIOR_SCRIPT.call("install", self)
 	_refresh_settings_controls_from_current()
@@ -1985,7 +1988,14 @@ func _roster_save_failure_text(result: Dictionary, fallback: String) -> String:
 	if lock_path.is_empty() and int(detail.get("error", result.get("save_error", OK))) == ERR_BUSY:
 		lock_path = ATOMIC_VERSION_WRITER.lock_path_for(String(detail.get("path", _start_roster_save_path)))
 	if not lock_path.is_empty():
-		return "Team konnte nicht gespeichert werden: Alle Spielinstanzen beenden. Ist die Datei verschwunden, zuerst ihre Sicherung wiederherstellen. Danach den leeren Ordner %s entfernen." % lock_path
+		# Der Speicherweg hat verwaiste Sperren schon uebernommen; hier bleibt nur eine echte Sperre.
+		match String(SAVE_LOCK.describe(lock_path)):
+			"own":
+				return "Team konnte nicht gespeichert werden: Nach einem Speicherfehler bleibt die Teamdatei in diesem Lauf gesperrt. Bitte das Spiel neu starten."
+			"none", "stale":
+				return fallback
+			_:
+				return "Team konnte nicht gespeichert werden: Eine zweite laufende Spielinstanz verwendet die Teamdatei gerade. Bitte die andere Instanz schließen."
 	if int(detail.get("error", result.get("save_error", OK))) == ERR_UNAVAILABLE:
 		return "Team konnte nicht gespeichert werden: Die Windows-Speicherkomponente fehlt. Installation reparieren."
 	return fallback
