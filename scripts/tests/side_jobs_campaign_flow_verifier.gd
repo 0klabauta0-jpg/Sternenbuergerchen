@@ -301,7 +301,8 @@ func _case_recruit_profiles(recruit_1: String, recruit_2: String) -> void:
 		print("SP7 Rekrut %s: %s | Rolle %s (%s) | Persoenlichkeit %s | Portrait %s | Werte %s" % [tag, str(unit.get("display_name")), str(unit.get("role_name")), str(unit.get("roster_role_category")), str(unit.get("personality")), str(unit.get("portrait_id")), _norm(unit.get("skill_values"))])
 		_check(String(unit.get("role_name", "")) != "Fireteam Leader" and String(unit.get("role_name", "")) != String(leader.get("role_name", "")) and String(unit.get("roster_role_category", "")) in ["operator", "medic", "engineer"], "SP7: %s hat eine eigene Bodenrolle statt der Rolle der Truppfuehrerin (%s)" % [tag, str(unit.get("role_name"))])
 		_check(_norm(unit.get("skill_values")) != _norm(leader.get("skill_values")) and String(unit.get("portrait_id", "")) != String(leader.get("portrait_id", "")) and String(unit.get("callsign", "")) != String(leader.get("callsign", "")), "SP7: %s hat eigene Faehigkeitswerte, eigenes Portrait und eigenes Rufzeichen" % tag)
-		_check(PERSONALITIES.type_ids().has(String(unit.get("personality", ""))) and String(unit.get("personality", "")) != String(leader.get("personality", "")), "SP7: %s hat eine gueltige eigene Persoenlichkeit (%s, Truppfuehrerin %s)" % [tag, str(unit.get("personality")), str(leader.get("personality"))])
+		# Gleichheit mit der Truppfuehrerin kann zufaellig sein (fuenf Typen); dass die Persoenlichkeit aus dem eigenen Strang stammt, belegt der Reproduzierbarkeitsfall unten.
+		_check(PERSONALITIES.type_ids().has(String(unit.get("personality", ""))), "SP7: %s hat eine gueltige Persoenlichkeit (%s, Truppfuehrerin %s)" % [tag, str(unit.get("personality")), str(leader.get("personality"))])
 		var missing: Array = []
 		for key: Variant in leader.keys():
 			if not unit.has(key): missing.append(key)
