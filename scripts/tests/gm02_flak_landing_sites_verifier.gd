@@ -10,7 +10,7 @@ extends SceneTree
 ##    over the battery (SE) is broken off.
 ## 6. terrain cover on a normal approach (docs/tasks/FLUGABWEHR_DECKUNG_ANFLUG_2026_12_05.md): on the last stretch into
 ##    site 2 Hagel has measurably fewer firing chances than without cover; site 2 lands without a hit from at least
-##    one direction. Prints hits and hull per direction and craft, without cover (block off) and with it.
+##    one direction; over both crafts and four directions cover means more landings and fewer hits. Prints hits and hull per direction and craft, without cover (block off) and with it.
 const PLAN = preload("res://scripts/mission/air_defense_approach_plan.gd")
 const AD = preload("res://scripts/combat/air_defense_engagement.gd")
 const HEX = preload("res://scripts/terrain/hex_grid.gd")
@@ -80,9 +80,9 @@ func _init() -> void:
 			var plan: Dictionary = _resolve(vehicles, height_at, covered_cell, craft, angle, "normal")
 			if bool(plan.landing_allowed):
 				landed.append(angle)
-		# With terrain cover Hagel fires fewer volleys, so the one dice stream shifts for the Donnerkeil behind it:
-		# craft_b from NE now takes a missile hit and breaks off (dice, not the crest). Three of four stay the bar.
-		check(landed.size() >= 3, "fixed seed %s: a normal approach into site 2 lands from at least three of four directions %s" % [craft, str(landed)])
+		# Own dice per station and volley (FLUGABWEHR_DECKUNG_ANFLUG_2026_12_05): craft_a breaks off from NE (Hagel and
+		# Donnerkeil, 16 hits) and SE (one Donnerkeil missile); craft_b lands from all four. Dice, not the crest.
+		check(landed.size() >= 2, "fixed seed %s: a normal approach into site 2 lands from at least two of four directions %s" % [craft, str(landed)])
 	var hot: Dictionary = _resolve(vehicles, height_at, open_cell, "craft_a", "SE", "normal")
 	print("site 1, SE over the battery, normal: ", hot.message)
 	check(not bool(hot.landing_allowed) and String(hot.message).begins_with("Flugabwehr: Anflug abgebrochen"), "fixed seed craft_a: flying into site 1 over the battery (SE) is broken off: " + String(hot.message))
@@ -97,6 +97,8 @@ func _check_cover(vehicles: Array, height_at: Callable, open_cell: Vector2i, cov
 	off_rules["terrain_cover"] = {"enabled": false}
 	var chances := {"ohne": 0, "mit": 0}
 	var clean_landing: Array = []
+	var landings := {"ohne": 0, "mit": 0}
+	var hits := {"ohne": 0, "mit": 0}
 	for site in [["Stelle 1", open_cell], ["Stelle 2", covered_cell]]:
 		for angle in OFFSETS.keys():
 			var line := "%s %s:" % [site[0], angle]
@@ -109,11 +111,16 @@ func _check_cover(vehicles: Array, height_at: Callable, open_cell: Vector2i, cov
 				for craft in ["craft_a", "craft_b"]:
 					var plan: Dictionary = _resolve(vehicles, height_at, Vector2i(site[1]), craft, angle, "normal", rules)
 					line += ", %s %d Treffer Rumpf %d %% %s" % [craft, int(plan.hits), int(plan.hull_percent), "landet" if bool(plan.landing_allowed) else "Abbruch"]
+					if site[0] == "Stelle 2":
+						landings[variant] += 1 if bool(plan.landing_allowed) else 0
+						hits[variant] += int(plan.hits)
 					if variant == "mit" and site[0] == "Stelle 2" and bool(plan.landing_allowed) and int(plan.hits) == 0:
 						clean_landing.append("%s %s" % [angle, craft])
 			print(line)
 	check(int(chances.mit) < int(chances.ohne), "site 2, last stretch: Hagel has fewer firing chances with terrain cover (%d) than without (%d)" % [int(chances.mit), int(chances.ohne)])
 	check(not clean_landing.is_empty(), "site 2 lands without a hit from at least one direction %s" % str(clean_landing))
+	# Own dice per station and volley: with and without cover roll the same dice wherever a station fires in both.
+	check(int(landings.mit) > int(landings.ohne) and int(hits.mit) < int(hits.ohne), "site 2, 2 crafts x 4 directions: cover lands more often (%d against %d of 8) with fewer hits (%d against %d)" % [int(landings.mit), int(landings.ohne), int(hits.mit), int(hits.ohne)])
 
 
 func _finish() -> void:

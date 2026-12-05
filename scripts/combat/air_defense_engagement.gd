@@ -131,8 +131,9 @@ static func resolve_approach(context: Dictionary) -> Dictionary:
 	var decision: String = String(context.get("decision", DECISION_PRESS_ON))
 	# The break-off limit follows the chosen approach style (context approach_style; missing = normal).
 	var break_off_limit: float = break_off_hull_fraction(String(context.get("approach_style", "")))
-	var rng := RandomNumberGenerator.new()
-	rng.seed = _seed_to_int("%s:%.2f:air_defense" % [String(context.get("seed", "")), float(pilot.pilot_skill)])
+	# Own dice per station and volley (task FLUGABWEHR_DECKUNG_ANFLUG_2026_12_05): a volley that one station does not
+	# fire (cover, reload, horizon) never shifts the rolls of another station. See volley_rng().
+	var seed_text: String = "%s:%.2f:air_defense" % [String(context.get("seed", "")), float(pilot.pilot_skill)]
 
 	var events: Array = []
 	var tracking: Dictionary = {}       # instance id -> volleys the unit has tracked the ship
@@ -192,6 +193,7 @@ static func resolve_approach(context: Dictionary) -> Dictionary:
 				continue
 			reload[instance_id] = int(unit_data.get("reload_volleys", 1))
 			fired_at = true
+			var rng: RandomNumberGenerator = volley_rng(seed_text, String(instance_id), index)
 			var distance: float = float(contact.get("range_hex", 0.0))
 			if String(unit_data.get("kind", "")) == "missile":
 				missiles[instance_id] = int(missiles[instance_id]) - 1
@@ -253,6 +255,14 @@ static func resolve_approach(context: Dictionary) -> Dictionary:
 		"decision_point_volley": decision_point_volley, "volleys_resolved": resolved, "under_fire_volleys": under_fire_volleys,
 		"hits": hits, "missiles_fired": missiles_fired, "flares_left": flares, "pilot": pilot, "events": events,
 	}
+
+
+## Dice of one station in one volley: seeded from the approach's seed text, the station's instance id and the volley
+## index. Deterministic (no clock); independent of what other stations or other volleys roll.
+static func volley_rng(seed_text: String, instance_id: String, volley_index: int) -> RandomNumberGenerator:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = _seed_to_int("%s:%s:%d" % [seed_text, instance_id, volley_index])
+	return rng
 
 
 ## Same seed text hash the volley dice use; LA's accident roll shares it (approach_paths).

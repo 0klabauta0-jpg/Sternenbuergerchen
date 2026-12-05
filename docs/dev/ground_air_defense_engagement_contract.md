@@ -115,6 +115,8 @@ sich jede Art wie "Normal". Regelkern: `scripts/mission/air_defense_approach_pla
 
 ### Wuerfeln
 Der Anflug laeuft in Salven. Jede Salve wird gewuerfelt, gesaet ueber Schiff, Landezone und Pilot.
+Seit 05.12. hat jede Stellung in jeder Salve eigene Wuerfel (`volley_rng`: Seed-Text + Stellungs-ID + Salvenindex,
+keine Uhr). Feuert eine Stellung nicht (Deckung, Nachladen, Horizont), verschiebt das die Wuerfe der anderen nicht.
 - **Hagel:** 8 Schuss je Salve, jeder Schuss einzeln. Trefferchance 0,30, ab halber Reichweite fallend bis auf
   die Haelfte, mal (1 - Ausweichen). 7 Schaden je Treffer.
 - **Donnerkeil:** eine Rakete, dann drei Salven Nachladen, zwei Raketen an Bord. Trefferchance 0,70, durch

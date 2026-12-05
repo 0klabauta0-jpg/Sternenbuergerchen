@@ -110,13 +110,18 @@ func _normal_unchanged(vehicles: Array) -> void:
 		# Fix-Runde 2 (22.11.): alle Stile fliegen unter Beschuss weiter bis Rumpf unter der Stilgrenze; vorsichtig/normal
 		# brachen frueher beim ersten Beschuss ab. Neue Summen: corner ohne Stil = aggressiv (beide pressen durch),
 		# ridge normal 231239791:1176 -> 2889928051:1464, ridge vorsichtig 450075823:698 -> 2064685497:697.
-		["GM02 corner, no style", base.merged({"approach_style": ""}), "908210372:1362"],
-		["GM02 corner, aggressiv", base.merged({"approach_style": "aggressiv"}), "908210372:1362"],
-		["ridge battery, normal style", ridge_base.merged({"approach_style": "normal"}), "2889928051:1464"],
+		# Deckung beim Anflug (05.12.): eigene Wuerfel je Stellung und Salve; neu eingemessen: corner 908210372:1362 ->
+		# 833561918:1236 (L2-Karte und Deckung, 0 Treffer), ridge normal 2889928051:1464 -> 1935707681:1465 (11 Treffer,
+		# Rumpf 71 %); ridge vorsichtig unveraendert (kein Schuss).
+		["GM02 corner, no style", base.merged({"approach_style": ""}), "833561918:1236"],
+		["GM02 corner, aggressiv", base.merged({"approach_style": "aggressiv"}), "833561918:1236"],
+		["ridge battery, normal style", ridge_base.merged({"approach_style": "normal"}), "1935707681:1465"],
 		["ridge battery, vorsichtig", ridge_base.merged({"approach_style": "vorsichtig"}), "2064685497:697"],
 	]
 	for entry in cases:
 		var context: Dictionary = entry[1]
+		var shown: Dictionary = PLAN.resolve(context)
+		print("(a) %s: %s, %s" % [String(entry[0]), digest(shown), String(shown.message)])
 		check(digest(PLAN.resolve(context)) == String(entry[2]), "(a) path omitted = pre-LA result: " + String(entry[0]))
 		check(digest(PLAN.resolve(context.merged({"approach_path": "normal"}))) == String(entry[2]), "(a) path normal = pre-LA result: " + String(entry[0]))
 	var normal_plan: Dictionary = PLAN.resolve(base.merged({"approach_style": "", "approach_path": "normal", "seed": "corner"}))

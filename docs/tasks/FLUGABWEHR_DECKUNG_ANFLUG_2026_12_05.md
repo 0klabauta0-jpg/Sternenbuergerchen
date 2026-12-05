@@ -114,3 +114,63 @@ gedeckte Salven einer Batterie die Würfe einer anderen nicht verschieben. Das �
 | `air_arrival_circle_verifier` | – | nicht gelaufen (über 280 s), offen |
 
 Fehlerzeilen in den Läufen (Schriften, Modelle) kommen aus der geliehenen Importablage, nicht aus dieser Änderung.
+
+## Nachtrag: eigene Würfel je Stellung und Salve (05.12.2026)
+Entscheidung des Nutzers (über den Dirigenten): „Ja, eigene Würfel“.
+
+### Umsetzung
+- `scripts/combat/air_defense_engagement.gd`: Statt eines Zufallsstroms für den ganzen Anflug bekommt jede Stellung in
+  jeder Salve einen eigenen Generator, `volley_rng(seed_text, instance_id, volley_index)`. Der Seed-Text ist unverändert
+  `<Einsatz-Seed>:<Pilot>:air_defense`. Es gibt keine Uhr, das Ergebnis ist deterministisch.
+- Fällt eine Salve einer Stellung weg (Deckung, Nachladen, Horizont, Steil-Fenster), würfeln die anderen Stellungen gleich.
+  Gekoppelt bleibt nur, was Regel ist: Ausweichen und Abdrehen des Piloten hängen davon ab, wie lange er schon beschossen wird.
+
+### Speichern, Fortsetzen, Mehrspieler
+Nicht berührt. Der Zufallsgenerator lebt nur innerhalb von `resolve_approach`, einer reinen Funktion ohne Zustand. Er wird
+nicht gespeichert und geht in keine Prüfsumme ein. Im Mehrspieler rechnet nur der Host
+(`_resolve_air_defense_on_approach` endet bei einem Snapshot-Client sofort). Das Ergebnis geht als `air_asset_status_update`
+über `SimulationRoot`. Geändert sind nur die Würfelergebnisse je Seed. Die Integrität eines Schiffs wird ohnehin nicht über
+das Missionsende gespeichert. Alte Spielstände müssen nicht verfallen.
+
+### Werte GM02 mit eigenen Würfeln (ohne → mit Deckung; Cutlass, Pilot 0,5, Normal)
+| Stelle / Richtung | Hagel feuerbereit | craft_a | craft_b |
+|---|---|---|---|
+| 1 NW | 1 → 1 | 2 Tr., 93 % → gleich | 2 Tr., 93 % → gleich |
+| 1 NE | 2 → 2 | 1 Tr., 100 % → gleich | 2 Tr., 86 % → gleich |
+| 1 SW | 2 → 2 | 2 Tr., 93 % → gleich | 2 Tr., 93 % → gleich |
+| 1 SE | 4 → 4 | 11 Tr., 23 %, **Abbruch** → gleich | 12 Tr., 64 % → gleich |
+| 2 NW | 4 → 2 | 2 Tr., 100 % → 0 Tr., 100 % | 7 Tr., 62 % → 4 Tr., 83 % |
+| 2 NE | 4 → 3 | 15 Tr., 43 %, Abbruch → 16 Tr., 36 %, Abbruch | 9 Tr., 37 %, Abbruch → 8 Tr., 92 %, **landet** |
+| 2 SW | 1 → 0 | 2 Tr., 86 % → 1 Tr., 93 % | 2 Tr., 100 % → 0 Tr., 100 % |
+| 2 SE | 1 → 0 | 3 Tr., 31 %, Abbruch → 2 Tr., 38 %, Abbruch | 2 Tr., 100 % → 0 Tr., 100 % |
+
+- Stelle 2, beide Schiffe in allen vier Richtungen: Mit Deckung landen 6 statt 5 von 8 Anflügen, mit 31 statt 42 Treffern.
+  Weil beide Fälle dieselben Würfel haben, ist das der saubere Gelände-Effekt.
+- **Stelle 2 ist nicht aus allen vier Richtungen landbar:** craft_a bricht aus NE ab (16 Treffer von Hagel und Donnerkeil)
+  und aus SE (ein Raketentreffer des Donnerkeil, der hinter dem Kamm frei steht). craft_b landet aus allen vier Richtungen.
+  Die Prüfung bleibt deshalb nicht bei 4 von 4. Sie verlangt je Schiff mindestens 2 von 4 Richtungen und dazu „mit Deckung
+  mehr Landungen und weniger Treffer“.
+- Stelle 1 erzwingt weiter den Abbruch: SE, craft_a, Rumpf 23 % (vorher 30 %).
+
+### Neu eingemessene Erwartungen
+| Prüfer / Prüfung | vorher | nachher | Begründung |
+|---|---|---|---|
+| `gm02_flak_landing_sites`: Stelle 2 landet je Schiff | ≥ 3 von 4 (davor 4 von 4) | ≥ 2 von 4, dazu neu: mit Deckung mehr Landungen und weniger Treffer (6 gegen 5, 31 gegen 42) | neue Würfel: craft_a NE/SE Abbruch; der Vergleich ist jetzt würfelfest |
+| `approach_profile_rules` (a): Prüfsumme „GM02 corner“ | 908210372:1362 (seit L2 rot) | 833561918:1236 (0 Treffer) | L2-Karte, Deckung, neue Würfel |
+| `approach_profile_rules` (a): „ridge battery, normal“ | 2889928051:1464 | 1935707681:1465 (11 Treffer, Rumpf 71 %) | neue Würfel; „vorsichtig“ unverändert (kein Schuss) |
+| `air_defense_approach_landing`: vorsichtig neben der Batterie | Abbruch | landet: 6 Treffer im Schild, Rumpf 100 %, über der Grenze von 65 %; geprüft nur über den Resolver-Schritt, ohne Absetzsequenz | neue Würfel; „normal“ bricht weiter ab (23 %) |
+| `air_defense_approach_landing`: aggressiv landet trotz Treffern | Stelle 2 aus NW (7 Treffer) | Stelle 1 aus NW (2 Treffer, Rumpf 93 %) | aus NW deckt der Kamm Stelle 2 jetzt vollständig (0 Treffer) |
+
+### Prüfung mit eigenen Würfeln (headless, geliehene Importablage)
+| Prüfer | vorher (Deckung, ein Strom) | nachher |
+|---|---|---|
+| `air_defense_engagement_verifier` | 39/0 | 39/0 |
+| `air_defense_sight_line_verifier` | 15/0 | 15/0 |
+| `gm02_flak_landing_sites_verifier` | 15/0 | 16/0 |
+| `air_defense_approach_plan_verifier` | 56/0 | 56/0 |
+| `air_defense_massif_route_verifier` | 76/0 | 76/0 |
+| `approach_profile_rules_verifier` | 76/4 | 80/0 (Prüfsummen neu eingemessen) |
+| `air_defense_approach_landing_verifier` | 26/0 (mit den neuen Würfeln 23/3) | 26/0 |
+| `approach_profile_flow_verifier` (118 s, einmal am Ende) | 40/0 | 40/0 |
+| `air_arrival_circle_verifier` (einmal, Grenze 200 s) | – | 155/0 bis zum Zeitlimit; die Flugabwehr-Teile 2 und 2b sind grün, Teil 3 (Kampagne Satellitenkarte) ist offen |
+| `ground_fire_vs_air_verifier` | – | nicht gelaufen: verlangt ein isoliertes `user://` (Review-2-Wächter); die Prüfungen dort hängen an der Rumpfgrenze, nicht an festen Würfeln |

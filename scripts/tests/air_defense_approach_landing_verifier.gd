@@ -129,7 +129,18 @@ func _style_checks(mission: Node, controller: Node, simulation_root: Node, team:
 	print("repair: before=", before.get("integrity"), "/", before.get("state"), " after=", repaired.get("integrity"), "/", repaired.get("state"))
 	check(int(before.get("integrity", 100)) < 100 and int(repaired.get("integrity", 0)) == 100 and String(repaired.get("state", "")) == "intact" and int(repair_result.get("air_asset_integrity_after", 0)) == 100, "the service repair sets the damaged craft back to integrity 100 / intact")
 
-	for style in ["normal", "vorsichtig"]:
+	# Vorsichtig (low flight, own dice per station and volley since FLUGABWEHR_DECKUNG_ANFLUG_2026_12_05): the Hagel's
+	# shells stay in the shield (6 hits, hull 100 %), so the craft keeps above its 65 % limit and would land. Checked on
+	# the resolver step only, so no drop sequence starts here. Before the new dice this seed broke off.
+	controller.call("_select_approach_style", "vorsichtig")
+	var low_allowed: bool = bool(controller.call("_resolve_air_defense_on_approach", hot_lz))
+	var low_text: String = String(controller.get("_last_command_text"))
+	print("vorsichtig approach: allowed=", low_allowed, " text=", low_text)
+	check(low_allowed and low_text.begins_with("Flugabwehr: ") and low_text.get_slice(" Treffer", 0).get_slice(": ", 1).to_int() > 0, "vorsichtig beside the battery: flak hits, the hull stays above the style limit: " + low_text)
+	for _frame in range(3):
+		await physics_frame
+	simulation_root.call("_repair_air_asset_status_at_service", "craft_a", {})
+	for style in ["normal"]:
 		controller.call("_select_approach_style", style)
 		var started: bool = bool(controller.call("_try_start_drop_sequence", true))
 		var text: String = String(controller.get("_last_command_text"))
@@ -151,10 +162,11 @@ func _style_checks(mission: Node, controller: Node, simulation_root: Node, team:
 	controller.call("_update_ui")
 	var refreshed: Button = _find_style_button(mission, "craft_a", "aggressiv")
 	check(refreshed == null or bool(refreshed.get_meta("mission_dropship_card_command_active", false)), "the card shows Aggressiv as the active style")
-	# L2: the covered site behind the crest, flown into from the NW: Hagel hits (fixed seed), the hull stays high.
+	# The open site 1, flown into from the NW: Hagel hits (fixed seed), the hull stays high. Until the terrain cover
+	# (FLUGABWEHR_DECKUNG_ANFLUG_2026_12_05) this used the covered site 2 from NW, where the crest now keeps the hits at 0.
 	var press_registry: Node = controller.call("_get_terrain_registry")
 	var press_map = load("res://scripts/terrain/terrain_map_data.gd").load_from_file(MAP_PATH)
-	var press_lz: Vector2 = press_registry.call("grid_to_world", LANDING_POINTS.site_cell(press_map.get_place_presentation(), LANDING_POINTS.GEDECKT))
+	var press_lz: Vector2 = press_registry.call("grid_to_world", LANDING_POINTS.site_cell(press_map.get_place_presentation(), LANDING_POINTS.OFFEN))
 	controller.call("_select_approach_angle", "NW")
 	controller.set("_lz_position", press_lz)
 	controller.set("_has_lz_position", true)
