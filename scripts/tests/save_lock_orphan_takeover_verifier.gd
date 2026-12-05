@@ -12,6 +12,8 @@ const HOME = preload("res://scripts/meta/campaign_checkpoint_store.gd")
 const ACTIVE = preload("res://scripts/meta/campaign_active_checkpoint_store.gd")
 const SAVE_LOCK_PATH := "res://scripts/core/save_lock.gd"
 const CHILD := "res://scripts/tests/save_lock_holder_child.gd"
+const START = preload("res://scripts/meta/campaign_start_configuration.gd")
+const MENU: PackedScene = preload("res://scenes/ui/main_menu.tscn")
 
 var _passed := 0
 var _failed := 0
@@ -136,6 +138,14 @@ func _run() -> void:
 	else:
 		_check(false, "Beschreibung nennt die lebende zweite Instanz")
 		_check(false, "Beschreibung ohne Sperre ist none")
+
+	# 1b. Startpruefung bei lebenden Fremdhaltern: nichts wird uebernommen, alle Sperren bleiben.
+	if _save_lock != null:
+		var live_report: Dictionary = _save_lock.call("recover_user_saves")
+		_check(int(live_report.get("reclaimed", -1)) == 0 and int(live_report.get("held", 0)) >= 4, "Startpruefung laesst Sperren lebender Fremdhalter stehen", live_report)
+	else:
+		_check(false, "Startpruefung laesst Sperren lebender Fremdhalter stehen")
+	_check(DirAccess.dir_exists_absolute(_lock_dir(campaign)) and DirAccess.dir_exists_absolute(_lock_dir(sweep)) and DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(moved.path_join("save.json"))), "nach der Startpruefung liegen die lebenden Sperren noch")
 
 	# 2. Absturz aller Halter.
 	for mode: String in bases:
@@ -263,5 +273,143 @@ func _run() -> void:
 		if OS.is_process_running(pid):
 			OS.kill(pid)
 
+
+	# 13. Sitzung: verwaiste Schreibsperre waehrend des Laufs (M1). Einsatzstand, Heimspeichern und Einstieg gelingen.
+	_session_orphan_cases()
+	# 14. Gescheiterte Freigabe der Kampagnensperre nach gelungenem Speichern (M2).
+	_campaign_release_failure_case()
+	# 15. Reste des Schreibers: Ziel plus Sicherung, mehrere Sicherungen, alte Sicherung ohne eigenen Vorgang (N2/N3).
+	await _writer_leftover_cases()
+	# 16. Eigene behaltene Schreibsperre (N2).
+	_own_retained_case()
+
 	print("=== RESULTS: %d passed, %d failed ===" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
+
+## Legt eine Schreibsperre an, deren Halter "gestorben" ist (Besitzerdatei liegt, kein offener Griff).
+func _orphan_write_lock(path: String) -> bool:
+	var lock_path := ATOMIC.lock_path_for(path)
+	DirAccess.make_dir_recursive_absolute(lock_path.get_base_dir())
+	if _save_lock == null:
+		return DirAccess.make_dir_absolute(lock_path) == OK
+	var taken: Dictionary = _save_lock.call("acquire", lock_path)
+	_save_lock.call("abandon_for_test", lock_path)
+	return bool(taken.get("ok", false)) and DirAccess.dir_exists_absolute(lock_path)
+
+func _session_orphan_cases() -> void:
+	var base := _base("session")
+	var active_path := base.path_join("active.json")
+	_check(_orphan_write_lock(active_path), "Sitzung: verwaiste Schreibsperre auf dem Einsatzstand angelegt")
+	var saved: Dictionary = ACTIVE.save_checkpoint({"schema": "save_lock_test", "revision": 1}, _valid, active_path)
+	_check(bool(saved.get("ok", false)), "Sitzung: Einsatzstand speichert trotz verwaister Schreibsperre", saved)
+	_check(not DirAccess.dir_exists_absolute(_lock_dir(base)), "Sitzung: Kampagnensperre wurde dabei freigegeben", _lock_dir(base))
+	var active_sha := FileAccess.get_sha256(active_path)
+	_check(_orphan_write_lock(active_path), "Sitzung: zweite verwaiste Schreibsperre auf dem Einsatzstand angelegt")
+	var archived: Dictionary = ACTIVE.archive_checkpoint(active_sha, active_path)
+	_check(bool(archived.get("ok", false)) and not DirAccess.dir_exists_absolute(_lock_dir(base)), "Sitzung: Einsatzstand wird trotz verwaister Schreibsperre ausgemustert, Kampagnensperre frei", archived)
+	# Einstieg (Fortsetzen/Neue Kampagne) ueber die echte Startkonfiguration auf den Standardpfaden.
+	var home_path: String = HOME.DEFAULT_PATH
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(home_path.get_base_dir()))
+	_check(_orphan_write_lock(home_path), "Sitzung: verwaiste Schreibsperre auf dem Basisstand angelegt")
+	var start = START.new()
+	var flow := Node.new()
+	var prepared: Dictionary = start.call("_prepare_checkpoint_entry_locked", flow, "new")
+	_check(not bool(prepared.get("retain_lock", false)) and not String(prepared.get("message", "")).contains("Schreibfehler"), "Sitzung: Einstieg 'Neue Kampagne' wird nicht von der verwaisten Schreibsperre blockiert", prepared.get("message", ""))
+	_check(not DirAccess.dir_exists_absolute(ATOMIC.lock_path_for(home_path)), "Sitzung: verwaiste Schreibsperre am Basisstand ist abgeraeumt")
+	flow.free()
+	# Heimspeichern der Zusatzdatei ueber den Basisstand mit verwaister Sperre am Basisstand.
+	var pending_base := _base("session_pending")
+	_write_plain(pending_base.path_join("home.json"), "home fixture")
+	_check(_orphan_write_lock(pending_base.path_join("home.json")), "Sitzung: verwaiste Schreibsperre auf der Heimdatei angelegt")
+	var pending: Dictionary = HOME.save_pending_total_loss({"loss_id": "session", "penalty": {}}, pending_base.path_join("pending.json"), pending_base.path_join("home.json"), FileAccess.get_sha256(pending_base.path_join("home.json")))
+	_check(bool(pending.get("ok", false)), "Sitzung: Zusatzdatei speichert trotz verwaister Schreibsperre", pending)
+
+func _campaign_release_failure_case() -> void:
+	var base := _base("release_campaign")
+	var path := base.path_join("active.json")
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(base))
+	var handles: Array = []
+	var lock_dir := _lock_dir(base)
+	var hold_inside := func(value: Dictionary) -> Dictionary:
+		if handles.is_empty() and DirAccess.dir_exists_absolute(lock_dir):
+			var blocker := FileAccess.open(lock_dir.path_join("fremd.txt"), FileAccess.WRITE_READ)
+			if blocker != null:
+				blocker.store_string("x")
+				blocker.flush()
+				handles.append(blocker)
+		return _valid(value)
+	var saved: Dictionary = ACTIVE.save_checkpoint({"schema": "save_lock_test", "revision": 7}, hold_inside, path)
+	_check(handles.size() == 1 and DirAccess.dir_exists_absolute(lock_dir), "Kampagnensperre: Freigabe ist tatsaechlich gescheitert (Ordner liegt noch)")
+	_check(bool(saved.get("ok", false)) and ACTIVE.load_checkpoint(_valid, path).get("payload", {}).get("revision") == 7, "Kampagnensperre: gescheiterte Freigabe nach gelungenem Speichern meldet Erfolg", saved)
+	for handle: FileAccess in handles:
+		handle.close()
+	var again: Dictionary = ACTIVE.save_checkpoint({"schema": "save_lock_test", "revision": 8}, _valid, path)
+	_check(bool(again.get("ok", false)) and not DirAccess.dir_exists_absolute(lock_dir), "Kampagnensperre: liegengebliebener Ordner wird beim naechsten Speichern uebernommen", again)
+	# Ein echter Fehler bleibt sichtbar, auch wenn die Freigabe scheitert.
+	handles.clear()
+	# Veraltete erwartete Version: der Schreiber lehnt unter der Sperre ab (echter Fehler active_checkpoint_changed).
+	var invalid: Dictionary = ACTIVE.save_checkpoint({"schema": "save_lock_test", "revision": 9}, hold_inside, path, Callable(), "sha256:" + "0".repeat(64))
+	_check(handles.size() == 1 and invalid.get("reason", "") == "active_checkpoint_changed" and ACTIVE.load_checkpoint(_valid, path).get("payload", {}).get("revision") == 8, "Kampagnensperre: echter Fehler wird trotz gescheiterter Freigabe gemeldet", [handles.size(), invalid])
+	for handle: FileAccess in handles:
+		handle.close()
+
+func _plant(path: String, text: String) -> void:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string(text)
+	file.close()
+
+func _writer_leftover_cases() -> void:
+	var base := ProjectSettings.globalize_path(_base("leftovers"))
+	DirAccess.make_dir_recursive_absolute(base)
+	# a) Absturz nach ReplaceFileW, vor DeleteFileW: Ziel ist neu, Sicherung (ohne eigene Temp-Datei) ist alt.
+	var a := base.path_join("a.json")
+	_plant(a, "neu")
+	_plant(a + ".tmp-1-1-1.backup", "alt")
+	_check(_orphan_write_lock(a), "Reste a: verwaiste Sperre angelegt")
+	_check(ATOMIC.recover_stale_lock(a) == "reclaimed" and FileAccess.get_file_as_string(a) == "neu" and _leftovers(a).is_empty(), "Reste a: Ziel bleibt, Sicherung wird geloescht statt zurueckgelegt", _leftovers(a))
+	# b) Zwei abgebrochene Vorgaenge (je Temp-Datei und Sicherung): die juengste Sicherung gewinnt.
+	var b := base.path_join("b.json")
+	_plant(b + ".tmp-1-1-1", "temp-aelter")
+	_plant(b + ".tmp-1-1-1.backup", "stand-aelter")
+	await create_timer(1.2).timeout
+	_plant(b + ".tmp-2-2-2", "temp-juenger")
+	_plant(b + ".tmp-2-2-2.backup", "stand-juenger")
+	_check(_orphan_write_lock(b), "Reste b: verwaiste Sperre angelegt")
+	_check(ATOMIC.recover_stale_lock(b) == "reclaimed" and FileAccess.get_file_as_string(b) == "stand-juenger" and _leftovers(b).is_empty(), "Reste b: juengste Sicherung wird zurueckgelegt, Reste weg", [FileAccess.get_file_as_string(b), _leftovers(b)])
+	# c) N3: alte Sicherung eines frueher gelungenen Speicherns (ohne eigene Temp-Datei), Ziel absichtlich entfernt,
+	#    danach stuerzt ein erstes Schreiben ab: der veraltete Inhalt darf nicht zurueckkommen.
+	var c := base.path_join("c.json")
+	_plant(c + ".tmp-1-1-1.backup", "veraltet")
+	_plant(c + ".tmp-3-3-3", "halb")
+	_check(_orphan_write_lock(c), "Reste c: verwaiste Sperre angelegt")
+	ATOMIC.recover_stale_lock(c)
+	_check(not FileAccess.file_exists(c), "Reste c: veraltete Sicherung ohne eigenen Vorgang wird nicht zurueckgelegt", FileAccess.get_file_as_string(c))
+	# d) Die native Wiederherstellung ueberschreibt nie ein vorhandenes Ziel.
+	var d := base.path_join("d.json")
+	_plant(d, "fremder-schreiber")
+	_plant(d + ".backup", "alt")
+	if ClassDB.class_exists("NativeFileExchange"):
+		var native = ClassDB.instantiate("NativeFileExchange")
+		_check(not bool(native.call("restore_backup_if_missing", d, d + ".backup")) and FileAccess.get_file_as_string(d) == "fremder-schreiber" and FileAccess.file_exists(d + ".backup"), "restore_backup_if_missing ueberschreibt kein vorhandenes Ziel")
+	else:
+		_check(false, "restore_backup_if_missing ueberschreibt kein vorhandenes Ziel (Erweiterung fehlt)")
+
+func _fail_exchange_keep_backup(_temporary: String, target: String, backup: String) -> Dictionary:
+	DirAccess.rename_absolute(target, backup)
+	return {"ok": false, "backup_retained": true, "target_present": false, "win32_error": 1177}
+
+func _own_retained_case() -> void:
+	var path := _base("own").path_join("roster_v1.json")
+	_write_plain(path, "alt")
+	var busy := ATOMIC.write_bytes(path, "neu".to_utf8_buffer(), Callable(), _fail_exchange_keep_backup)
+	var lock_path := ATOMIC.lock_path_for(path)
+	_check(busy == ERR_BUSY and DirAccess.dir_exists_absolute(lock_path), "eigene Sperre nach unsicherem Austausch bleibt gehalten", busy)
+	_check(ATOMIC.recover_stale_lock(path) == "held" and ATOMIC.is_write_locked(path), "is_write_locked meldet die eigene behaltene Sperre als gehalten")
+	if _save_lock != null:
+		_check(_save_lock.call("describe", lock_path) == "own", "Beschreibung der eigenen behaltenen Sperre ist own")
+	else:
+		_check(false, "Beschreibung der eigenen behaltenen Sperre ist own")
+	var menu = MENU.instantiate()
+	var text: String = menu.call("_roster_save_failure_text", {"lock_path": lock_path}, "fallback")
+	_check(text.contains("neu starten"), "Kadertext bei eigener Sperre: Spiel neu starten", text)
+	menu.free()

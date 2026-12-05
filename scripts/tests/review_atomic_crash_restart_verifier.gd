@@ -42,6 +42,19 @@ func _run() -> void:
 			if FileAccess.get_file_as_string(absolute.get_base_dir().path_join(name)) != "original-before-crash":
 				backups = -100
 	var ok: bool = DirAccess.dir_exists_absolute(lock) and not FileAccess.file_exists(target) and leftovers.size() == 2 and backups == 1
+	# Die Wiederherstellung laeuft jetzt im Produktivpfad: Sie darf nie ein inzwischen vorhandenes Ziel
+	# ueberschreiben (fremder Schreiber), und die Sicherung bleibt dabei erhalten.
+	var backup_path := ""
+	for name in leftovers:
+		if name.ends_with(".backup"):
+			backup_path = absolute.get_base_dir().path_join(name)
+	if ok:
+		var backend = ClassDB.instantiate("NativeFileExchange")
+		var other := FileAccess.open(target, FileAccess.WRITE)
+		other.store_string("other-writer")
+		other.close()
+		ok = not bool(backend.call("restore_backup_if_missing", absolute, backup_path)) and FileAccess.get_file_as_string(target) == "other-writer" and FileAccess.file_exists(backup_path)
+		ok = ok and DirAccess.remove_absolute(absolute) == OK
 	# Die Startpruefung bzw. jede Sperrabfrage uebernimmt die verwaiste Sperre und legt den alten Stand zurueck.
 	ok = ok and ATOMIC.recover_stale_lock(target) == "reclaimed"
 	ok = ok and FileAccess.get_file_as_string(target) == "original-before-crash" and _leftovers(absolute).is_empty() and not DirAccess.dir_exists_absolute(lock)

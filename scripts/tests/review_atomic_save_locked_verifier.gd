@@ -162,6 +162,13 @@ func _run() -> void:
 	editor.call("_mark_dirty", true)
 	check(int(editor.call("_save_current_map")) != OK and bool(editor.get("_dirty")), "failed editor save retains dirty state")
 	check(String(editor.get("_status_note")).contains("konnte nicht gespeichert") and FileAccess.get_sha256(MAP_PATH) == digest, "failed editor save is visible and preserves original")
+	# SP2/KE2: Ein echt gesperrter Pfad (hier eine junge fremde Sperre) nennt die zweite Instanz, keine Handrettung.
+	var editor_lock := ATOMIC.lock_path_for(MAP_PATH)
+	check(DirAccess.make_dir_absolute(editor_lock) == OK, "simulated foreign map lock")
+	check(int(editor.call("_save_current_map")) == ERR_BUSY, "locked editor save reports busy")
+	var busy_note := String(editor.get("_status_note"))
+	check(busy_note.contains("zweite laufende") and not busy_note.contains("leeren Ordner"), "locked editor save names the second instance instead of a manual recovery")
+	DirAccess.remove_absolute(editor_lock)
 	editor.set("_current_map_path", "user://previous_editor_path.json")
 	editor.call("_on_save_as_file_selected", MAP_PATH)
 	check(editor.get("_current_map_path") == "user://previous_editor_path.json" and bool(editor.get("_dirty")), "failed Save As keeps previous path and dirty draft")
