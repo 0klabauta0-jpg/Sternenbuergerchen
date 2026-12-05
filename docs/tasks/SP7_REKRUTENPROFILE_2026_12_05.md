@@ -56,9 +56,30 @@ Unverändert: Der Kader liegt in der Meta-Szene (`meta_layer_flow._all_team_unit
 - Nachbarn: `campaign_casualty_roster_verifier`, `base_personnel_runtime_verifier`, `side_jobs_rewards_verifier`, `side_jobs_nachtrag_verifier`, `side_jobs_board_verifier`, `side_jobs_rules_verifier`, `side_job_report_b1_verifier`, Polisa-Angebote und Skirmish-Punkte (gemeinsamer Profilweg), Kampagnenstart.
 
 ## Weitere Fundstellen des Kopiermusters
-Siehe Abschnitt „Ergebnis“ unten.
+Suche nach `_initial_roster()` und `[0]/[1].duplicate(true)` in `scripts/`:
+- `singleplayer_runtime_adapter.gd`, Operation `campaign_recruit` (Story-Rekruten): `_initial_roster()[1 if pilot else 0].duplicate(true)`. Robin Seidel (`campaign_outpost_recruit`) ist eine Kopie der Truppführerin (Rolle „Fireteam Leader“, Werte, Persönlichkeit `profi`, Portrait `char_portrait_004`), Mika Brandt (`campaign_rescue_pilot`) eine Kopie des Startpiloten (Werte inklusive `dropship_piloting` 0,7, Persönlichkeit `spassvogel`, Portrait). **Nicht geändert**, nur berichtet: Es sind feste Story-Personen; ein neues Profil verschiebt Spielwerte, die andere Regeln lesen (Pilotenfähigkeit beim Flug, `campaign_casualty_rules.gd` zählt jeden `operator` mit Führung > 0 als möglichen Truppführer), und rund 20 Prüfer verwenden diese Kennungen. Braucht eine eigene Entscheidung (Rolle und Stufe je Story-Person).
+- Testvorlagen, nicht Spielcode, unverändert: `benit_checkpoint_20261202_verifier.gd`, `campaign_craft_loss_fixture.gd`, `campaign_craft_loss_save_verifier.gd`, `campaign_five_missions_chain_test.gd` (lesen `_initial_roster()` als Startkader) und `campaign_craft_loss_crew_verifier.gd` (baut Robin Seidel wie der Adapter nach).
+- Kein Fehler: `campaign_start_configuration.gd` (`presets[0]` ist der Aufbau der Startperson selbst) und `skirmish_start_configuration.gd` (`generated.units[0]` ist eine frisch erzeugte Person).
+
+## Ergebnis (05.12.2026, nur headless geprüft)
+Beispiel mit festem Seed des Prüfers (`5e7a0c11…d6e7`):
+- `side_templer_volunteer_1_1`: Nora Henning, Combat Medic (Sanität), Persönlichkeit `vorsichtig`, Portrait `char_portrait_012`, Werte 0,54–0,61, Führung 0,35.
+- `side_templer_volunteer_2_1`: Bruno Keller, Combat Medic (Sanität), Persönlichkeit `profi`, Portrait `char_portrait_025`, Werte 0,53–0,59, Führung 0,36.
+- Vorher: beide „Fireteam Leader“, Persönlichkeit `profi`, Portrait `char_portrait_004` (das der Truppführerin), Werte der Truppführerin.
+
+Prüfer (vorher = Code von `origin/main`, nachher = dieser Zweig):
+- `side_jobs_campaign_flow_verifier`: auf `main` 13/29 (Vorbedingung veraltet: Hochladen geht seit 01.12. nur in Polisa). Nach Reparatur der Vorbedingung und neuen SP7-Fällen mit altem Adapter 79/11 (alle elf SP7-Fälle rot), nachher 90/0.
+- `campaign_casualty_roster_verifier` 330/0 → 330/0 (je vier absichtliche `ERROR:`-Negativproben).
+- `base_personnel_runtime_verifier` 75 PASS/0 FAIL → 75/0.
+- `side_jobs_rewards_verifier` 99/0 → 99/0, `side_jobs_nachtrag_verifier` 46/0 → 46/0, `campaign_recruit_checkpoint_verifier` 98/0 → 98/0.
+- Nur nachher gelaufen, grün: `side_jobs_rules_verifier` 119/0, `side_jobs_board_verifier` 51/0, `campaign_start_integration_test` 38/0, `polisa_recruit_offer_verifier` 1 PASS, `funk_persoenlichkeit_20261128_verifier` 121/0.
+- Vorbestehend rot, unverändert: `side_job_report_b1_verifier` 1/4 (dieselbe veraltete Hochlade-Vorbedingung), `campaign_intro_loop_smoke` 35/1 (Landezonenklick der Satellitenkarte).
 
 ## Risiken / offene Punkte
+- Rekruten mit Rolle Sanität bekommen wie bisher kein Sanitätswerkzeug (Ausrüstung absichtlich unverändert); beim Polisa-Anwerben erhält eine Sanitäterin es. Entscheidung offen.
+- Ein Rekrut als Schütze (`operator`) hat Führung um 0,3 und zählt damit in `campaign_casualty_rules.gd` wie bisher die Kopie als möglicher Truppführer; Sanität und Technik zählen nicht mehr.
+- Die Persönlichkeit kann zufällig der der Truppführerin gleichen (fünf Typen); der Prüfer belegt die Herkunft über die Reproduzierbarkeit, nicht über Ungleichheit.
+- `side_job_report_b1_verifier` braucht dieselbe Reparatur der Vorbedingung wie der Ablaufprüfer (eigener kleiner Auftrag).
 - Die Namen aus `SIDE_RECRUIT_NAMES` stehen nicht in den autorisierten Vornamengruppen des Generators; nach dem Roster-Vertrag gelten sie als „unbestimmt“. Das Portrait kann deshalb zu einem Namen gehören, der eine andere Darstellung nahelegt.
 - Die Kennung der Kampagne ist bei einer neuen Kampagne zufällig; reproduzierbar ist ein Rekrut je Spielstand, nicht über verschiedene Kampagnen.
 - Belegte Portraits fließen ein: Ein Rekrut hängt auch davon ab, welche Portraits der Kader beim Anwerben trägt (gehört zum Spielstand, daher reproduzierbar).
