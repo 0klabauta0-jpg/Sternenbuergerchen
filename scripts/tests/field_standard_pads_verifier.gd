@@ -10,6 +10,7 @@ const VIEW := preload("res://scripts/terrain/terrain_map_3d_view.gd")
 const PROFILE := preload("res://scripts/mission/polisa_ground_body_profile.gd")
 const BODY := preload("res://scripts/mission/hex_ground_ship_footprint.gd")
 const GM01 := preload("res://scripts/terrain/frontier_gm01_layout.gd")
+const GM01_MAP := "res://maps/Ground_Mission01_32x32.json"
 const SCALE := preload("res://scripts/terrain/field_asset_scale.gd")
 
 var failures := 0
@@ -31,6 +32,8 @@ func _run() -> void:
 	var paths := OS.get_cmdline_user_args()
 	if paths.is_empty():
 		paths = PackedStringArray(HISTORY.STANDARD_PAD_REFERENCES.keys())
+		# GM01 history references were retired 2026-12-05 (old saves expire); its current decks stay checked.
+		paths.append(GM01_MAP)
 	for path in paths:
 		_verify_map(path)
 		await process_frame
@@ -82,12 +85,9 @@ func _verify_map(path: String) -> void:
 	if map.get_authored_visual_layout_id() == GM01.LAYOUT_ID:
 		if map.get_place_presentation().get(GM01.FIELD_FIXTURES_KEY, false):
 			_verify_gm01_current_fixtures(view, registry)
-			_verify_gm01_previous_plateaus()
-			_verify_gm01_previous_props()
 		else:
 			_verify_gm01_cargo(view, registry)
 			_verify_gm01_installations(view, registry)
-		_verify_gm01_previous_installations()
 	view.free()
 	if HISTORY.STANDARD_PAD_REFERENCES.has(path):
 		var expected: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(HISTORY.STANDARD_PAD_REFERENCES[path]))
@@ -236,43 +236,3 @@ func _verify_gm01_installations(view: Node, registry: Node) -> void:
 	var upper := layout.get_node_or_null("YardContainer_00_Upper") as Node3D
 	_check(base != null and upper != null and is_equal_approx(upper.position.y - base.position.y, 2.6 * SCALE.UNITS_PER_METER),
 		"GM01 stacked container sits flush on the lower container")
-
-
-func _verify_gm01_previous_plateaus() -> void:
-	const PREVIOUS := "4f04cbe48c2b11ae887430dfd74465d40483f11d116a271ffb249c2c571edd3d"
-	var receipt := HISTORY.reference_for_checkpoint(HISTORY.GM01_MAP, "GM01 Frontier Hex 96x98", PREVIOUS)
-	var previous := HISTORY.load_previous(HISTORY.GM01_MAP, receipt)
-	_check(previous != null and not previous.get_place_presentation().has(GM01.PLATEAU_LAYOUT_KEY)
-		and previous.get_place_presentation().get(GM01.FIELD_PROPS_REVISED_KEY, false),
-		"GM01 pre-plateau checkpoint restores the previous rock layout and keeps its revised props")
-	if previous != null:
-		var registry := _registry(previous)
-		_check(registry.get_checkpoint_map_fingerprint() == PREVIOUS,
-			"GM01 pre-plateau Registry fingerprint is exact")
-		registry.free()
-
-
-func _verify_gm01_previous_props() -> void:
-	var expected: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(HISTORY.GM01_PROPS_PREVIOUS))
-	var receipt := HISTORY.reference_for_checkpoint(HISTORY.GM01_MAP, expected.map_id, expected.fingerprint)
-	var previous := HISTORY.load_previous(HISTORY.GM01_MAP, receipt)
-	_check(previous != null and not previous.get_place_presentation().get(GM01.FIELD_PROPS_REVISED_KEY, false),
-		"GM01 previous furnishings and cargo visual revision is restored")
-	if previous != null:
-		var registry := _registry(previous)
-		_check(registry.get_checkpoint_map_fingerprint() == expected.fingerprint,
-			"GM01 previous furnishings and cargo Registry fingerprint is exact")
-		registry.free()
-
-
-func _verify_gm01_previous_installations() -> void:
-	var expected: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(HISTORY.GM01_INSTALLATIONS_PREVIOUS))
-	var receipt := HISTORY.reference_for_checkpoint(HISTORY.GM01_MAP, expected.map_id, expected.fingerprint)
-	var previous := HISTORY.load_previous(HISTORY.GM01_MAP, receipt)
-	_check(previous != null and not previous.get_place_presentation().get(GM01.FIELD_INSTALLATIONS_KEY, false),
-		"GM01 earlier field-deck save selects its matching visual layout")
-	if previous != null:
-		var registry := _registry(previous)
-		_check(registry.get_checkpoint_map_fingerprint() == expected.fingerprint,
-			"GM01 earlier field-deck save restores exact gameplay cells")
-		registry.free()

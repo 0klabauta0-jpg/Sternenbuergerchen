@@ -26,6 +26,21 @@ const FIELD_PAD_HEXES := [Vector2i(-17, 16), Vector2i(34, -15)]
 const FIELD_FIXTURES_KEY := "gm01_field_fixtures"
 const FIELD_PROPS_REVISED_KEY := "gm01_field_props_revised"
 const PLATEAU_LAYOUT_KEY := "gm01_plateau_layout"
+# 2026-12-05: the centre between the buildings is an open yard with one mesa
+# (MesaCluster_9). The other central rocks keep scale 1 and move to the four map
+# sides; values are the new ground pivots on the plane. Blocker ids stay stable.
+const YARD_RECT := Rect2(-2.0, -9.0, 57.0, 49.0)
+const RELOCATED_PLATEAUS := {
+	"MesaCluster_0": Vector2(-16.0, 28.0), "MesaCluster_Spire_10": Vector2(-19.0, 34.0), "MesaCluster_5": Vector2(-14.0, 40.0),
+	"EasternShoulder": Vector2(-18.0, 47.0), "MesaCluster_1": Vector2(-14.0, 53.0), "SouthwestRidge": Vector2(-18.0, 58.0),
+	"NorthernEastButtress": Vector2(-6.0, 57.0), "MesaCluster_2": Vector2(10.0, 56.5), "MesaCluster_Spire_11": Vector2(20.0, 58.0),
+	"MesaCluster_8": Vector2(30.0, 56.0), "MesaCluster_6": Vector2(41.0, 57.0), "SoutheastRidge": Vector2(51.0, 56.0),
+	"EasternBrokenWall": Vector2(64.0, 56.0), "MesaCluster_7": Vector2(64.0, 46.0), "MesaCluster_3": Vector2(63.0, 5.0),
+	"MesaCluster_Spire_12": Vector2(67.0, -6.0), "NortheastRidge": Vector2(63.0, -16.0),
+	"EasternEscarpment": Vector2(38.5, -15.0), "MesaCluster_4": Vector2(46.0, -15.0), "EasternInteriorSpur": Vector2(52.0, -18.0),
+	"MesaCluster_Spire_13": Vector2(55.0, -11.5), "SouthernEastCrown": Vector2(28.0, 48.0), "SouthernBrokenRidge": Vector2(60.0, -4.0),
+	"SouthernLowShoulder": Vector2(-6.0, 44.0), "SoutheastBoundary": Vector2(-6.0, 30.0), "SouthernLongRidge": Vector2(18.0, 48.0),
+}
 const FIELD_HOME := "res://art/tripo_models_20261124/basis_home_pod_4k_01_geschlossen.glb"
 const FIELD_WAREHOUSE := "res://art/tripo_models_20261124/basis_lager_werkstatt_01_geschlossen.glb"
 # Raw generator dimensions measured at the model origin, before the field transform.
@@ -89,10 +104,12 @@ static func build(parent: Node3D, saved_ground_grids = null, field_layout: bool 
 	var geological_envelopes: Array[Rect2] = geology.build(profile, Vector2(12.0, 5.0))
 	var geology_groups: Array[Node] = geology.get_children()
 	geology.apply_mesa_layout(plateaus)
+	var relocated: Array = []
 	for index in range(geological_envelopes.size()):
 		var group := geology_groups[index] as Node3D
 		var bounds := _combined_bounds(group, root)
 		var envelope: Rect2 = _xz_rect(bounds).grow(0.18) if plateaus.has(String(group.name)) else geological_envelopes[index]
+		envelope = _relocate(group, envelope, "geology_%02d" % index, plateaus, relocated)
 		_add_blocker(blockers, "geology_%02d" % index, envelope, true, _object_height(bounds.end.y), 75, "geology")
 
 	# Continue the same eroded family around the larger square-map perimeter.
@@ -110,7 +127,8 @@ static func build(parent: Node3D, saved_ground_grids = null, field_layout: bool 
 			geology.apply_mesa_layout({String(spec[0]): plateaus[String(spec[0])]})
 		var group := geology.get_child(geology.get_child_count() - 1) as Node3D
 		var bounds := _combined_bounds(group, root)
-		_add_blocker(blockers, "edge_" + String(spec[0]), _xz_rect(bounds).grow(0.04),
+		var edge_rect := _relocate(group, _xz_rect(bounds).grow(0.04), "edge_" + String(spec[0]), plateaus, relocated)
+		_add_blocker(blockers, "edge_" + String(spec[0]), edge_rect,
 			true, _object_height(bounds.end.y), 65, "geology")
 
 	var dressing = DRESSING.new()
@@ -155,7 +173,7 @@ static func build(parent: Node3D, saved_ground_grids = null, field_layout: bool 
 		_record_asset(assets, String(fact.get("atlas_path", "")))
 		_record_asset(assets, String(fact.get("license_path", "")))
 	var paths: Array = access_snapshot.get("paths", []).duplicate(true)
-	_extend_supply_country(root, profile, geology, blockers, paths, assets, field_layout, field_fixtures)
+	_extend_supply_country(root, profile, geology, blockers, paths, assets, field_layout, field_fixtures, relocated)
 
 	var facts := {
 		"root": root,
@@ -172,6 +190,7 @@ static func build(parent: Node3D, saved_ground_grids = null, field_layout: bool 
 		"field_props_revised": field_props_revised,
 		"relief_scale": relief_scale,
 		"plateau_layout": plateaus,
+		"relocated_plateaus": relocated,
 	}
 	facts["reference_dressing_context"] = _reference_dressing_context(root, blockers, paths)
 	var plant := dressing.find_child("DryAgave", true, false) as MeshInstance3D
@@ -380,7 +399,7 @@ static func _add_field_building(root: Node3D, id: String, path: String, plane: V
 
 
 static func _extend_supply_country(root: Node3D, profile, geology: Node3D,
-		blockers: Array, paths: Array, assets: Array, field_layout: bool, field_fixtures: bool) -> void:
+		blockers: Array, paths: Array, assets: Array, field_layout: bool, field_fixtures: bool, relocated: Array = []) -> void:
 	# The first 43 original blockers and all wear-anchored groups stay untouched.
 	# New ridges frame open traversable space; none closes the three supply probes
 	# (35,27), (42,26), (43,30), or the original raised loading-yard contract.
@@ -398,7 +417,8 @@ static func _extend_supply_country(root: Node3D, profile, geology: Node3D,
 		geology.call("_add_mesa", String(spec[0]), spec[1], spec[2], int(spec[3]))
 		var group := geology.get_child(geology.get_child_count() - 1) as Node3D
 		var bounds := _combined_bounds(group, root)
-		_add_blocker(blockers, "extension_" + String(spec[0]), _xz_rect(bounds).grow(0.04),
+		var extension_rect := _relocate(group, _xz_rect(bounds).grow(0.04), "extension_" + String(spec[0]), {}, relocated)
+		_add_blocker(blockers, "extension_" + String(spec[0]), extension_rect,
 			true, _object_height(bounds.end.y), 65, "geology")
 
 	var supply_anchors: Dictionary = {}
@@ -442,6 +462,20 @@ static func _extend_supply_country(root: Node3D, profile, geology: Node3D,
 		else:
 			_new_path(root, profile, paths, "supply_hall_entrance", [entry,
 				Vector2(32.7, 25.1), Vector2(35.5, 26.0)], 0.85)
+
+
+## Moves a listed scale-1 rock group to its yard-pass position and returns its
+## shifted envelope; 3x plateau-layout groups are never moved.
+static func _relocate(group: Node3D, envelope: Rect2, id: String, plateaus: Dictionary, relocated: Array) -> Rect2:
+	var name := String(group.name)
+	if not RELOCATED_PLATEAUS.has(name) or plateaus.has(name):
+		return envelope
+	var target: Vector2 = RELOCATED_PLATEAUS[name]
+	var shift := target - Vector2(group.position.x, group.position.z)
+	group.position = Vector3(target.x, group.position.y, target.y)
+	var moved := Rect2(envelope.position + shift, envelope.size)
+	relocated.append({"id": id, "name": name, "old_rect": envelope, "rect": moved})
+	return moved
 
 
 static func _install_field_generator(root: Node3D, blockers: Array, assets: Array) -> void:

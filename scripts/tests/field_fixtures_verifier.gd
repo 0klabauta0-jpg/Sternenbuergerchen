@@ -50,7 +50,7 @@ func _verify_fixture_map(path: String) -> void:
 		_verify_reference_terrain_history(registry)
 	if HISTORY.FIXTURES_REFERENCES.has(path):
 		_verify_history(path, registry)
-	if path != HISTORY.GM01_MAP:
+	if path != "res://maps/Ground_Mission01_32x32.json":
 		var view := VIEW.new()
 		root.add_child(view)
 		var focus: Variant = registry.grid_to_world(REGIONAL_STARTS[path]) if REGIONAL_STARTS.has(path) else null

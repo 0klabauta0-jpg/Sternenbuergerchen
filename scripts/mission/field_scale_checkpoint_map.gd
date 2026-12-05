@@ -15,21 +15,12 @@ const OUTPOST_REFERENCES := {
 }
 const STANDARD_PADS_KIND := "standard_landing_decks_previous"
 const STANDARD_PAD_REFERENCES := {
-	"res://maps/Ground_Mission01_32x32.json": "res://data/reference/field_scale_legacy/Ground_Mission01_32x32_before_standard_pads.json",
 	"res://maps/satellite_crash_site.json": "res://data/reference/field_scale_legacy/satellite_crash_site_before_standard_pads.json",
 	"res://maps/trade_outpost.json": "res://data/reference/field_scale_legacy/trade_outpost_before_standard_pads.json",
 	"res://maps/windbruch_outpost.json": "res://data/reference/field_scale_legacy/windbruch_outpost_before_standard_pads.json",
 }
-const GM01_MAP := "res://maps/Ground_Mission01_32x32.json"
-const GM01_PLATEAUS_KIND := "gm01_plateaus_previous"
-const GM01_PLATEAUS_PREVIOUS := "res://data/reference/field_scale_legacy/gm01_before_plateau_paths.json"
-const GM01_PROPS_KIND := "gm01_before_revised_field_props"
-const GM01_PROPS_PREVIOUS := "res://data/reference/field_scale_legacy/gm01_before_revised_field_props.json"
-const GM01_INSTALLATIONS_KIND := "gm01_installations_previous"
-const GM01_INSTALLATIONS_PREVIOUS := "res://data/reference/field_scale_legacy/Ground_Mission01_before_field_installations.json"
 const FIXTURES_KIND := "field_fixtures_previous"
 const FIXTURES_REFERENCES := {
-	"res://maps/Ground_Mission01_32x32.json": "res://data/reference/field_scale_legacy/Ground_Mission01_32x32_before_field_fixtures.json",
 	"res://maps/satellite_crash_site.json": "res://data/reference/field_scale_legacy/satellite_crash_site_before_field_fixtures.json",
 	"res://maps/trade_outpost.json": "res://data/reference/field_scale_legacy/trade_outpost_before_field_fixtures.json",
 	"res://maps/windbruch_outpost.json": "res://data/reference/field_scale_legacy/windbruch_outpost_before_field_fixtures.json",
@@ -116,20 +107,9 @@ static func reference_for_checkpoint(path: String, map_id: Variant, fingerprint:
 		var prior_reference_terrain := _aschental_reference_terrain_previous()
 		if not prior_reference_terrain.is_empty():
 			candidates.append(prior_reference_terrain)
-	if path == GM01_MAP:
-		var before_plateaus := _gm01_plateaus_reference()
-		if not before_plateaus.is_empty():
-			candidates.append(before_plateaus)
-		var prior_props := _gm01_props_reference()
-		if not prior_props.is_empty():
-			candidates.append(prior_props)
 	var prior_fixtures := _fixtures_reference(path)
 	if not prior_fixtures.is_empty():
 		candidates.append(prior_fixtures)
-	if path == GM01_MAP:
-		var before_installations := _gm01_installations_reference()
-		if not before_installations.is_empty():
-			candidates.append(before_installations)
 	var prior_pads := _standard_pad_reference(path)
 	if not prior_pads.is_empty():
 		candidates.append(prior_pads)
@@ -166,21 +146,6 @@ static func _fixtures_reference(path: String) -> Dictionary:
 	if not FIXTURES_REFERENCES.has(path):
 		return {}
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(FIXTURES_REFERENCES[path]))
-	return parsed if parsed is Dictionary else {}
-
-
-static func _gm01_plateaus_reference() -> Dictionary:
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(GM01_PLATEAUS_PREVIOUS))
-	return parsed if parsed is Dictionary else {}
-
-
-static func _gm01_props_reference() -> Dictionary:
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(GM01_PROPS_PREVIOUS))
-	return parsed if parsed is Dictionary else {}
-
-
-static func _gm01_installations_reference() -> Dictionary:
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(GM01_INSTALLATIONS_PREVIOUS))
 	return parsed if parsed is Dictionary else {}
 
 
@@ -249,21 +214,6 @@ static func load_previous(path: String, reference: Dictionary) -> TerrainMapData
 			return null
 		if not _apply_patch(source.tiles, prior_reference_terrain.get("tiles", []), ASCHENTAL_REFERENCE_FIELDS):
 			return null
-	if path == GM01_MAP:
-		var before_plateaus := _gm01_plateaus_reference()
-		if before_plateaus.get("kind") != GM01_PLATEAUS_KIND or before_plateaus.get("fields") != ASCHENTAL_REFERENCE_FIELDS:
-			return null
-		if reference.get("kind") == GM01_PLATEAUS_KIND:
-			return _restore(source, path, reference, fields)
-		if not _apply_patch(source.tiles, before_plateaus.get("tiles", []), ASCHENTAL_REFERENCE_FIELDS):
-			return null
-		if reference.get("kind") == GM01_PROPS_KIND:
-			return _restore(source, path, reference, fields)
-		var prior_props := _gm01_props_reference()
-		if prior_props.get("kind") != GM01_PROPS_KIND or prior_props.get("fields") != OUTPOST_FIELDS:
-			return null
-		if not _apply_patch(source.tiles, prior_props.get("tiles", []), OUTPOST_FIELDS):
-			return null
 	if FIXTURES_REFERENCES.has(path):
 		if reference.get("kind") == FIXTURES_KIND:
 			return _restore(source, path, reference, fields)
@@ -271,14 +221,6 @@ static func load_previous(path: String, reference: Dictionary) -> TerrainMapData
 		if before_fixtures.get("kind") != FIXTURES_KIND or before_fixtures.get("fields") != OUTPOST_FIELDS:
 			return null
 		if not _apply_patch(source.tiles, before_fixtures.get("tiles", []), OUTPOST_FIELDS):
-			return null
-	if path == GM01_MAP:
-		if reference.get("kind") == GM01_INSTALLATIONS_KIND:
-			return _restore(source, path, reference, fields)
-		var before_installations := _gm01_installations_reference()
-		if before_installations.get("kind") != GM01_INSTALLATIONS_KIND or before_installations.get("fields") != OUTPOST_FIELDS:
-			return null
-		if not _apply_patch(source.tiles, before_installations.get("tiles", []), OUTPOST_FIELDS):
 			return null
 	if reference.get("kind") != STANDARD_PADS_KIND and STANDARD_PAD_REFERENCES.has(path):
 		var prior_pads := _standard_pad_reference(path)
