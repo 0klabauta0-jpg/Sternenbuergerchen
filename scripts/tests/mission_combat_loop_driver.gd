@@ -222,6 +222,9 @@ var _last_standard_attacker_fireteam_id: String = ""
 var _fireteam_original_leads: Dictionary = {}
 var _fireteam_acting_leads: Dictionary = {}
 var _fireteam_members: Dictionary = {}
+# Zahl der eigenen Einheiten bei der letzten Erhebung der Fuehrung. Aendert sie sich (Crew aus dem Landungsschiff, Nachschub), nimmt
+# _update_fireteam_leadership die neu registrierten Einheiten auf.
+var _fireteam_leadership_roster_size: int = -1
 var _detection_progress: Dictionary = {}
 var _hex_sight_adapter = HEX_SIGHT_ADAPTER_SCRIPT.new()
 var _hex_adapter_initialized := false
@@ -3791,7 +3794,19 @@ func _init_fireteam_leadership() -> void:
 	_fireteam_original_leads.clear()
 	_fireteam_acting_leads.clear()
 	_fireteam_members.clear()
-	for unit in _get_units(friendly_unit_paths):
+	var units: Array = _get_units(friendly_unit_paths)
+	_fireteam_leadership_roster_size = units.size()
+	_admit_fireteam_leadership_units(units, true)
+	_apply_all_leadership_bonuses()
+
+
+## Nimmt eigene Einheiten in die Fuehrungslisten auf. _get_units liefert nur registrierte Einheiten; im Kampagneneinsatz sitzt die Crew
+## beim _ready noch im Landungsschiff und wird erst beim Ausladen registriert. Spaeter Aufgenommene ergaenzen nur: Ein schon gefuehrter
+## Trupp und seine laufende Vertretung bleiben unberuehrt (overwrite_leads nur bei der Erhebung in _ready). Original- und
+## Vertretungsliste bekommen einen Trupp immer gemeinsam (publish_checkpoint_combat_memory baut darauf).
+func _admit_fireteam_leadership_units(units: Array, overwrite_leads: bool) -> bool:
+	var changed: bool = false
+	for unit in units:
 		if unit == null or not unit.has_method("get_fireteam_id") or not unit.has_method("get_unit_id"):
 			continue
 
@@ -3803,16 +3818,23 @@ func _init_fireteam_leadership() -> void:
 		if not _fireteam_members.has(ft_id):
 			_fireteam_members[ft_id] = []
 
-		_fireteam_members[ft_id].append(uid)
-		if unit.has_method("get") and unit.get("is_fireteam_lead"):
+		if not Array(_fireteam_members[ft_id]).has(uid):
+			_fireteam_members[ft_id].append(uid)
+			changed = true
+		if unit.has_method("get") and unit.get("is_fireteam_lead") and (overwrite_leads or not _fireteam_original_leads.has(ft_id)):
 			_fireteam_original_leads[ft_id] = uid
 			_fireteam_acting_leads[ft_id] = uid
-
-	_apply_all_leadership_bonuses()
+			changed = true
+	return changed
 
 
 func _update_fireteam_leadership() -> void:
+	# Takt-Cache der eigenen Einheiten (_refresh_hotpath_unit_cache_for_tick); neu erhoben wird nur, wenn sich ihre Zahl aendert.
+	var friendly_units: Array = _hotpath_friendly_units if _hotpath_unit_cache_active else _get_units_uncached(friendly_unit_paths)
 	var changed: bool = false
+	if friendly_units.size() != _fireteam_leadership_roster_size:
+		_fireteam_leadership_roster_size = friendly_units.size()
+		changed = _admit_fireteam_leadership_units(friendly_units, false)
 	for ft_id in _fireteam_original_leads.keys():
 		var original_lead_id: String = String(_fireteam_original_leads[ft_id])
 		var current_acting_id: String = String(_fireteam_acting_leads.get(ft_id, ""))

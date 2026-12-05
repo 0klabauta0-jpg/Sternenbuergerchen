@@ -102,7 +102,7 @@ func _run() -> void:
 	var pause_export: Dictionary = _saved_export.duplicate(true)
 	var pause_tick: int = _saved_tick
 	if _check(pause_export.get("ok", false), "Export des Kampfgedaechtnisses im Speicherbild (%s)" % String(pause_export.get("reason", "ok"))):
-		_require_populated(pause_export.memory, "erste Pause", ["suppression", "last_contact", "last_contact_pair", "funk_last_attacker", "contacts"])
+		_require_populated(pause_export.memory, "erste Pause", ["suppression", "last_contact", "last_contact_pair", "funk_last_attacker", "contacts", "acting_leads"])
 		var adapter: Variant = driver.get("_enemy_limbo_behavior_adapter")
 		print("GEFECHTS_FEUERPAUSE_ENEMY_DECISIONS adapter=", adapter != null, " evaluate=", adapter != null and adapter.has_method("evaluate"), " smoke=", driver.get("enemy_limbo_behavior_smoke_enabled"), " eintraege=", Dictionary(pause_export.memory.enemy_decisions).size())
 	mission = _flow.get("_active_mission")
@@ -200,7 +200,7 @@ func _run() -> void:
 	var steps_before: Array = Array(mission.get_node("CombatLoopDriver").call("get_mission_scenario_runtime_gate_snapshot").get("completed_step_ids", []))
 	print("GEFECHTS_FEUERPAUSE_STEPS_BEFORE ", steps_before)
 	if _check(kill_export.get("ok", false), "Export des Kampfgedaechtnisses im Speicherbild nach dem Abschuss (%s)" % String(kill_export.get("reason", "ok"))):
-		_require_populated(kill_export.memory, "Pause nach Abschuss", ["suppression", "last_contact", "last_contact_pair", "contacts"])
+		_require_populated(kill_export.memory, "Pause nach Abschuss", ["suppression", "last_contact", "last_contact_pair", "contacts", "acting_leads"])
 	var kill_before := _actor_states(mission)
 	var kill_memory := _memory_view(mission)
 	print("GEFECHTS_FEUERPAUSE_KILL_BEFORE ", kill_memory)
@@ -360,6 +360,8 @@ func _require_populated(memory: Dictionary, label: String, names: Array) -> void
 		"enemy_decisions": not Dictionary(memory.get("enemy_decisions", {})).is_empty(),
 		"slot2": not Dictionary(Dictionary(memory.get("outcome", {})).get("slot2", {})).is_empty(),
 		"contacts": not Dictionary(Dictionary(memory.get("contacts", {})).get("entries", {})).is_empty(),
+		# FUEHRUNG_NACHFOLGE_KAMPAGNE_2026_12_05: Im Kampagneneinsatz blieb die Truppvertretung leer; leer = leer bewies nichts.
+		"acting_leads": not Dictionary(Dictionary(memory.get("outcome", {})).get("acting_leads", {})).is_empty(),
 	}
 	for name: String in names:
 		_check(bool(checks.get(name, false)), "%s: vor dem Speichern belegt: %s" % [label, name])
