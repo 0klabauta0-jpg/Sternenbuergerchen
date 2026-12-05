@@ -63,7 +63,11 @@ Meldung nach Setzen, Verschieben, Drehen und Skalieren nennt Objekte „unter Wa
 oder Einbau" und warnt, wenn der Laden keine freie Tuer hat (dann bleibt er im
 Einsatz ganz gesperrt). Ohne Wandmodus-Datensatz (anderes Modell, Requisit ohne
 `path`) und auf Rechteckkarten gilt die Anker-und-Rand-Regel oben unveraendert.
-Abgleich: `editor_ed5_einbauten_abgleich_verifier`.
+Abgleich: `editor_ed5_einbauten_abgleich_verifier`. Tuerfelder bleiben frei und
+geschuetzt (keine Objekte, nicht unbegehbar, keine Hoehenaenderung); ob ein Laden
+von aussen erreichbar ist, rechnet `gebaeude_innenraum.gd::reachable_inner` mit
+den Kachelwerten der Karte und den Waenden aller Laeden (`closed_shops`, Meldung
+im Editor). Bedienung: `editor_ed5_laeden_bedienung_verifier`.
 
 Im Einsatz (ED5 Option 3, 05.12.2026): Die fuenf Polisa-Laeden haben je einen
 Innenraum-Datensatz in `data/visual/gebaeude_innenraum.json`. Beim Laden setzt

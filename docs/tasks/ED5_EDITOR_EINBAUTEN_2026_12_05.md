@@ -72,9 +72,69 @@ Der rote Lauf zeigte je Stellung 6 bis 33 Felder „nur Editor" (Anker, Türlüc
 Der 15°-Block (5 Prüfungen) kam nach dem roten Lauf hinzu. Angepasste Prüfer: Anker-Klick ersetzt durch Wandfeld bzw.
 Gebäudeliste; Orakel für Einbauten und Tür ist der Einsatzweg; Meldungstext „Wand oder Einbau".
 
+## Nacharbeit Bedienung (05.12.2026, nach Prüfung des Abgleichs)
+Zustandsbesitz unverändert: Wand-, Tür- und Innenfelder kommen weiter nur aus `gebaeude_innenraum.gd`; neu ist dort die reine
+Abfrage `reachable_inner(cells, is_free, open_min, not_outside)` (Laufzeit nutzt sie nicht). Der Editor liefert nur die
+Kartenseite (Kachel begehbar, keine Wand/kein Einbau eines Ladens).
+
+1. **Tür zustellbar** – gewählt: Türfelder bleiben im Editor freier Boden (wie im Einsatz), aber Pinsel mit Objekt oder
+   unbegehbarem Ergebnis (Probe über den Katalog), Netzwerkteile mit Objekt/unbegehbar, Kachelwert „nicht begehbar“ und
+   Objekt-Verschieben auf ein Türfeld werden abgelehnt („Türfeld eines Ladens bleibt frei …“). Höhe/Rampe/Klippe sind auch
+   auf Türfeldern vor der Wand gesperrt (die liegen nicht in `reserved_grids`). Begründung: stellt den früheren Schutz her,
+   ohne Türfelder zu Wand zu machen; zusätzlich meldet der Editor nach Pinsel und Objekt-Verschieben im Grundriss oder an der
+   Tür eines Ladens, wenn ein Laden dadurch unerreichbar wird (Kistenring hinter der Tür).
+2. **Zugangswarnung** – `building_layout_authoring.closed_shops(map)` prüft nach jeder Gebäudeaktion alle Wandmodus-Läden:
+   Innenfelder, die von außen (mindestens 24 freie Felder außerhalb aller Läden, wie `_open_ground`) erreichbar sind.
+   Erfasst Wand/Einbau eines anderen Ladens vor der Tür, Objekte und unbegehbare Kacheln, Tür ohne Innenfeld. Text nennt
+   den Laden: „Achtung: Polisa: Laden … (building_N) ist in dieser Stellung von außen nicht begehbar (Tür zu, verstellt oder
+   kein Innenraum); im Einsatz bleibt der Laden zu.“
+3. **Eigenschaftsfelder am Anker** – bestätigt: bei gewähltem Gebäude ist das gewählte Feld der (bei Läden freie) Anker, und
+   `_apply_property_controls_to_selected_tile` sowie `_explicit_terrain_selection` änderten ihn still. Jetzt: bei gewähltem
+   Gebäude lehnen Eigenschaftsfelder und Geländeauswahl ab („Gebäude gewählt: Kachelwerte gelten nur für einzelne Felder.
+   Erst ein Feld wählen.“), die Geländeauswahl ist leer, die Felder werden zurückgesetzt.
+4. Kommentar und Tooltip der Gebäudeliste beschreiben die Wahl über Liste bzw. Wand/Einbau.
+5. Hand-Orakel im Abgleich-Prüfer (Versorgung 0°, Maßstab 1,0): 11 Türfelder einzeln von Hand hergeleitet, benannte Wand-,
+   Einbau-, Türkanten- und Innenfelder, Wandzahl 160 aus von Hand ausgeschriebenen Rechtecken (nicht aus `cells()`).
+6. Leistung siehe unten.
+
+Nicht geändert, nur festgehalten: Radierer und Entf auf einem Einbaufeld im Raum entfernen den ganzen Laden (ein Undo-Schritt),
+gleiche Regel wie bisher am Rand.
+
+### Prüfer der Nacharbeit
+| Prüffall | rot (Stub mit altem Verhalten) | grün |
+|---|---|---|
+| `editor_ed5_laeden_bedienung_verifier` (neu, Punkte 1–4) | 11/12, Exit 1 | 23/0 |
+| `editor_ed5_einbauten_abgleich_verifier`: Zugang 1320 Stellungen (5 Läden × 24 Drehungen × 11 Maßstäbe 0,3–1,0) | 120 Abweichungen (Tür ohne Innenfeld) | 0 Abweichungen, 210 zu |
+| dito: Versorgung/Fracht 17 Felder, Rüstung/Infanterie 45° (9,9), Tür voller Kisten, Tür unbegehbar, Text mit Ladennamen | 7 rot | grün |
+| dito: Hand-Orakel (3 Prüfungen) | – (neu, auf geändertem Code grün; aus `cells()` unabhängig) | grün |
+
+### Leistung (AGENTS.md §5)
+Messung `%TEMP%\sb_ed5_einbauten\perf_id_at_grid.gd`: Hexkarte 90×70, 1/5/20 Läden, 1620 Aufrufe auf einem Raster über die
+Karte; alt = Quelltext von `integration/abnahme3-20261205` (per `git show`), im selben Lauf auf derselben Karte.
+
+| Messung | 1 Laden | 5 Läden | 20 Läden |
+|---|---|---|---|
+| `id_at_grid` alt, je Aufruf | 72 µs | 392 µs | 1561 µs |
+| `id_at_grid` neu, Zwischenspeicher warm | 44–53 µs | 235 µs | 994 µs |
+| neu, erster Aufruf nach Änderung (alle Läden neu berechnet) | 14 ms | 104 ms | 372 ms (≈ 15–22 ms je Laden) |
+| `walkable_footprint_id` alt / `height_locked_shop_id` neu (Höhenvorschau, Höhensperre) | 75 / 87 µs | 322 / 429 µs | 1225 / 1845 µs |
+| `door_shop_id` neu (je Pinselfeld, Verschieben) | 42 µs | 223 µs | 962 µs |
+| `closed_shops` neu (je Gebäudeaktion, Pinsel im Laden) | 0,6 ms | 3,1 ms | 12,8 ms |
+
+Bewertung: `id_at_grid` ist mit warmem Zwischenspeicher schneller als vorher (keine versetzte Hülle je Aufruf). Die
+Höhenvorschau je Bild (`id_at_grid` + Höhensperre) bleibt etwa gleich (20 Läden: alt 2,8 ms, neu 2,8 ms). Der Pinsel wird je
+Feld um `door_shop_id` teurer (20 Läden: ≈ +1 ms je Feld, ≈ +25 %); einmalig kostet ein geänderter Laden 15–22 ms. Den größten
+Anteil trägt in allen Pfaden die Tiefkopie `get_place_presentation()` je Aufruf (vorbestehend). Folgepunkt: eine
+nicht kopierende Lesefunktion für `props` bzw. ein Index Feld → Laden mit Dirty-Flag; nicht Teil dieses Tasks.
+
 ## Risiken / offene Punkte
 - Der Anker eines Wandmodus-Ladens gehört dem Laden nur noch, wenn der Einsatz ihn sperrt (meist nicht); Wahl des Ladens über
   ein Wand-/Einbaufeld oder die Gebäudeliste.
+- Zugangswarnung kennt keine Höhenunterschiede/Klippen zwischen Tür und Umgebung und keine Sperrhüllen von
+  Außenposten-Modellen (`outpost_structure_blocking.hulls`); Höhe ist im Laden und auf Türfeldern gesperrt, ein Höhensprung
+  direkt vor der Tür bleibt möglich.
+- Netzwerkteile mit Objekt (z. B. Rohre) sind auf Türfeldern jetzt abgelehnt.
+- Ein Kistenring im Innenraum wird gemeldet, nicht verhindert.
 - Rechteckkarten: Editor behält die Hüllen-Regel; der Einsatz rechnet axial (nur Hex). Nicht abgeglichen.
 - Objekt auf Wand-/Einbaufeld: im Editor gehört das Feld dem Objekt (wählbar, löschbar), im Einsatz bleibt es gesperrt;
   bewusst, gemeldet als „unter Wand oder Einbau".
