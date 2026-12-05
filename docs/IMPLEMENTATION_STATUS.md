@@ -12807,3 +12807,8 @@ Task `docs/tasks/HAUPTMENUE_LESBARKEIT_GEFECHT_FELD_2026_12_05.md`, Zweig `claud
   - `air_arrival_circle_verifier --no-real` 74/0 (29 s → 53 s)
 - Ladezeit der Karte: 433 ms → 3,7 s, gleich wie Windbruch.
 - Offen: Lange Einsatzläufe bleiben für den Playtest. Task: `docs/tasks/GM02_WACHSEN_512X256_2026_12_05.md`.
+
+## GM02: Freibeuter startet am neuen Nordrand (05.12.2026)
+- `pirate_buccaneer_1` auf `ground_mission02_128x128`: Startfeld (40,12) → (126,−52), 12 Zeilen unter der Nordkante, Verzögerung weiter 20 s.
+- Prüfer: `air_hostile_aircraft_verifier` 169/0 (10 s, vorher 169/0).
+- Unverändert und offen: Der Freibeuter erfasst Ziele nur innerhalb von `sensor_range` 12 und fliegt nicht von sich aus zur Landezone. Gerechnet rund 30 s Geradeausflug des Spielers von der Landezone bis zur Erfassung (vorher rund 16 s). Kein Einsatzlauf. Task: `docs/tasks/GM02_WACHSEN_512X256_2026_12_05.md`.
