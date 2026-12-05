@@ -212,15 +212,30 @@ func _check_outpost(entry: Dictionary) -> void:
 	if hull.is_empty():
 		fixture.free()
 		return
+	var effective: Dictionary = {}
+	for resolved in MODELS.entries_for_map(map_data):
+		if String(Dictionary(resolved).get("id", "")) == id:
+			effective = Dictionary(resolved)
 	var rect: Rect2 = hull.rect
 	var spec: Dictionary = Dictionary(_catalog.get(String(entry.get("model", "")).get_file().get_basename(), {}))
 	var lo: Array = spec.get("min", [0, 0, 0])
 	var hi: Array = spec.get("max", [0, 0, 0])
-	_check(absf(rect.size.x - (float(hi[0]) - float(lo[0]))) <= HULL_TOLERANCE and absf(rect.size.y - (float(hi[2]) - float(lo[2]))) <= HULL_TOLERANCE, "%s: Huelle %.3f x %.3f = Editor-Huelle im Gebaeudekatalog %.3f x %.3f" % [id, rect.size.x, rect.size.y, float(hi[0]) - float(lo[0]), float(hi[2]) - float(lo[2])])
+	# Katalogmasse gelten fuer Scale und Drehung des Grundeintrags; die Karte ueberschreibt beides (place_presentation.outpost_field_sites).
+	var base_scale: float = float(entry.get("scale", 1.0))
+	var scale_ratio: float = float(effective.get("scale", base_scale)) / base_scale if base_scale > 0.0 else 1.0
+	var turned: float = fposmod(float(effective.get("rotation_y_deg", 0.0)) - float(entry.get("rotation_y_deg", 0.0)), 180.0)
+	var swap_axes: bool = absf(turned - 90.0) < 0.5
+	var cat_x: float = (float(hi[0]) - float(lo[0])) * scale_ratio
+	var cat_z: float = (float(hi[2]) - float(lo[2])) * scale_ratio
+	if swap_axes:
+		var tmp: float = cat_x
+		cat_x = cat_z
+		cat_z = tmp
+	_check(absf(rect.size.x - cat_x) <= HULL_TOLERANCE and absf(rect.size.y - cat_z) <= HULL_TOLERANCE, "%s: Huelle %.3f x %.3f = Editor-Huelle im Gebaeudekatalog %.3f x %.3f (wirksame Scale %.4f, Drehung %.0f)" % [id, rect.size.x, rect.size.y, cat_x, cat_z, float(effective.get("scale", base_scale)), float(effective.get("rotation_y_deg", 0.0))])
 	_check(int(hull.block_height) == mini(3, ceili(float(hi[1]) / 0.42)), "%s: Hoehenklasse %d wie im Editor (building_layout_authoring)" % [id, int(hull.block_height)])
 	var view_marker := Vector2.ZERO
 	var marker_3d: Vector2 = BLOCKING.marker_plane(map_data, String(entry.get("marker_id", "")))
-	var offset: Array = entry.get("offset", [0.0, 0.0])
+	var offset: Array = effective.get("offset", [0.0, 0.0])
 	view_marker = marker_3d + Vector2(float(offset[0]), float(offset[1]))
 	_check(Vector2(hull.center).distance_to(view_marker) < 0.0001, "%s: Gebaeudemitte = Marke + offset (wie outpost_structure_models.build)" % id)
 
@@ -244,6 +259,12 @@ func _check_outpost(entry: Dictionary) -> void:
 	_check(hull_cells.size() >= 20, "%s: %d Felder unter der Grundflaeche" % [id, hull_cells.size()])
 	_check(before_blocked < hull_cells.size(), "%s: Karte sperrt vorher nicht alles (%d von %d)" % [id, before_blocked, hull_cells.size()])
 	_check(after_blocked == hull_cells.size() and after_walkable_free == 0, "%s: nachher %d von %d Feldern gesperrt (Weg und Sicht)" % [id, after_blocked, hull_cells.size()])
+	# Die Karte darf weitere Sperrflaechen setzen (Aufzug und Relaisstation per outpost_field_sites, blocks_movement): alle Huellen dieser Karte zaehlen als gesperrt.
+	var blocked_cells: Dictionary = {}
+	for other_hull in hulls:
+		for cell in BLOCKING.cells_in_rect(Dictionary(other_hull).rect):
+			if map_data.call("get_tile_at_grid", cell) != null:
+				blocked_cells[cell] = true
 	# Karte unveraendert, Rand unveraendert
 	var outside_changed: int = 0
 	# N3 29.11.: begehbare Gebaeude (gebaeude_innenraum.gd) aendern Felder in ihrer eigenen Umgebung; die prueft gebaeude_innenraum_verifier
@@ -254,7 +275,7 @@ func _check_outpost(entry: Dictionary) -> void:
 			interior_areas.append(INNENRAUM.plane_rect(Dictionary(building), 4.0))
 	for tile in map_data.call("get_tiles"):
 		var reg_tile = registry.call("get_tile_at_grid", tile.grid_position)
-		if reg_tile == null or hull_cells.has(Vector2i(tile.grid_position)):
+		if reg_tile == null or blocked_cells.has(Vector2i(tile.grid_position)):
 			continue
 		var tile_plane: Vector2 = HEX.axial_to_plane(Vector2(tile.grid_position)) * cell_size
 		var in_interior_area: bool = false
@@ -288,25 +309,25 @@ func _check_outpost(entry: Dictionary) -> void:
 		var cname: String = String(crossing.name)
 		var from_cell: Vector2i = _walkable_cell_from(control, crossing.a_plane, crossing.a_dir)
 		var to_cell: Vector2i = _walkable_cell_from(control, crossing.b_plane, crossing.b_dir)
-		var found: bool = from_cell.x != 2147483647 and to_cell.x != 2147483647 and not hull_cells.has(from_cell) and not hull_cells.has(to_cell)
+		var found: bool = from_cell.x != 2147483647 and to_cell.x != 2147483647 and not blocked_cells.has(from_cell) and not blocked_cells.has(to_cell)
 		_check(found, "%s %s: Start %s und Ziel %s liegen frei ausserhalb der Grundflaeche" % [id, cname, str(from_cell), str(to_cell)])
 		if not found:
 			continue
 		var control_result: Dictionary = _search(simulation, control, from_cell, to_cell, false)
 		var control_path: Array = control_result.path
-		var control_inside: int = _path_cells_in(control_path, hull_cells)
+		var control_inside: int = _path_cells_in(control_path, blocked_cells)
 		_check(not control_path.is_empty() and Vector2i(control_path.back()) == to_cell and control_inside > 0, "%s %s: Kontrolle ohne Sperre geht mitten durch das Gebaeude (%d Felder darin, Weg %d)" % [id, cname, control_inside, control_path.size()])
 		var gd_result: Dictionary = _search(simulation, registry, from_cell, to_cell, false)
 		var gd_path: Array = gd_result.path
 		_check(gd_result.backend == "gdscript", "%s %s: GDScript-Wegesuche benutzt (%s)" % [id, cname, gd_result.backend])
 		_check(not gd_path.is_empty() and Vector2i(gd_path.back()) == to_cell, "%s %s: GDScript-Weg kommt am Ziel an (%d Felder)" % [id, cname, gd_path.size()])
-		_check(_path_cells_in(gd_path, hull_cells) == 0, "%s %s: GDScript-Weg betritt keine Grundflaeche" % [id, cname])
+		_check(_path_cells_in(gd_path, blocked_cells) == 0, "%s %s: GDScript-Weg betritt keine Grundflaeche" % [id, cname])
 		_check(gd_path.size() > control_path.size(), "%s %s: GDScript-Weg ist ein Umweg (%d statt %d Felder)" % [id, cname, gd_path.size(), control_path.size()])
 		if ClassDB.class_exists("NativeNavigationKernel"):
 			var native_result: Dictionary = _search(simulation, registry, from_cell, to_cell, true)
 			var native_path: Array = native_result.path
 			_check(native_result.backend == "native", "%s %s: native Wegesuche benutzt (%s)" % [id, cname, native_result.backend])
-			_check(not native_path.is_empty() and Vector2i(native_path.back()) == to_cell and _path_cells_in(native_path, hull_cells) == 0, "%s %s: native Wegesuche geht um das Gebaeude (%d Felder)" % [id, cname, native_path.size()])
+			_check(not native_path.is_empty() and Vector2i(native_path.back()) == to_cell and _path_cells_in(native_path, blocked_cells) == 0, "%s %s: native Wegesuche geht um das Gebaeude (%d Felder)" % [id, cname, native_path.size()])
 		# Sicht: Linie quer durch, bei Bedarf seitlich verschoben, bis die Kontrolle ohne Sperre freie Sicht hat (Gelaende kann sonst schon blocken)
 		var perp: Vector2 = Vector2(0, 1) if cname == "Ost-West" else Vector2(1, 0)
 		var perp_half: float = half.y if cname == "Ost-West" else half.x
@@ -317,7 +338,7 @@ func _check_outpost(entry: Dictionary) -> void:
 			var shifted: Vector2 = perp * float(lateral)
 			var line_a: Vector2i = _walkable_cell_from(control, crossing.a_plane + shifted, crossing.a_dir)
 			var line_b: Vector2i = _walkable_cell_from(control, crossing.b_plane + shifted, crossing.b_dir)
-			if line_a.x == 2147483647 or line_b.x == 2147483647 or hull_cells.has(line_a) or hull_cells.has(line_b):
+			if line_a.x == 2147483647 or line_b.x == 2147483647 or blocked_cells.has(line_a) or blocked_cells.has(line_b):
 				continue
 			var world_a: Vector2 = control.call("grid_to_world", line_a)
 			var world_b: Vector2 = control.call("grid_to_world", line_b)
@@ -328,7 +349,7 @@ func _check_outpost(entry: Dictionary) -> void:
 			_check(not los.has_line_of_sight_with_terrain(world_a, world_b, registry, -1.0), "%s %s: Sicht quer durch ist geblockt" % [id, cname])
 			_check(not los.has_line_of_sight_with_terrain(world_b, world_a, registry, -1.0), "%s %s: Sicht auch in Gegenrichtung geblockt" % [id, cname])
 			var blocker: Vector2i = los.find_first_blocker_grid(line_a, line_b, registry)
-			_check(hull_cells.has(blocker), "%s %s: erstes Sichthindernis %s liegt in der Grundflaeche" % [id, cname, str(blocker)])
+			_check(blocked_cells.has(blocker), "%s %s: erstes Sichthindernis %s liegt in der Grundflaeche" % [id, cname, str(blocker)])
 			break
 		_check(chosen, "%s %s: eine Sichtlinie quer durch mit freier Kontrolle gefunden" % [id, cname])
 	var side_a: Vector2i = _walkable_cell_from(control, center + Vector2(-half.x - 2.0, -half.y - 3.0), Vector2(-1, 0))
@@ -366,7 +387,7 @@ func _check_outpost(entry: Dictionary) -> void:
 		var cell: Vector2i = control.call("world_to_grid", point.world)
 		var plane: Vector2 = HEX.axial_to_plane(Vector2(cell)) * BLOCKING.cell_size()
 		var gap: float = maxf(maxf(rect.position.x - plane.x, plane.x - rect.end.x), maxf(rect.position.y - plane.y, plane.y - rect.end.y))
-		var in_hull: bool = hull_cells.has(cell)
+		var in_hull: bool = blocked_cells.has(cell)
 		var was_reachable: bool = reach_before.has(cell)
 		var still_reachable: bool = reach_after.has(cell)
 		if in_hull:
@@ -382,7 +403,7 @@ func _check_outpost(entry: Dictionary) -> void:
 	_check(lost == 0, "%s: jeder vorher erreichbare Punkt bleibt erreichbar" % id)
 	var reach_lost: int = 0
 	for cell in reach_before:
-		if not reach_after.has(cell) and not hull_cells.has(cell):
+		if not reach_after.has(cell) and not blocked_cells.has(cell):
 			var cell_plane: Vector2 = HEX.axial_to_plane(Vector2(cell)) * cell_size
 			var in_interior_area: bool = false
 			for area in interior_areas:

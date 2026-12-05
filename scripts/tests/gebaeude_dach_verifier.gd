@@ -47,12 +47,21 @@ func _run() -> void:
 			var floor_y: float = node.position.y + float(entry.get("floor_local_m", 0.0)) * node.scale.y
 			var cell: Vector2i = preload("res://scripts/terrain/hex_grid.gd").round_axial(preload("res://scripts/terrain/hex_grid.gd").plane_to_axial(Vector2(node.position.x, node.position.z)))
 			var ground: float = float(levels.get(cell, 0.0)) * step
-			if absf(floor_y - ground) < 0.02:
+			# Aschental (aschental_reference): Dinge stehen auf der Referenzlandschaft statt auf Stufe x Schritt (_tile_ground_top_y im 3D-Blick, Stand 4ed2b92ce);
+			# dort gilt nur: der Boden liegt innerhalb einer halben Stufe um die Feldstufe, nicht um die Referenzhoehe genau (die kennt nur der 3D-Blick).
+			var tolerance: float = 0.5 * step if pres.has("aschental_reference") else 0.02
+			if absf(floor_y - ground) < tolerance:
 				floors_ok += 1
 			else:
 				print("INFO: Innenboden ", child.name, " y=", floor_y, " Gelaende=", ground)
 		check(floors > 0 and floors_ok == floors, "%s: Innenboden auf Gelaendehoehe bei %d von %d Gebaeuden (Figuren versinken nicht)" % [name, floors_ok, floors])
-		check(ctrl != null and int(ctrl.call("building_count")) == buildings.size() and buildings.size() >= 2, "%s: %d Gebaeude mit Dach-Knoten an der Schaltstelle" % [name, int(ctrl.call("building_count")) if ctrl != null else -1])
+		# Zusaetzlich haengt jede Dachzone der Pumpstation (props[].roof_zones, f2247ff67) als eigener Knoten an der Schaltstelle.
+		var zone_count := 0
+		for prop: Dictionary in Array(pres.get("props", [])):
+			for zone: Dictionary in Array(prop.get("roof_zones", [])):
+				if Array(zone.get("bounds", [])).size() == 4:
+					zone_count += 1
+		check(ctrl != null and int(ctrl.call("building_count")) == buildings.size() + zone_count and buildings.size() >= 2, "%s: %d Dach-Knoten an der Schaltstelle (%d Gebaeude + %d Dachzonen)" % [name, int(ctrl.call("building_count")) if ctrl != null else -1, buildings.size(), zone_count])
 		if ctrl == null:
 			stage.free()
 			continue

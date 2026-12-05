@@ -575,7 +575,7 @@ func _screen_checks() -> void:
 	var column: Control = view.find_child("OrbitShipColumn", true, false)
 	var wing_panel: Control = view.find_child("SpaceWingPanel", true, false)
 	check(tree.visible and caption.text.begins_with("SYSTEM") and column != null and not column.visible, "Systemansicht: Systemliste und Systemzeile wie bisher, Schiffsspalte aus")
-	check(wing_panel != null and wing_panel.get_parent() == view.get("_details_information"), "Systemansicht: Schiffsgruppen im Zielfeld rechts")
+	check(wing_panel != null and wing_panel.get_parent() == view.get("_details_tools"), "Systemansicht: Schiffsgruppen in der Spalte Schiffsdienste (ShipServices)")
 	view.set("_orbit_craft_id", "a")
 	view.call("_refresh_orbit_projection")
 	view.call("_show_orbit_view")
@@ -587,6 +587,6 @@ func _screen_checks() -> void:
 	check(view.find_child("ShipCard_a", true, false) != null and view.find_child("ShipCard_a", true, false).is_visible_in_tree(), "OM-Karte: Schiffskarten sichtbar")
 	view.call("_show_system_view")
 	for i in 2: await process_frame
-	check(tree.visible and caption.text.begins_with("SYSTEM") and not column.visible and wing_panel.get_parent() == view.get("_details_information"), "Zurueck zur Systemansicht: alles wie vorher")
+	check(tree.visible and caption.text.begins_with("SYSTEM") and not column.visible and wing_panel.get_parent() == view.get("_details_tools"), "Zurueck zur Systemansicht: alles wie vorher")
 	view.queue_free()
 	await process_frame
