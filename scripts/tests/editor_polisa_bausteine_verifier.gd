@@ -156,21 +156,13 @@ func _check_walkable_history() -> void:
 
 
 ## Befund ED5 (Entscheidung 05.12.2026, Option 3, Editor-Teil): begehbare Bausteine gehoeren nur an Anker und Rand zum Gebaeude.
-## Rand = Felder aus reserved_grids, die die Huelle nicht ganz ueberdeckt. Orakel hier unabhaengig vom Editor berechnet.
-func _cell_area_inside_hull(map, prop: Dictionary, grid: Vector2i) -> float:
-	var center: Vector2 = AUTHORING.plane(map, grid)
-	var cell: PackedVector2Array = HEX.corners(center) if map.get_grid_topology() == HEX.TOPOLOGY_ID else PackedVector2Array([center + Vector2(-.5, -.5), center + Vector2(.5, -.5), center + Vector2(.5, .5), center + Vector2(-.5, .5)])
-	var inside := 0.0
-	for part in Geometry2D.intersect_polygons(AUTHORING.hull(prop), cell):
-		inside += _polygon_area(part)
-	return inside / _polygon_area(cell)
-
-
-func _polygon_area(polygon: PackedVector2Array) -> float:
-	var sum := 0.0
-	for i in range(polygon.size()):
-		sum += polygon[i].cross(polygon[(i + 1) % polygon.size()])
-	return absf(sum) * 0.5
+## Orakel unabhaengig von der Randformel der Umsetzung (Nacharbeit 05.12.): Rand = Felder, durch die die Huellkante laeuft
+## (Feld jedes Kantenpunkts); Innenraum = Felder, deren Mitte mindestens 1,5 innerhalb der Huellkante liegt.
+func _boundary_distance(hull: PackedVector2Array, point: Vector2) -> float:
+	var best := INF
+	for i in range(hull.size()):
+		best = minf(best, Geometry2D.get_closest_point_to_segment(point, hull[i], hull[(i + 1) % hull.size()]).distance_to(point))
+	return best
 
 
 ## Felder des Ladens nach Rolle; Felder, die auch ein anderes Gebaeude reserviert, bleiben aussen vor.
@@ -183,15 +175,24 @@ func _shop_cells(map, shop_id: String) -> Dictionary:
 				others[Vector2i(int(cell[0]), int(cell[1]))] = true
 	var center: Array = prop.center
 	var anchor: Vector2i = HEX.round_axial(HEX.plane_to_axial(Vector2(float(center[0]), float(center[1]))))
+	var hull: PackedVector2Array = AUTHORING.hull(prop)
+	var on_edge: Dictionary = {}
+	for i in range(hull.size()):
+		var a: Vector2 = hull[i]
+		var b: Vector2 = hull[(i + 1) % hull.size()]
+		var steps := int(ceil(a.distance_to(b) / 0.05))
+		for s in range(steps + 1):
+			on_edge[HEX.round_axial(HEX.plane_to_axial(a.lerp(b, float(s) / float(steps))))] = true
 	var inner: Array = []
 	var edge: Array = []
 	for cell in Array(prop.get("reserved_grids", [])):
 		var grid := Vector2i(int(cell[0]), int(cell[1]))
 		if others.has(grid) or grid == anchor:
 			continue
-		if _cell_area_inside_hull(map, prop, grid) < 0.999:
+		var point: Vector2 = AUTHORING.plane(map, grid)
+		if on_edge.has(grid):
 			edge.append(grid)
-		else:
+		elif Geometry2D.is_point_in_polygon(point, hull) and _boundary_distance(hull, point) >= 1.5:
 			inner.append(grid)
 	return {"anchor": anchor, "inner": inner, "edge": edge}
 

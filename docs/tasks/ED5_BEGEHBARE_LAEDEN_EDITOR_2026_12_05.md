@@ -23,10 +23,12 @@ Ein Gebäude in `place_presentation.props` besitzt `center`, `rotation_degrees`,
 (`data/frontier_building_visual_catalog.json`, `min`/`max`, vom Verifier gegen die echten Modellgrenzen geprüft).
 `reserved_grids` sind alle Felder, deren Zellpolygon die Hülle schneidet (`footprint`).
 
-- **Rand** eines begehbaren Bausteins = Felder aus `reserved_grids`, die die Hülle **nicht vollständig** überdeckt
-  (Schnittfläche Zelle ∩ Hülle kleiner als die Zellfläche). Das ist der Feldring, durch den die Hüllkante läuft – dort stehen
-  Außenwand bzw. Front des Modells. Er wird aus denselben Daten berechnet wie `reserved_grids` (Hülle und echte Zellpolygone),
-  es gibt kein neues gespeichertes Feld.
+- **Rand** eines begehbaren Bausteins (endgültig, Nacharbeit) = Felder aus `reserved_grids`, die **nicht vollständig in der um
+  die Randdicke nach innen versetzten Hülle** liegen (`Geometry2D.offset_polygon(hull, -dicke)`, Dicke 0,5 Feldabstände oder
+  Katalogfeld `rand_dicke`, heute nirgends gesetzt). Jedes Feld, durch das die Hüllkante läuft, ist damit Rand; der Ring ist
+  geschlossen und mindestens etwa ein Feld dick. Er wird aus Hülle und echten Zellpolygonen berechnet, kein gespeichertes Feld.
+  Die erste Fassung („Hülle deckt das Feld nicht ganz“) war bei Maßstäben, deren Hüllkante knapp innerhalb einer Feldgrenze
+  liegt, fast randlos (siehe Nacharbeit).
 - **Anker** = das Feld unter `center` (`center` ist beim Setzen/Verschieben die Ebenenmitte des angeklickten Feldes; dasselbe
   Feld wählt der Editor nach jeder Gebäudeaktion).
 - **Innenraum** = alle übrigen Felder aus `reserved_grids` (von der Hülle ganz überdeckt, nicht Anker). Sie gehören im Editor
@@ -39,12 +41,12 @@ Ein Gebäude in `place_presentation.props` besitzt `center`, `rotation_degrees`,
 - **Kartendaten** (`TerrainMapData`): Kacheln (auch Objekte im Laden), `place_presentation.props` (Laden mit Mitte, Drehung,
   Maßstab, `reserved_grids`), Marker. Unverändert Eigentum der Karte; das Format ändert sich nicht.
 - **Auftrag** (`MissionScenarioData`): E2-Einträge von Objekten im Laden, unverändert über `editor_bestuecken.gd`.
-- **Editor** (`map_editor.gd`): nur Auswahl (`_selected_grid_position`, `_selected_grids`), Undo-/Redo-Stapel und die
-  Gebäudeliste als Anzeige. Die Liste liest `place_presentation.props` bei jeder Auffrischung und speichert nichts.
+- **Editor** (`map_editor.gd`): nur Auswahl (`_selected_grid_position`, `_selected_grids`, nach der Nacharbeit auch die
+  ausdrückliche Gebäudeauswahl `_selected_building_id`), Undo-/Redo-Stapel und die Gebäudeliste als Anzeige. Die Liste liest `place_presentation.props` bei jeder Auffrischung und speichert nichts.
 - Rand und Anker sind abgeleitete Werte (`building_layout_authoring.gd`), kein gespeicherter Zustand.
 
 ## Umfang
-- `building_layout_authoring.gd`: neu `anchor_grid(map, prop)` und `owns_grid(map, prop, grid)`; `id_at_grid` zählt begehbare
+- `building_layout_authoring.gd`: neu `anchor_grid(map, prop)` und `owns_reserved_grid(map, prop, grid)`; `id_at_grid` zählt begehbare
   Bausteine nur an Anker und Rand. Nicht begehbare Gebäude unverändert (alle `reserved_grids`).
 - `map_editor.gd`: Gebäudeliste „Gebäude auf der Karte“ im Eigenschaftsbereich (Auswahlliste); ein Eintrag wählt das Gebäude
   über seinen Anker. Bei gewähltem Gebäude wendet die Hex-Geländeauswahl (Höhe/Rampe auf Auswahl) nichts auf die Innenfelder
@@ -105,15 +107,61 @@ Prüfung (`APPDATA` je Lauf unter `%TEMP%\sb_ed5_*`; „vorher“ = Stand `origi
 - Vorbestehend rot, vorher und nachher mit denselben FAIL-Zeilen: `editor_e2_bestuecken_verifier` 82/2 (Testkartenkopie),
   `editor_wall_gate_verifier` 41/1 („actual private-profile canary“, hängt am umgeleiteten Profil).
 
+## Nacharbeit nach unabhängiger Prüfung (05.12.2026)
+Anlass: Prüfung des Zweigs mit Proben (`probe_geo.gd`, `probe_editor.gd`). Jeder Punkt erst am Code nachgestellt, dann roter
+Prüfer über den echten Editorpfad, dann Änderung.
+
+1. **Rand fehlte bei bestimmten Maßstäben – bestätigt.** Schwelle `Fläche < 0,999 · Zelle`: Liegt die Hüllkante knapp innerhalb
+   einer Feldgrenze, galt der äußerste reservierte Ring als ganz überdeckt. Rot (alte Regel): auf `square8` bei 1,024 nur 5 von
+   289 Feldern besessen, Rand offen (von außen 284 Innenfelder erreichbar). **Neu:** Rand = nicht vollständig in der um 0,5
+   nach innen versetzten Hülle (`inner_hull`, `owns_reserved_grid`). Geprüft auf Hex und Rechteck bei 0,25/0,5/1,0/1,024/1,265/
+   1,506/2,0/2,5 und 0/15/45/90 Grad: Anker besessen, jedes reservierte Feld auf der Hüllkante besessen, Flutung von außen
+   erreicht kein Innenfeld, Innenfeldmitten ≥ 0,95 von der Hüllkante. **Kein Innenraum** gibt es nur beim kleinsten Maßstab
+   0,25 (Hülle 4,15) auf dem Rechteckraster bei 15 Grad Drehung (alle 29 Felder Anker/Rand); auf Hex bleiben dort mindestens
+   6 Innenfelder. Ab Maßstab 0,5 hat jeder Laden Innenraum. Orakel im Prüfer bewusst ohne die Umsetzungsformel (Punkte auf
+   der Kante, Flutung, Mittenabstand); auch das Orakel in `editor_polisa_bausteine_verifier` ist entsprechend umgestellt.
+2. **Löschen traf den Laden statt des Objekts – bestätigt** (Drehen um 45 Grad: Kisten unter Anker/Rand; Laden auf eine Kiste
+   verschoben). **Regel „Objekt vor Laden“:** `id_at_grid` gibt ein Anker-/Randfeld mit Objekt nicht dem begehbaren Baustein.
+   Klick wählt das Objekt, es ist verschiebbar; Löschen, Radierer und Entf entfernen erst das Objekt, danach gehört das leere
+   Feld wieder dem Laden. Entf entfernt jetzt allgemein das Objekt des gewählten Feldes, wenn kein Gebäude und kein Marker
+   gewählt ist (vorher tat Entf auf einem Objekt nichts). Setzen, Verschieben, Drehen und Skalieren melden „N Objekte liegen
+   jetzt unter Wand oder Anker.“ (`objects_under_walls`) in Gebäudeleiste und Statuszeile.
+3. **Liste wählte nicht jedes Gebäude – bestätigt** (Fracht-Laden auf der Mitte der Verwaltung). **Neu:** ausdrückliche
+   Editor-Auswahl `_selected_building_id` mit Auswahlzelle; gilt nur, solange dieselbe Zelle gewählt ist und das Gebäude
+   existiert, sonst verfällt sie. Jede Gebäudeaktion wählt das bearbeitete Gebäude ausdrücklich; Undo/Redo stellen die
+   Gebäudeauswahl von vorher wieder her (Feld `building_selected_id_before` im Undo-Eintrag, nicht in der Karte). Eine
+   unbekannte Kennung meldet „Gebäude … nicht gefunden“.
+4. **Höhe im Innenraum – bestätigt.** Entscheidung des Dirigenten umgesetzt: `_apply_tile_patch` lehnt Änderungen an Höhe, Rampe
+   und Kante im ganzen Grundriss eines begehbaren Ladens ab (`walkable_footprint_id`, Meldung „Höhe im Laden nicht änderbar …
+   Laden zuerst versetzen.“); das trifft Eigenschaftsfeld, Höhenwerkzeug und Hex-Geländeauswahl. Die Höhenvorschau sperrt
+   dieselben Felder (`_height_blocked_grid`), die Klippenlinie (`cliff_*`) wird dort abgelehnt. Untergrund, übrige Kachelwerte,
+   Objekte und Rohre bleiben frei.
+5. **Leistung – bestätigt.** `_building_feedback` erneuert nur noch den Text; die Liste baut sich nur bei geänderten Gebäuden
+   neu (Zähler `_building_list_rebuilds`, 20 abgelehnte Pinselstriche: kein Neuaufbau), sonst wird nur der Eintrag markiert.
+   `_explicit_terrain_selection` gibt bei gewähltem Gebäude nur das Ankerfeld weiter (eine Prüfung statt einer je Feld).
+   Folgepunkt, nicht hier: linearer Durchlauf über alle Gebäude und `reserved_grids` in `id_at_grid` (Prüfer maß rund 8 ms bei
+   30 Läden).
+6. Doku: Name `owns_reserved_grid` in „Umfang“ berichtigt; Verträge ergänzt.
+
+Prüfung Nacharbeit (Profil je Lauf unter `%TEMP%\sb_ed5_*`):
+- Neu `editor_ed5_laeden_nacharbeit_verifier`: am Code vor der Nacharbeit **195/119 rot** (84 Geometrie, 35 Editor); nach der
+  Änderung zwei Prüffehler im Prüfer behoben (Kistenfeld am Kartenrand; Kantenpunkte in Feldern, die die Hülle nur in einer
+  Ecke berührt und die `footprint` nicht reserviert, zählen jetzt getrennt), dann **370/0**.
+- `editor_polisa_bausteine_verifier` mit unabhängigem Orakel: 133/0 vorher (Orakel getauscht, alter Code) und 133/0 nachher.
+- Nachbarn nach der Nacharbeit: siehe Bericht des Zweigs (Zahlen unter Durchführung bleiben gültig, wo nicht anders genannt).
+
 ## Risiken / offene Punkte
-- Ein Objekt auf dem Anker- oder einem Randfeld bleibt wie bisher unter dem Laden gesperrt (Klick wählt den Laden).
-- Innenfelder sind für Höhen-, Netzwerk- und Mauerwerkzeuge freier Boden; eine Höhenänderung unter dem Laden verschiebt den
-  Boden gegen die feste Ladenhöhe (`elevation` bleibt). Nicht abgefangen.
+- Objekt vor Laden gilt nur für Objekte in `object_type_id`. Strukturen, die über `type_id` liegen (z. B. Mauerkacheln), bleiben
+  auf Anker/Rand unter dem Laden; Löschen dort trifft den Laden.
+- Automatische Klippenbilder an Nachbarfeldern (`_apply_auto_cliff_visual_tile`) sind nicht eigens gesperrt; sie entstehen nur bei
+  Höhenunterschieden, die im Laden nicht mehr gesetzt werden können.
+- Entf entfernt jetzt auch auf freiem Boden das Objekt des gewählten Feldes (Bedienerweiterung).
 - Einrichtung wandert beim Verschieben/Drehen des Ladens nicht mit (Nicht-Ziel); ein verschobener Laden kann über alter
   Einrichtung oder ohne sie stehen.
 - Nur headless geprüft, kein Bildbeleg der Gebäudeliste; Bedienung per echtem Mausklick nicht geprüft (Prüfer ruft die
   Editorfunktionen und das Signal der Liste).
-- Überschneiden sich zwei Gebäude, wählt die Liste über den Anker; liegt dort auch ein näheres Gebäude, gewinnt dieses
-  (`select_building_by_id` meldet dann `false`). Nicht nachgestellt.
+- Überschneidende Gebäude: Die Liste wählt jetzt ausdrücklich über die Kennung (Nacharbeit 3). Ein Klick auf das gemeinsame
+  Ankerfeld wählt weiter das Gebäude mit der nächstgelegenen Mitte (bei Gleichstand das zuerst gelistete).
+- Undo-Einträge tragen die Gebäudeauswahl (`building_selected_id_before`) nur im Speicher der Historie, nicht in der Karte.
 - Geländeauswahl mit Hexgitter (`_explicit_terrain_selection`) ist nur über den Funktionsaufruf geprüft; die Prüfkarte nutzt
   kein explizites Hexgelände.
