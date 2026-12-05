@@ -304,28 +304,28 @@ func _buy(payload: Dictionary, context: Dictionary) -> Dictionary:
 	var item_id: String = String(offer.item_id)
 	purchased_items[item_id] = int(purchased_items.get(item_id, 0)) + quantity
 	_revision += 1
-	return {"ok": true, "item_id": item_id, "quantity": quantity, "cost": quantity * price, "container_id":destination if not _inventory.is_empty() else "base:homebase", "message": "Kauf bestaetigt"}
+	return {"ok": true, "item_id": item_id, "quantity": quantity, "cost": quantity * price, "container_id":destination if not _inventory.is_empty() else "base:homebase", "message": "Kauf bestätigt"}
 
 func _refuel(payload: Dictionary, context: Dictionary) -> Dictionary:
 	var craft_id: String = String(payload.get("craft_id", ""))
 	if not _fuel_by_craft_id.has(craft_id):
 		return _reject("unknown_craft", "Schiff unbekannt")
 	if not _has_service(String(context.get("location_id", "")), "refuel") or bool(context.get("craft_busy", true)):
-		return _reject("refuel_unavailable", "Schiff muss am Tankservice verfuegbar sein")
+		return _reject("refuel_unavailable", "Schiff muss am Tankservice verfügbar sein")
 	var raw: Variant = payload.get("amount")
 	if not _valid_nonnegative_number(raw) or float(raw) <= 0.0:
 		return _reject("invalid_amount", "Tankmenge muss endlich und positiv sein")
 	var amount: float = float(raw)
 	var fuel: float = float(_fuel_by_craft_id[craft_id])
 	if amount > float(_definitions.fuel_capacity) - fuel + 0.00001:
-		return _reject("fuel_capacity", "Tankkapazitaet reicht nicht")
+		return _reject("fuel_capacity", "Tankkapazität reicht nicht")
 	var cost: float = ceil(amount * float(_definitions.fuel_price_per_unit))
 	if not is_finite(cost) or cost > float(_credits):
 		return _reject("insufficient_credits", "Credits reichen nicht")
 	_credits -= int(cost)
 	_fuel_by_craft_id[craft_id] = minf(fuel + amount, float(_definitions.fuel_capacity))
 	_revision += 1
-	return {"ok": true, "craft_id": craft_id, "amount": amount, "cost": int(cost), "message": "Betankung bestaetigt"}
+	return {"ok": true, "craft_id": craft_id, "amount": amount, "cost": int(cost), "message": "Betankung bestätigt"}
 
 func _consume_route(payload: Dictionary, context: Dictionary) -> Dictionary:
 	var validation: Dictionary = preview_route_fuel(payload, context)
@@ -339,7 +339,7 @@ func _consume_route(payload: Dictionary, context: Dictionary) -> Dictionary:
 func preview_route_fuel(payload: Dictionary, context: Dictionary = {}) -> Dictionary:
 	# Pure gate shared with the commit path, so later validation cannot differ.
 	if not bool(context.get("departure_authorized", false)):
-		return _reject("departure_not_authorized", "Abflug nicht bestaetigt")
+		return _reject("departure_not_authorized", "Abflug nicht bestätigt")
 	var craft_id: String = String(payload.get("craft_id", ""))
 	if not _fuel_by_craft_id.has(craft_id):
 		return _reject("unknown_craft", "Schiff unbekannt")
@@ -352,13 +352,13 @@ func preview_route_fuel(payload: Dictionary, context: Dictionary = {}) -> Dictio
 	var cost: float = float(routes[route])
 	var fuel: float = float(_fuel_by_craft_id[craft_id])
 	if fuel + 0.00001 < cost:
-		return _reject("insufficient_fuel", "Treibstoff reicht fuer diese Strecke nicht; zuerst auftanken")
+		return _reject("insufficient_fuel", "Treibstoff reicht für diese Strecke nicht; zuerst auftanken")
 	if bool(context.get("require_return_reserve", false)):
 		var reverse: String = String(payload.get("destination_location_id", "")) + ">" + String(payload.get("origin_location_id", ""))
 		if not routes.has(reverse):
-			return _reject("return_route_unavailable", "Fuer dieses Ziel fehlt eine bestaetigte Rueckflugstrecke")
+			return _reject("return_route_unavailable", "Für dieses Ziel fehlt eine bestätigte Rückflugstrecke")
 		if fuel + 0.00001 < cost + float(routes[reverse]):
-			return _reject("insufficient_return_fuel", "Treibstoff muss fuer Hin- und Rueckflug reichen; zuerst auftanken")
+			return _reject("insufficient_return_fuel", "Treibstoff muss für Hin- und Rückflug reichen; zuerst auftanken")
 	return {"ok": true, "craft_id": craft_id, "fuel_cost": cost, "message": "Routentreibstoff gebucht"}
 
 # --- Treibstoff je Etappe (Regel 8 / Auftrag 21.11.) ---------------------------------
@@ -454,7 +454,7 @@ static func _fuel_text(value: float) -> String:
 ## Lesende Vorpruefung, geteilt mit der Buchung. Aendert nichts (auch nicht _revision).
 func preview_leg_fuel(payload: Dictionary, context: Dictionary = {}) -> Dictionary:
 	if not bool(context.get("departure_authorized", false)):
-		return _reject("departure_not_authorized", "Abflug nicht bestaetigt")
+		return _reject("departure_not_authorized", "Abflug nicht bestätigt")
 	var craft_id: String = String(payload.get("craft_id", ""))
 	if not _fuel_by_craft_id.has(craft_id):
 		return _reject("unknown_craft", "Schiff unbekannt")
@@ -1348,7 +1348,7 @@ func _inventory_equip(payload: Dictionary, context: Dictionary) -> Dictionary:
 	var item := String(payload.get("item_id",""))
 	_sync_compartments()
 	if String(payload.get("unit_id",""))!=String(context.get("unit_id","")) or not context.has("loadout") or not _inventory_access(source,context):
-		return _reject("inventory_access", "Person und Ausruestung sind hier nicht erreichbar")
+		return _reject("inventory_access", "Person und Ausrüstung sind hier nicht erreichbar")
 	if slot == "backpack":
 		return _change_backpack(String(payload.unit_id), source, item, context)
 	var unequip := (item == "none" and slot == "weapon_2") or (item == "suit" and slot == "armor")
@@ -1359,7 +1359,7 @@ func _inventory_equip(payload: Dictionary, context: Dictionary) -> Dictionary:
 	var previous: String = INVENTORY.item_from_slot(slot,String(loadout.get(slot,"none")))
 	var returns_item := previous!="none" and INVENTORY.known(previous)
 	if INVENTORY.backpack_slots_used(_inventory[source]) - (0 if unequip else 1) + (1 if returns_item else 0) > int(_inventory[source].capacity):
-		return _reject("container_full", "Kein Platz fuer abgelegte Ausruestung")
+		return _reject("container_full", "Kein Platz für abgelegte Ausrüstung")
 	# Ruestungswechsel: Das Fach richtet sich nach der neuen Ruestung. ALLES wird geprueft, bevor irgendetwas gebucht wird.
 	var personal := "unit:" + String(payload.unit_id) + ":backpack"
 	var new_size := 0
@@ -1380,7 +1380,7 @@ func _inventory_equip(payload: Dictionary, context: Dictionary) -> Dictionary:
 	if new_size > 0: _apply_compartment_size(personal, new_size, overflow, _inventory[source])
 	loadout[slot]=item.trim_prefix("armor_") if slot=="armor" else item
 	_revision+=1
-	return {"ok":true,"loadout":loadout,"message":"Ausruestung angelegt"}
+	return {"ok":true,"loadout":loadout,"message":"Ausrüstung angelegt"}
 
 func _change_backpack(unit_id: String, source: String, item: String, context: Dictionary) -> Dictionary:
 	var personal := "unit:" + unit_id + ":backpack"
@@ -2347,7 +2347,7 @@ func _buy_market(offer_id: String, payload: Dictionary, context: Dictionary) -> 
 	_market_stock[key] = int(_market_stock[key]) - quantity
 	purchased_items[item_id] = int(purchased_items.get(item_id, 0)) + quantity
 	_revision += 1
-	return {"ok": true, "item_id": item_id, "quantity": quantity, "cost": quantity * price, "container_id": destination if not _inventory.is_empty() else "base:homebase", "message": "Kauf bestaetigt"}
+	return {"ok": true, "item_id": item_id, "quantity": quantity, "cost": quantity * price, "container_id": destination if not _inventory.is_empty() else "base:homebase", "message": "Kauf bestätigt"}
 
 ## Abschnitt P (Pleite, W1): was die Waren in den genannten Lagern (Schiffslager "craft:<id>", Frachtaufzug) beim Haendler am Ort
 ## zusammen braechten, mit den Regeln von _sell (Handelsdienst am Ort, Preis > 0, keine Auftragsgegenstaende). Nur lesend.

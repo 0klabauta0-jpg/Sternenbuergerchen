@@ -13,7 +13,9 @@ extends RefCounted
 ##     "explain": "..."         (Erklaersatz unter dem Text, z. B. Sternkarte/Orbit/Dauerauftrag; {freight.origin} usw. werden gefuellt)
 ##     "dismissable": true      (Karte mit "Verstanden"; danach bleibt der Hinweis fuer diese Sitzung aus, nichts wird gespeichert)
 ##     "once": true             (einmal erledigt = fuer diese Sitzung erledigt, z. B. "Trupp waehlen" im Einsatz)
-##     "wait": true             (Warteschritt ohne Handlung, z. B. "Trupp steigt ein"; Proben zaehlen ihn nicht als fehlendes Ziel)}]}
+##     "wait": true             (Warteschritt ohne Handlung, z. B. "Trupp steigt ein"; Proben zaehlen ihn nicht als fehlendes Ziel)
+##     "wait_text": "..."       (Text, solange kein Ziel sichtbar ist, z. B. waehrend der Landung "Bitte warten")}]}
+## Platzhalter: {fuel.missing} = Treibstoff bis zum vollen Tank des gewaehlten Schiffs.
 ## Ein Ziel ist {"node": "<Knotenname>"} oder {"node": "<Knotenname>", "within": "<Elternname>"}.
 ## Bei einer Liste gewinnt das ERSTE Ziel, das gerade sichtbar ist (Wegweiser: zuerst das eigentliche Ziel,
 ## danach die Schaltflaeche, die dorthin fuehrt). Ein Ziel kann zusaetzlich "text" (eigener Text statt dem
@@ -231,6 +233,9 @@ func refresh(search_root: Node, facts: Dictionary) -> void:
 		target_control = control
 		text = _fill(String(target_info.get("text", text)), facts)
 		break
+	# Usability M1 (B3): kein Ziel sichtbar (Knopf gesperrt, z. B. waehrend der Landung): Wartetext statt des schon erledigten Satzes.
+	if target_control == null and chosen.has("wait_text"):
+		text = _fill(String(chosen.get("wait_text", text)), facts)
 	_active_id = String(chosen.get("id", ""))
 	_active_text = text
 	_active_target = target_control
@@ -260,6 +265,9 @@ func _overline(hint: Dictionary) -> String:
 func _fill(text: String, facts: Dictionary) -> String:
 	if not text.contains("{"):
 		return text
+	# Usability M1 (A1): {fuel.missing} = Treibstoff bis zum vollen Tank des gewaehlten Schiffs (ganze Einheiten, aufgerundet).
+	if text.contains("{fuel.missing}"):
+		text = text.replace("{fuel.missing}", str(_fuel_missing(facts)))
 	var places: Dictionary = _dict(facts.get("standing_places"))
 	for kind: Variant in places:
 		var entry: Dictionary = _dict(places[kind])
@@ -570,6 +578,16 @@ func _w_fuel_full(facts: Dictionary) -> bool:
 	if craft_id.is_empty() or fuel == null:
 		return false
 	return float(fuel) >= float(supply.get("fuel_capacity", 0.0)) - 0.001
+
+
+## Fehlender Treibstoff bis zum vollen Tank des gewaehlten Schiffs (aufgerundet, nie negativ; ohne Angabe 0).
+func _fuel_missing(facts: Dictionary) -> int:
+	var craft_id: String = String(_selected_craft(facts).get("id", ""))
+	var supply: Dictionary = _dict(_runtime(facts).get("supply"))
+	var fuel: Variant = _dict(supply.get("fuel_by_craft_id")).get(craft_id, null)
+	if craft_id.is_empty() or fuel == null:
+		return 0
+	return maxi(int(ceil(float(supply.get("fuel_capacity", 0.0)) - float(fuel) - 0.001)), 0)
 
 
 func _w_crew_boarded(facts: Dictionary) -> bool:

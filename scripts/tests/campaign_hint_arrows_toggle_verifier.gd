@@ -288,7 +288,9 @@ func _run() -> void:
 	_check(rects is Array and not (rects as Array).is_empty(), "Ohne Operations-Besitzer: nur Knoepfe der Heimatbasis geschuetzt")
 	# Das Pfeilrechteck zaehlt fuer die Karte als geschuetzter Bereich (P3, Regel 8).
 	var protected_rects: Array = presenter.call("_launch_action_rects")
-	_check(protected_rects.has(Rect2(arrow.call("get_arrow_rect"))), "Gezeigter Pfeil ist ein geschuetzter Bereich der Karte")
+	# Usability M1 (B2): im Ankermodus stehen Karte und Pfeil getrennt; beide Teile sind einzeln geschuetzt.
+	var pointer_rect: Rect2 = arrow.call("get_pointer_rect")
+	_check(protected_rects.has(Rect2(arrow.call("get_card_rect"))) and (not pointer_rect.has_area() or protected_rects.has(pointer_rect)), "Gezeigter Pfeil und Hinweiskarte sind geschuetzte Bereiche der Auftragskarte")
 	_check(rects is Array and (rects as Array).is_typed() and (rects as Array).get_typed_builtin() == TYPE_RECT2, "Ohne Operations-Besitzer: Array[Rect2]")
 	_check(bool(arrow.call("is_showing")), "Ohne Operations-Besitzer: Pfeil unveraendert sichtbar")
 	_homebase.set("_operations_presenter", dummy)

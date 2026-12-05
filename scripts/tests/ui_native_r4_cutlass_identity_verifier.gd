@@ -43,7 +43,7 @@ func _run() -> void:
 		var pixels: Image = preview.get_image()
 		_check(pixels != null and pixels.get_pixel(0, 0).a < 0.05, "model preview retains a transparent background")
 		_check(preview == VISUALS.get_ui_preview_texture(craft), "same native UI preview resource is cached and reused")
-	_check(VISUALS.get_ui_display_name(craft) == "Entermesser 1", "default first-ship label names its German class while retaining its number")
+	_check(VISUALS.get_ui_display_name(craft) == "Dropship 1 · Entermesser", "default first-ship label keeps role and number, then the German type (A7)")
 	var named := craft.duplicate(true)
 	named["display_name"] = "Nachtigall ÄÖÜ"
 	var named_before := JSON.stringify(named)

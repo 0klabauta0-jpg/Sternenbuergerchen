@@ -36,7 +36,9 @@ func _visible_hint_count() -> int:
 	# die alte Kampagnenkarte ausserhalb der Basis (CampaignGuidance mit Text) zaehlt extra.
 	var highlight: Rect2 = _tut.call("get_hint_highlight_rect") if _tut != null else Rect2()
 	var step_card: Control = _flow.find_child("Auftragskarte", true, false) as Control
-	if highlight.has_area() or (step_card != null and step_card.is_visible_in_tree()):
+	# Usability M1 (B2): bleibt die Hinweiskarte ueber einem offenen Fenster stehen, ersetzt der Eckwinkel ihren Pfeil (eine Fuehrung).
+	var corners_for_card: bool = highlight.has_area() and bool(_arrow.call("has_content")) and not bool(_arrow.call("is_showing"))
+	if (highlight.has_area() and not corners_for_card) or (step_card != null and step_card.is_visible_in_tree()):
 		count += 1
 	var strip: Control = _tut.get_node_or_null("CampaignGuidance") as Control if _tut != null else null
 	var strip_text: Control = _tut.get("_guidance") as Control if _tut != null else null
@@ -361,6 +363,9 @@ func _follow_flight() -> bool:
 	await _wait_guided(func(): return String(_space().get("phase", "")) == "orbit", 60000, "orbit nach einsatz")
 	_flow.call("_show_star_map")
 	_check(await _wait_hint("m1_fly_home"), "Nach dem Einsatz zeigt die Kette 'm1_fly_home'")
+	# Usability M1 (A4): nach dem Abheben steht der Heimkurs; der Pfeil zeigt gleich auf "Start".
+	_check(await _wait_guided(func(): return _arrows.call("get_active_target") != null and String((_arrows.call("get_active_target") as Control).name) == "StartCourse", 4000, "heimkurs"), "A4: Heimkurs vorgemerkt, Pfeil auf 'Start' (Ziel '%s')" % (str((_arrows.call("get_active_target") as Control).name) if _arrows.call("get_active_target") != null else "-"))
+	await _capture("sternkarte_rueckflug")
 	if not _press_active():
 		_fallback("Rueckflug (Sternkarte: Mondbasis anklicken)")
 		_screen.call("request_operation", "space_start_quantum", {"craft_id": _craft_id, "target_orbit_id": home_orbit, "request_id": "guided-c:home"})
@@ -423,7 +428,8 @@ func _follow_flight() -> bool:
 	_flow.call("select_location_view_craft", "polisa", _craft_id)
 	_flow.call("_refresh_singleplayer_services")
 	_runtime.call("observe_campaign_progress")
-	if not _check(await _wait_hint("m1_upload"), "In Polisa zeigt die Kette 'm1_upload'"):
+	# Usability M1 (A8): auf der Station je Handlung ein Schritt (Absetzen, Verwaltung, Terminal, Hochladen).
+	if not _check(await _wait_guided(func(): return _active() in ["m1_polisa_drop", "m1_polisa_admin", "m1_polisa_walk", "m1_upload"], 10000, "polisa schritte"), "In Polisa fuehrt die Kette durch die Verwaltungsschritte (aktiv '%s')" % _active()):
 		return false
 	var station: Node = _flow.get("_polisa_station_screen")
 	if station.find_child("AdminWalkToTerminal", true, false) == null:
@@ -436,6 +442,8 @@ func _follow_flight() -> bool:
 	, 30000, "verwaltung bereit"), "Abgesetzte Besatzung kann zum Terminal gehen"):
 		return false
 	var walk := station.find_child("AdminWalkToTerminal", true, false) as Button
+	_check(await _wait_hint("m1_polisa_walk", 4000), "A8: Verwaltung offen: Schritt 'zum Datenterminal schicken' (aktiv '%s')" % _active())
+	await _capture("polisa_verwaltung")
 	if _arrows.call("get_active_target") != walk or not _press_active():
 		_fallback("Zum Datenterminal gehen")
 		walk.pressed.emit()
@@ -475,9 +483,28 @@ func _follow_flight() -> bool:
 	return true
 
 
+## Bildbeleg (nur mit Umgebungsvariable GUIDED_C_CAPTURE_DIR und echtem Fenster): speichert das aktuelle Bild als PNG.
+func _capture(file_name: String) -> void:
+	var folder := OS.get_environment("GUIDED_C_CAPTURE_DIR")
+	if folder.is_empty() or DisplayServer.get_name() == "headless":
+		return
+	var saved_scale := Engine.time_scale
+	Engine.time_scale = 1.0
+	for i in 20:
+		_tut.call("refresh")
+		await process_frame
+	await RenderingServer.frame_post_draw
+	var image := root.get_texture().get_image()
+	var path := folder.path_join(file_name + ".png")
+	print("GUIDED_C_CAPTURE %s %dx%d %s" % [path, image.get_width(), image.get_height(), error_string(image.save_png(path))])
+	Engine.time_scale = saved_scale
+
+
 func _run() -> void:
 	HINTS_SCRIPT.reset_session_memory()
-	root.size = Vector2i(1920, 1080)
+	# GUIDED_C_SIZE=1280x720: Bildbelege in kleinerer Aufloesung (Vorgabe 1920x1080).
+	var size_text := OS.get_environment("GUIDED_C_SIZE")
+	root.size = Vector2i(int(size_text.get_slice("x", 0)), int(size_text.get_slice("x", 1))) if size_text.contains("x") else Vector2i(1920, 1080)
 	_configure_entry()
 	_flow = FLOW.instantiate(); root.add_child(_flow)
 	await process_frame

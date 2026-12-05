@@ -70,8 +70,9 @@ func _static_checks() -> void:
 	var arrows: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/campaign_hint_arrows.json")) if FileAccess.file_exists("res://data/campaign_hint_arrows.json") else {}
 	var upload_text := ""
 	for entry: Dictionary in arrows.get("hints", arrows.get("arrows", [])):
-		if String(entry.get("id", "")) == "m1_upload": upload_text = JSON.stringify(entry)
-	_check(upload_text.contains("PolisaCategory_administration") and not upload_text.contains("BaseAction_data"), "Hinweiskette m1_upload zeigt auf die Verwaltung, nicht aufs Datenterminal")
+		# Usability M1 (A8, 05.12.2026): Verwaltung oeffnen und Hochladen sind eigene Schritte (m1_polisa_admin, m1_upload).
+		if String(entry.get("id", "")) in ["m1_polisa_admin", "m1_upload"]: upload_text += JSON.stringify(entry)
+	_check(upload_text.contains("PolisaCategory_administration") and upload_text.contains("AdminUpload_satellite_recovery") and not upload_text.contains("BaseAction_data"), "Hinweiskette m1_polisa_admin/m1_upload zeigt auf die Verwaltung, nicht aufs Datenterminal")
 	if not _check(ResourceLoader.exists(VISUAL_PATH) and FileAccess.file_exists(LAYOUT_PATH), "New station scene and authored layout are available"):
 		return
 	var scene := load(VISUAL_PATH) as PackedScene

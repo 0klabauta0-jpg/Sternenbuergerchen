@@ -282,7 +282,7 @@ func _test_services() -> void:
 	var footer: Node = terminal.call("footer")
 	check(back.get_parent() == footer and footer.visible, "Fußzeile: Zur Heimatbasis steht in der Fußzeile")
 	var head_credits: Node = terminal.find_child("TerminalStatus", true, false).get_node_or_null("SupplyCredits")
-	check(head_credits != null and (head_credits as Label).text.begins_with("Kredite"), "Kopf: Kredite stehen rechts im Kopf")
+	check(head_credits != null and (head_credits as Label).text.begins_with("Credits"), "Kopf: Credits stehen rechts im Kopf")
 	# Reiter: Tanken | Händler | Frachtaufzug; jeder Reiter zeigt nur sein Gerät, alle Knoten bleiben im Baum
 	var tabs_row: Control = terminal.call("tabs_row")
 	check(tabs_row.visible and tabs_row.name == "TerminalTabs", "Reiter: Zeile TerminalTabs sichtbar")

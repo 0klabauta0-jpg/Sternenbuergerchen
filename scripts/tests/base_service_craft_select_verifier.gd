@@ -39,7 +39,8 @@ func _run() -> void:
 	var chooser := services.find_child("ServiceCraftSelector", true, false) as OptionButton
 	var refuel := services.find_child("RefuelCraft", true, false) as Button
 	_check(chooser != null and refuel != null, "Tankfenster hat Schiffswahl und Auftanken-Knopf")
-	_check(chooser.selected == 0 and refuel.disabled, "Anfangs ist kein Serviceschiff gewaehlt und Auftanken gesperrt")
+	# Usability M1 (A7, 05.12.2026): genau ein Schiff an der Basis ist vorgewaehlt (frueher: anfangs keins gewaehlt, Auftanken gesperrt).
+	_check(chooser.selected == 1 and String(adapter.call("get_snapshot").location_view.get("craft_id", "")) == craft, "Das einzige Schiff ist vorgewaehlt (A7)")
 	var fuel_before: float = float(adapter.call("get_snapshot").supply.fuel_by_craft_id[craft])
 	chooser.select(1)
 	chooser.item_selected.emit(1)

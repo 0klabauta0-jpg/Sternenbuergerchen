@@ -238,11 +238,10 @@ func _part_a_full_order() -> void:
 	_node("OpenBaseServices").pressed.emit()
 	_check(await _wait_hint("refuel_ship"), "A2: Hinweis bleibt, nachdem das Tankfenster offen ist")
 	await _wait_frames(30)
-	# Im Tankfenster ist zuerst das Schiff zu waehlen ("Serviceschiff auswaehlen"); erst dann geht Auftanken.
+	# Usability M1 (A7, 05.12.2026): das einzige Schiff ist im Tankfenster vorgewaehlt; der Tankschritt nennt die Restmenge (A1).
 	var chooser := _in("BaseServices", "ServiceCraftSelector") as OptionButton
-	_check(chooser != null and chooser.is_visible_in_tree() and chooser.selected == 0, "A2: im Tankfenster ist noch kein Serviceschiff gewaehlt")
-	_points_at(chooser, "A2 Schiffswahl")
-	_check(_active() == "refuel_ship", "A2: Hinweis bleibt 'refuel_ship' bei der Schiffswahl")
+	_check(chooser != null and chooser.is_visible_in_tree() and chooser.selected == 1, "A2: im Tankfenster ist das einzige Schiff vorgewaehlt")
+	_check(_active() == "refuel_ship" and String(_arrows.call("get_active_text")).contains("bis zum vollen Tank"), "A2: Hinweis 'refuel_ship' nennt die Menge bis zum vollen Tank ('%s')" % _arrows.call("get_active_text"))
 	# Das Schiff waehlt der Spieler in der Auswahl IM Tankfenster (W2: homebase_screen leitet die Wahl jetzt weiter).
 	chooser.select(1)
 	chooser.item_selected.emit(1)

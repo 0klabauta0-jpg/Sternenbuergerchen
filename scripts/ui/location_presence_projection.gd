@@ -143,5 +143,5 @@ static func return_target(presence: Dictionary) -> Dictionary:
 ## Schiffsname wie in der Sternkarte (Dropship heisst im Spiel Entermesser).
 static func craft_title(craft: Dictionary) -> String:
 	var shown := String(craft.get("display_name", craft.get("craft_id", "Schiff")))
-	if String(craft.get("craft_type", "dropship")) == "dropship" and shown.begins_with("Dropship"): shown = "Entermesser" + shown.trim_prefix("Dropship")
+	if String(craft.get("craft_type", "dropship")) == "dropship" and shown.begins_with("Dropship") and not shown.contains("Entermesser"): shown += " · Entermesser"  # A7: Rolle mit Nummer, dann Typ (wie frontier_ship_visuals)
 	return shown

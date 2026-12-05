@@ -73,6 +73,8 @@ var _selected_key: String = ""
 var _card_style_signature: String = ""
 var _footer_action: Button
 var _lock_note: Label
+## Usability M1 (A7): zuletzt von selbst vorgewaehltes Schiff (nur einmal je Schiff, danach gilt die Wahl des Spielers).
+var _auto_selected_craft: String = ""
 var _fuel_lock_reason: String = ""
 var _section: String = "all"
 var _heading: Label
@@ -199,7 +201,7 @@ func _build() -> void:
 	_lock_summary.name = "TerminalLockSummary"
 	_lock_summary.visible = false
 	content.add_child(_lock_summary)
-	_credits = _label("Kredite: —", UiTokens.FONT_16)
+	_credits = _label("Credits: —", UiTokens.FONT_16)
 	TERMINAL.style_label(_credits, UiTokens.FONT_16, false, true)
 	_credits.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_credits.name = "SupplyCredits"
@@ -292,6 +294,8 @@ func _build() -> void:
 	_lock_note.name = "TerminalLockNote"
 	_lock_note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_lock_note.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	# Usability M1 (A2): eine feste Zeile; langer Text endet mit "…" (ganz im Tooltip), damit die Fusszeile nicht waechst und der Knopf stehen bleibt.
+	_fix_one_line(_lock_note)
 	_lock_note.visible = false
 	footer_row.add_child(_lock_note)
 	footer_row.add_child(_return)
@@ -390,9 +394,10 @@ func _build() -> void:
 	_feedback = _label("", UiTokens.FONT_14)
 	TERMINAL.style_hint(_feedback)
 	_feedback.name = "ServiceFeedback"
-	_feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_feedback.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_feedback.custom_minimum_size.x = 120.0
+	# Usability M1 (A2): Meldezeile ohne Umbruch mitten im Wort und ohne wachsende Kopfzeile.
+	_fix_one_line(_feedback)
 	_feedback.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_terminal.call("set_status_node", _feedback)
 	resized.connect(_layout_cards)
@@ -750,8 +755,13 @@ func refresh(snapshot: Dictionary = {}) -> void:
 	else:
 		_craft_selector.select(0)
 	_craft_selector.disabled = ids.is_empty() or not _pending.is_empty()
+	# Usability M1 (A7): genau ein Schiff am Ort und keins gewaehlt: einmal je Schiff vorwaehlen (derselbe Befehl wie das Auswahlfeld).
+	# Nur im sichtbaren Terminal: ein verdecktes zweites Terminal (Basis und Ortsbesuch teilen die Ansichtswahl) waehlt nie nach.
+	if ids.size() == 1 and _selected_craft_id.is_empty() and _pending.is_empty() and _auto_selected_craft != ids[0] and _command_handler.is_valid() and is_visible_in_tree():
+		_auto_selected_craft = ids[0]
+		set_selected_craft.call_deferred(ids[0])
 	_refresh_campaign_actions(supply)
-	_credits.text = "Kredite: " + CREDIT_TEXT.format(int(supply.get("credits", 0))) if not supply.is_empty() else "Kredite: —"
+	_credits.text = "Credits: " + CREDIT_TEXT.format(int(supply.get("credits", 0))) if not supply.is_empty() else "Credits: —"
 	var quantities: Dictionary = Dictionary(supply.get("item_quantities", {}))
 	_items.text = "%d" % int(quantities.get("medictool", 0)) if not supply.is_empty() else "—"
 	var fuel_values: Dictionary = Dictionary(supply.get("fuel_by_craft_id", {}))
@@ -793,7 +803,7 @@ func refresh(snapshot: Dictionary = {}) -> void:
 	elif stock <= 0:
 		buy_reason = "Angebot ausverkauft"
 	elif int(supply.get("credits", 0)) < price:
-		buy_reason = "Kredite reichen für den Kauf nicht"
+		buy_reason = "Credits reichen für den Kauf nicht"
 	_buy.disabled = not buy_reason.is_empty() or _pending.has("buy")
 	_buy.tooltip_text = buy_reason if not buy_reason.is_empty() else "Ein Sanitätswerkzeug kaufen"
 	for id in _tool_buttons:
@@ -849,7 +859,7 @@ func refresh(snapshot: Dictionary = {}) -> void:
 		var market_reason: String = ""
 		if not trade_ready: market_reason = trade_reason
 		elif market_stock <= 0: market_reason = "Ausverkauft – füllt sich nach der Heimlandung wieder auf"
-		elif int(supply.get("credits", 0)) < market_price: market_reason = "Kredite reichen für den Kauf nicht"
+		elif int(supply.get("credits", 0)) < market_price: market_reason = "Credits reichen für den Kauf nicht"
 		market_button.disabled = not market_reason.is_empty() or _pending.has("buy")
 		market_button.tooltip_text = market_reason if not market_reason.is_empty() else ("Wird im Frachtaufzug bereitgestellt; anschließend ins Schiff laden." if not lift.is_empty() else "Wird in die Schiffsfracht geliefert.")
 	# Gueter-Dreieck: ein kurzer Satz je Ort (Daten: post_goods.text) und kein Ausruestungsangebot an den drei kleinen Aussenposten.
@@ -870,10 +880,12 @@ func refresh(snapshot: Dictionary = {}) -> void:
 		fuel_reason = "An diesem Ort gibt es keine Tankstelle"
 	elif not has_fuel:
 		fuel_reason = "Schiff hat keinen registrierten Treibstofftank"
+	elif capacity - fuel <= 0.001:
+		fuel_reason = "Tank ist voll."
 	elif amount > capacity - fuel:
-		fuel_reason = "Nur %s Treibstoff bis zum vollen Tank möglich" % str(maxf(capacity - fuel, 0.0))
+		fuel_reason = "Höchstens %d bis zum vollen Tank" % int(floor(capacity - fuel + 0.001))
 	elif cost > float(supply.get("credits", 0)):
-		fuel_reason = "Kredite reichen für diese Tankmenge nicht"
+		fuel_reason = "Credits reichen für diese Tankmenge nicht"
 	_refuel.disabled = not fuel_reason.is_empty() or _pending.has("refuel")
 	_refuel.tooltip_text = fuel_reason if not fuel_reason.is_empty() else "Bestätigten Schiffstank auffüllen"
 	_fuel_lock_reason = fuel_reason
@@ -1328,6 +1340,22 @@ func _release_acknowledged(revision: int) -> void:
 
 func get_presentation_snapshot() -> Dictionary:
 	return {"selected_craft_id": _selected_craft_id, "pending_request_count": _pending.size(), "feedback": _feedback.text if _feedback != null else "", "ui_sets_gameplay_truth": false}
+
+## Usability M1 (A2): Statuszeile mit fester Hoehe (eine Zeile, Auslassung statt Umbruch); der volle Text steht im Tooltip.
+func _fix_one_line(label: Label) -> void:
+	label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	label.clip_text = true
+	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	label.mouse_filter = Control.MOUSE_FILTER_PASS
+	label.custom_minimum_size.y = ceilf(label.get_line_height()) if label.get_line_height() > 0 else 20.0
+	if not label.is_connected("draw", _sync_label_tooltip.bind(label)):
+		label.draw.connect(_sync_label_tooltip.bind(label))
+
+
+func _sync_label_tooltip(label: Label) -> void:
+	if label.tooltip_text != label.text:
+		label.tooltip_text = label.text
+
 
 func _label(value: String, font_size: int) -> Label:
 	var label := Label.new()

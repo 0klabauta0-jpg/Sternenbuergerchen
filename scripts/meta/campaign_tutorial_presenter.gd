@@ -47,6 +47,10 @@ var _pinned: bool = false
 var _seen: Dictionary = {}
 var _render_count: int = 0
 var _hint_arrow: Control
+## Usability M1 (B1/B2): Ankerplaetze der Hinweiskarte, in dieser Reihenfolge (siehe campaign_hint_arrow.slot_position).
+const CARD_SLOTS: Array[String] = ["top_center", "right_upper", "right_lower", "left_lower"]
+## Bildschirm, fuer den die Karte zuletzt ihren Platz gewaehlt hat (B2: fester Platz je Bildschirm).
+var _slot_screen: String = ""
 var _hint_arrows: RefCounted
 ## Facts and search root of the hint arrows, rebuilt by every refresh() (4 Hz from the flow); the rectangle of
 ## the target is followed in _process at most every hint_update_interval_msec (find_child is not free).
@@ -181,6 +185,8 @@ func _build_ui() -> void:
 	_guidance.focus_mode = Control.FOCUS_ALL
 	_hint_arrow = HINT_ARROW.new()
 	_hint_arrow.name = "CampaignHintArrow"
+	# Usability M1 (B2): wenige feste Plaetze je Bildschirm statt einer Karte, die mit jedem Ziel die Ecke wechselt.
+	_hint_arrow.set("card_slots", CARD_SLOTS)
 	_hint_arrows = HINT_ARROWS.new()
 	_hint_arrows.call("attach_arrow", _hint_arrow)
 	# Knopf "Hinweise aus" auf der Hinweiskarte (Block C): wie "Hinweise aus" im Hilfemenue.
@@ -229,6 +235,8 @@ func _refresh_arrow_avoid() -> void:
 		return
 	_avoid_msec = now
 	var rects: Array[Rect2] = []
+	# B1: Infofelder und Kartenschilder (Text) der sichtbaren Bildschirme; nur die Karte weicht ihnen aus, nicht der Pfeil.
+	var info: Array[Rect2] = []
 	_avoid_scan_nodes = 0
 	# Review HB4: ausgeschaltete Hinweise brauchen keine Ausweichflaechen.
 	if is_instance_valid(_flow) and bool(_hint_arrows.call("is_enabled")):
@@ -241,13 +249,49 @@ func _refresh_arrow_avoid() -> void:
 			for child: Node in mission.get_children():
 				if child is CanvasLayer and (child as CanvasLayer).visible:
 					_append_button_rects(child, rects)
+					_append_text_rects(child, info)
 		var star_map: Variant = _flow.get("_star_map_screen")
 		if star_map is Control and (star_map as Control).is_visible_in_tree():
 			_append_button_rects(star_map as Control, rects)
+			_append_text_rects(star_map as Control, info)
 		var services: Node = _flow.get_node_or_null("SingleplayerServiceLayer/MissionServices")
 		if services is Control and (services as Control).is_visible_in_tree():
 			_append_button_rects(services, rects)
+			_append_text_rects(services, info)
+		# Usability M1 (A9): auch die Polisa-Station ("Schliessen", Listenkoepfe) bleibt frei.
+		var station: Variant = _flow.get("_polisa_station_screen")
+		if station is Control and (station as Control).is_visible_in_tree():
+			_append_button_rects(station as Control, rects)
+			_append_text_rects(station as Control, info)
+		# B2: die Karte bleibt ueber offenen Fenstern des Rahmens (Leute & Material, RRR-Service) stehen; deren Knoepfe bleiben frei.
+		if _in_shell():
+			var drawer: Variant = _shell_ops.get("_shell_drawer")
+			if drawer is Control and is_instance_valid(drawer) and bool((drawer as Control).call("is_open")):
+				var panel: Variant = (drawer as Control).call("active_panel")
+				if panel is Control and (panel as Control).is_visible_in_tree():
+					_append_button_rects(panel as Control, rects)
+					_append_text_rects(panel as Control, info)
 	_hint_arrow.set("avoid_rects", rects)
+	_hint_arrow.set("info_rects", info)
+	var screen_key: String = _hint_screen_key()
+	if screen_key != _slot_screen:
+		_slot_screen = screen_key
+		_hint_arrow.call("reset_card_slot")
+
+
+## B2: welcher Bildschirm gerade die Hinweiskarte traegt (Basis, Sternkarte, Einsatz, Station).
+func _hint_screen_key() -> String:
+	if not is_instance_valid(_flow):
+		return ""
+	var station: Variant = _flow.get("_polisa_station_screen")
+	if station is Control and (station as Control).is_visible_in_tree():
+		return "station"
+	var star_map: Variant = _flow.get("_star_map_screen")
+	if star_map is Control and (star_map as Control).is_visible_in_tree():
+		return "star_map"
+	if is_instance_valid(_flow.get("_active_mission")):
+		return "mission"
+	return "base"
 
 
 func _append_text_rects(node: Node, rects: Array[Rect2]) -> void:
@@ -313,25 +357,28 @@ func _apply_hint_arrows() -> void:
 ## (z. B. "Auftrag annehmen") zeigt er weiter.
 func _keep_arrow_off_shell_window() -> void:
 	if not _in_shell():
+		_set_pointer_suppressed(false)
 		return
 	var window: Rect2 = _shell_ops.call("get_shell_window_rect")
-	var target: Rect2 = _hint_arrow.get("_target") if bool(_hint_arrow.call("is_showing")) else Rect2()
-	if bool(_hint_arrow.call("is_card_only")):
-		# Karte ohne Ziel: sie darf ein offenes Fenster nicht verdecken; der Satz steht dann als "Als Nächstes" in der Auftragskarte.
+	# Usability M1 (B2): die Karte bleibt auch ueber offenen Vollbildfenstern (Leute & Material, RRR-Service) auf ihrem festen
+	# Platz sichtbar. Nur der Pfeil entfaellt, wenn er ins Fenster ragen wuerde; dann markiert der Eckwinkel den Leisteneintrag.
+	var target: Rect2 = _hint_arrow.call("get_target_rect")
+	var suppress: bool = false
+	if window.has_area() and target.has_area() and not window.grow(2.0).encloses(target):
+		suppress = bool(_shell_ops.call("set_hint_highlight", target))
+		if not suppress:
+			var pointer: Rect2 = Rect2(Dictionary(_hint_arrow.call("get_layout_snapshot")).get("bounds", Rect2()))
+			suppress = window.intersects(pointer)
+	else:
 		_shell_ops.call("clear_hint_highlight")
-		if window.has_area() and window.intersects(_hint_arrow.call("get_arrow_rect")):
-			_hint_arrow.call("hide_arrow")
+	_set_pointer_suppressed(suppress)
+
+
+func _set_pointer_suppressed(value: bool) -> void:
+	if bool(_hint_arrow.get("suppress_pointer")) == value:
 		return
-	if not window.has_area() or not target.has_area() or window.grow(2.0).encloses(target):
-		_shell_ops.call("clear_hint_highlight")
-		return
-	# Ziel liegt ausserhalb des offenen Fensters (Leisteneintrag): Pfeil und Schild wuerden Fenster oder Leistenbeschriftungen
-	# verdecken. Dann Eckwinkel in AMBER am Leisteneintrag, kein Pfeil; der Satz steht als "Als Nächstes" in der Auftragskarte.
-	if bool(_shell_ops.call("set_hint_highlight", target)):
-		_hint_arrow.call("hide_arrow")
-		return
-	if window.intersects(_hint_arrow.call("get_arrow_rect")):
-		_hint_arrow.call("hide_arrow")
+	_hint_arrow.set("suppress_pointer", value)
+	_hint_arrow.call("refresh_layout")
 
 
 ## Ob der Hinweis gerade als Eckwinkel an einem Leisteneintrag steht (statt als Pfeil); Rechteck des Eintrags.
@@ -390,6 +437,7 @@ func _build_hint_facts() -> void:
 ## Block C: Einsatz-Fakten fuer die Fuehrungskette, nur lesend (Steuerung, Treiber und Schiffskarte werden nicht veraendert).
 ## m_landed (Schiff steht), m_team_selected, m_waypoints (Wegpunkte sichtbar), m_moving (Trupp fuehrt Befehle aus), m_planning
 ## (Planmodus an: erst "Ausfuehren"), m_ship_ready (Pilot und Trupp an Bord, Abheben moeglich), mission_steps (erledigte Schritte).
+## Polisa: m_terminal_walkable (eine abgesetzte Person kann zum Datenterminal), m_terminal_ready (Person am Terminal), m_admin_open (Verwaltung offen).
 func _add_mission_facts(facts: Dictionary) -> void:
 	if not bool(facts.get("in_mission", false)):
 		return
@@ -418,6 +466,14 @@ func _add_mission_facts(facts: Dictionary) -> void:
 	if controller.has_method("get_campaign_pilot_flight_guard"):
 		var guard: Variant = controller.call("get_campaign_pilot_flight_guard", craft_id)
 		facts["m_ship_ready"] = guard is Dictionary and bool((guard as Dictionary).get("ok", false))
+	# Usability M1 (A8): Polisa-Schritte je Handlung. Nur lesen: Stationsseite und Zugang zum Datenterminal.
+	if String(mission.get_meta("location_id", "")) == "polisa" and controller.has_method("get_polisa_administration_access"):
+		var access: Variant = controller.call("get_polisa_administration_access", craft_id)
+		if access is Dictionary:
+			facts["m_terminal_ready"] = bool((access as Dictionary).get("ready", false))
+			facts["m_terminal_walkable"] = bool((access as Dictionary).get("can_walk", false))
+		var station: Variant = _flow.get("_polisa_station_screen")
+		facts["m_admin_open"] = station is Control and (station as Control).is_visible_in_tree() and (station as Control).has_method("get_page") and String((station as Control).call("get_page")) == "administration"
 
 
 ## Ortsnamen der laufenden Dauerauftraege fuer die Erklaerkarten ({freight.origin}, {freight.destination}, {mining.origin}).
@@ -755,9 +811,10 @@ func _launch_action_rects() -> Array[Rect2]:
 	var rects: Array[Rect2] = _operations_action_rects().duplicate()
 	# The hint arrow is protected like the launch actions: the card must not cover it.
 	if is_instance_valid(_hint_arrow) and bool(_hint_arrow.call("has_content")):
-		var arrow_rect: Rect2 = _hint_arrow.call("get_arrow_rect")
-		if arrow_rect.size.x > 0.0 and arrow_rect.size.y > 0.0:
-			rects.append(arrow_rect)
+		# Ankermodus (B2): Karte und Pfeil stehen getrennt; jedes Teil einzeln schuetzen statt der grossen Huelle.
+		for arrow_rect: Rect2 in [_hint_arrow.call("get_card_rect"), _hint_arrow.call("get_pointer_rect")] if not String(_hint_arrow.call("get_card_slot")).is_empty() else [_hint_arrow.call("get_arrow_rect")]:
+			if arrow_rect.size.x > 0.0 and arrow_rect.size.y > 0.0:
+				rects.append(arrow_rect)
 	return rects
 
 

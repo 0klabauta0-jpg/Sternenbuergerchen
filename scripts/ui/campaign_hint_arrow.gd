@@ -49,6 +49,16 @@ var preferred_sides: Array[String] = []
 var _last_sides: Array[String] = []
 ## Kurzform der Karte (nur Text, ohne Ueberzeile, Erklaerung und Knoepfe); der Rahmen setzt sie bei offenem Fenster.
 var compact_card: bool = false
+## Usability M1 (B1/B2): feste Ankerplaetze der Karte in dieser Reihenfolge ("top_center", "right_upper", "right_lower",
+## "left_lower"). Gesetzt: der Pfeil zeigt allein auf das Ziel, die Karte steht auf dem ersten freien Platz und bleibt dort,
+## solange er frei ist. Leer = Karte am Pfeil (altes Verhalten).
+var card_slots: Array[String] = []
+## Infofelder und Schilder (Text), die die Karte im Ankermodus nicht verdecken soll. Der Pfeil prueft nur avoid_rects.
+var info_rects: Array[Rect2] = []
+## Ankermodus: Ziel bekannt, aber ohne Pfeil (Ziel liegt z. B. hinter einem offenen Fenster); die Karte bleibt sichtbar.
+var suppress_pointer: bool = false
+var _slot: String = ""
+var _last_slot_key: String = ""
 var _label: Label = null
 var _overline_label: Label = null
 var _explain_label: Label = null
@@ -100,8 +110,9 @@ func show_at(target_rect: Rect2, text: String) -> void:
 	_ensure_label()
 	var view: Vector2 = _view_size()
 	# Gleiche Eingaben wie zuletzt (gezeigt oder wegen Platzmangel bewusst ausgeblendet): nichts neu rechnen.
-	if _has_last and not _card_only and (_showing or _unfit) and target_rect == _target and text == _text and view == _last_view and avoid_rects == _last_avoid and preferred_sides == _last_sides and _card_key == _last_card_key:
+	if _has_last and not _card_only and (_showing or _unfit) and target_rect == _target and text == _text and view == _last_view and avoid_rects == _last_avoid and preferred_sides == _last_sides and _card_key == _last_card_key and _slot_key() == _last_slot_key:
 		return
+	_last_slot_key = _slot_key()
 	_card_only = false
 	_target = target_rect
 	_text = text
@@ -129,8 +140,9 @@ func show_at(target_rect: Rect2, text: String) -> void:
 func show_card(text: String) -> void:
 	_ensure_label()
 	var view: Vector2 = _view_size()
-	if _has_last and _card_only and text == _text and view == _last_view and _card_key == _last_card_key and avoid_rects == _last_avoid:
+	if _has_last and _card_only and text == _text and view == _last_view and _card_key == _last_card_key and avoid_rects == _last_avoid and _slot_key() == _last_slot_key:
 		return
+	_last_slot_key = _slot_key()
 	_last_avoid = avoid_rects.duplicate()
 	_showing = false
 	_unfit = false
@@ -169,11 +181,54 @@ func hide_arrow() -> void:
 
 ## Pfeil sichtbar (zeigt auf ein Ziel). Die Karte allein zaehlt nicht (siehe is_card_only / has_content).
 func is_showing() -> bool:
-	return _showing
+	return _showing and not _pointer_off()
 
 
 func is_card_only() -> bool:
-	return _card_only
+	return _card_only or (_showing and _pointer_off())
+
+
+## Ziel des letzten show_at (auch bei abgeschaltetem Pfeil im Ankermodus); leer bei Karte allein.
+func get_target_rect() -> Rect2:
+	return _target if _showing else Rect2()
+
+
+## Nach Aenderung von suppress_pointer/card_slots sofort neu legen (ohne neuen show_at-Aufruf).
+func refresh_layout() -> void:
+	if not has_content():
+		return
+	_last_slot_key = _slot_key()
+	_relayout()
+
+
+## Pfeil bzw. Eckwinkel allein (ohne Karte); leer ohne sichtbaren Pfeil.
+func get_pointer_rect() -> Rect2:
+	if not is_showing() or _layout.is_empty() or not bool(_layout.get("has_pointer", true)):
+		return Rect2()
+	return Rect2(_layout.get("bounds", Rect2()))
+
+
+## Neuer Bildschirm: den bisherigen Platz vergessen, damit die Karte dort wieder in der festen Reihenfolge waehlt.
+func reset_card_slot() -> void:
+	if _slot.is_empty():
+		return
+	_slot = ""
+	refresh_layout()
+
+
+## Gewaehlter Ankerplatz der Karte (leer ohne Ankermodus).
+func get_card_slot() -> String:
+	return _slot if not card_slots.is_empty() and has_content() else ""
+
+
+func _pointer_off() -> bool:
+	return suppress_pointer and not card_slots.is_empty()
+
+
+func _slot_key() -> String:
+	if card_slots.is_empty():
+		return ""
+	return "%s|%s|%s" % [str(card_slots), str(suppress_pointer), str(info_rects)]
 
 
 ## Irgendetwas sichtbar: Pfeil mit Karte oder Karte allein.
@@ -326,6 +381,13 @@ func _relayout() -> void:
 	var content: Vector2 = _measure_card()
 	_layout_count += 1
 	var view: Vector2 = _view_size()
+	if not card_slots.is_empty():
+		var pointer_target: Rect2 = Rect2() if _card_only or _pointer_off() else _target
+		_layout = slot_layout(pointer_target, view, content, avoid_rects, info_rects, card_slots, _slot, preferred_sides)
+		_slot = String(_layout.get("slot", ""))
+		_place_parts(content)
+		queue_redraw()
+		return
 	if _card_only:
 		_layout = card_layout(view, content, avoid_rects)
 	else:
@@ -380,7 +442,7 @@ func _draw() -> void:
 	if bool(_layout["has_box"]):
 		_ensure_style()
 		draw_style_box(_box_style, box)
-	if _card_only:
+	if _card_only or _pointer_off() or not bool(_layout.get("has_pointer", true)):
 		return
 	if bool(_layout.get("corners", false)):
 		# Eckwinkel in Amber am Ziel (wie die Auswahlmarke), statt eines Pfeils ueber fremden Knoepfen.
@@ -414,6 +476,66 @@ static func card_layout(view: Vector2, content: Vector2, avoid: Array[Rect2] = [
 		pos = _free_box_pos(pos, box_size, view, avoid, Rect2(), Rect2())
 	var box := Rect2(pos, box_size)
 	return {"side": "card", "dir": Vector2.ZERO, "tip": Vector2.ZERO, "tail": Vector2.ZERO, "poly": PackedVector2Array(), "bounds": Rect2(), "box": box, "has_box": content != Vector2.ZERO, "rect": box, "fits": true}
+
+
+## Usability M1 (B1/B2): Ankermodus. Pfeil ohne Kasten am Ziel (wie compute_layout, sonst Eckwinkel); die Karte steht auf dem
+## ersten Ankerplatz, der weder Ziel, Pfeil, Knoepfe (`avoid`) noch Infofelder (`info`) beruehrt. `sticky` (der bisherige
+## Platz) wird zuerst geprueft, damit die Karte nicht je Schritt die Ecke wechselt. Nichts frei: erster Platz ohne Ziel und Pfeil.
+static func slot_layout(target: Rect2, view: Vector2, content: Vector2, avoid: Array[Rect2], info: Array[Rect2], slots: Array[String], sticky: String = "", sides: Array[String] = []) -> Dictionary:
+	var box_size: Vector2 = content + Vector2(BOX_PAD_X * 2.0, BOX_PAD_Y * 2.0) if content != Vector2.ZERO else Vector2.ZERO
+	var result: Dictionary = {"side": "card", "dir": Vector2.ZERO, "tip": Vector2.ZERO, "tail": Vector2.ZERO, "poly": PackedVector2Array(), "bounds": Rect2(), "fits": true, "has_pointer": false}
+	var keep_clear: Array[Rect2] = []
+	if target.has_area():
+		var pointer: Dictionary = compute_layout(target, view, Vector2.ZERO, avoid, sides)
+		if not bool(pointer["fits"]):
+			pointer = corners_layout(target, view, Vector2.ZERO, avoid)
+		result = pointer.duplicate()
+		result["has_pointer"] = true
+		result["fits"] = true
+		keep_clear.append(target.grow(8.0))
+		keep_clear.append(Rect2(pointer["bounds"]).grow(8.0))
+	var order: Array[String] = []
+	if not sticky.is_empty() and slots.has(sticky):
+		order.append(sticky)
+	for slot: String in slots:
+		if not order.has(slot):
+			order.append(slot)
+	var no_buttons: Array[Rect2] = keep_clear.duplicate()
+	no_buttons.append_array(avoid)
+	var blocked: Array[Rect2] = no_buttons.duplicate()
+	blocked.append_array(info)
+	var chosen: String = ""
+	# Erst ganz frei, dann wenigstens ohne Knoepfe (Text darf notfalls verdeckt werden), dann nur Ziel und Pfeil frei.
+	for pass_list: Array in [blocked, no_buttons, keep_clear]:
+		for slot: String in order:
+			if not _box_blocked(Rect2(slot_position(slot, view, box_size), box_size), pass_list):
+				chosen = slot
+				break
+		if not chosen.is_empty():
+			break
+	if chosen.is_empty():
+		chosen = order[0] if not order.is_empty() else "top_center"
+	var box := Rect2(slot_position(chosen, view, box_size), box_size)
+	result["slot"] = chosen
+	result["box"] = box
+	result["has_box"] = box_size != Vector2.ZERO
+	var bounds: Rect2 = Rect2(result["bounds"])
+	result["rect"] = bounds.merge(box) if bounds.has_area() else box
+	return result
+
+
+## Ankerplatz der Karte (linke obere Ecke), im Fenster gehalten.
+static func slot_position(slot: String, view: Vector2, box_size: Vector2) -> Vector2:
+	var right: float = view.x - EDGE_MARGIN - box_size.x
+	var pos := Vector2((view.x - box_size.x) * 0.5, CARD_TOP)
+	match slot:
+		"right_upper":
+			pos = Vector2(right, view.y * 0.16)
+		"right_lower":
+			pos = Vector2(right, view.y * 0.58)
+		"left_lower":
+			pos = Vector2(EDGE_MARGIN, view.y * 0.58)
+	return Vector2(clampf(pos.x, EDGE_MARGIN, maxf(EDGE_MARGIN, view.x - EDGE_MARGIN - box_size.x)), clampf(pos.y, EDGE_MARGIN, maxf(EDGE_MARGIN, view.y - EDGE_MARGIN - box_size.y)))
 
 
 ## Reine Rechenfunktion (ohne Baum testbar). `text_size` ist die Groesse des Karteninhalts

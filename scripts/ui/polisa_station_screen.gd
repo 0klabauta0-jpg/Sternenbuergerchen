@@ -5,6 +5,7 @@ const CARGO_LIFT_FEEDBACK = preload("res://scripts/ui/polisa_cargo_lift_feedback
 const CAMPAIGN_HELP = preload("res://scripts/ui/campaign_context_help.gd")
 const CREDIT_TEXT = preload("res://scripts/core/credit_text.gd")
 const RECRUIT_VIEW = preload("res://scripts/ui/polisa_recruitment_view.gd")
+const SHIP_VISUALS = preload("res://scripts/terrain/frontier_ship_visuals.gd")
 ## Read-only station projection. All purchases and equipment use runtime commands.
 var _adapter: Node
 var _snapshot: Dictionary = {}
@@ -17,6 +18,8 @@ var _person := ""
 var _signature := ""
 var _content: VBoxContainer
 var _status: Label
+## D9: letzter Zustand des Datenterminals; aendert er sich, ist die alte Vorgangsmeldung ("… geht zum Datenterminal") ueberholt.
+var _terminal_state_key: String = ""
 var _refuel_button: Button
 var _cancel_shuttle: Button
 var _fuel_label: Label
@@ -28,6 +31,11 @@ var _cargo_lift: Control
 var _campaign_help: Control
 var _cargo_source := "station:polisa:lift"
 var _cargo_target := ""
+## Usability M1 (A7): Anzeigenamen der Schiffe wie im Versorgungsterminal der Basis (neu gelesen, wenn sich die Schiffsliste am Ort aendert).
+var _craft_names: Dictionary = {}
+var _craft_names_signature := ""
+## Genau ein Schiff am Ort: einmal je Schiff vorwaehlen (danach bleibt die Wahl des Spielers).
+var _auto_selected_craft := ""
 
 func configure(adapter: Node) -> void:
 	_adapter = adapter
@@ -86,6 +94,7 @@ func configure(adapter: Node) -> void:
 
 func refresh(snapshot: Dictionary) -> void:
 	_snapshot = snapshot
+	_clear_status_on_terminal_change(snapshot)
 	var dispatch: Dictionary = snapshot.get("service_dispatch", {})
 	_cancel_shuttle.visible = String(dispatch.get("phase", "")) in ["pilot_pending", "walk_pending", "approaching"] and String(dispatch.get("source_craft_id", "")) == String(snapshot.get("craft_id", ""))
 	_connect_globe()
@@ -93,13 +102,19 @@ func refresh(snapshot: Dictionary) -> void:
 	_craft_picker.add_item("Serviceschiff auswählen")
 	_craft_picker.set_item_metadata(0, "")
 	for craft: Dictionary in snapshot.get("local_crafts", []):
-		_craft_picker.add_item(String(craft.get("name", craft.craft_id)))
+		_craft_picker.add_item(craft_display_name(String(craft.craft_id), String(craft.get("name", craft.craft_id))))
 		_craft_picker.set_item_metadata(_craft_picker.item_count - 1, String(craft.craft_id))
 		if String(craft.craft_id) == String(snapshot.get("craft_id", "")): _craft_picker.select(_craft_picker.item_count - 1)
 	_craft_picker.disabled = _craft_picker.item_count < 2
+	_auto_select_single_craft(snapshot)
 	_credits.text = CREDIT_TEXT.format(int(snapshot.get("credits", 0)), " Credits")
 	var quote := refuel_quote(snapshot)
-	_fuel_label.text = "Schiff: %s\nTank: %.2f / %.2f" % [String(snapshot.get("craft_name", snapshot.get("craft_id", "-"))), float(snapshot.get("fuel", 0.0)), float(snapshot.get("fuel_capacity", 0.0))]
+	var shown_craft := String(snapshot.get("craft_id", ""))
+	if shown_craft.is_empty():
+		# Usability M1 (A7): ohne gewaehltes Schiff kein Scheintank "0.00 / 100.00".
+		_fuel_label.text = "Schiff: –\nTank: –"
+	else:
+		_fuel_label.text = "Schiff: %s\nTank: %.0f / %.0f" % [craft_display_name(shown_craft, String(snapshot.get("craft_name", shown_craft))), float(snapshot.get("fuel", 0.0)), float(snapshot.get("fuel_capacity", 0.0))]
 	_refuel_button.text = "Tanken / +%.2f / %d Cr" % [float(quote.amount), int(quote.cost)] if quote.amount > 0.0 else String(quote.reason)
 	_refuel_button.disabled = not quote.allowed
 	_refuel_button.tooltip_text = String(quote.reason)
@@ -218,6 +233,16 @@ func refresh(snapshot: Dictionary) -> void:
 		for item: String in snapshot.get("buy_orders", {}):
 			var price := int(snapshot.buy_orders[item])
 			_button(_content, "%s / Lager %d / 1 verkaufen für %d Cr" % [item, _cargo(item), price], _request.bind("sell", {"craft_id":String(_snapshot.get("craft_id", "")),"item_id":item,"quantity":1}), _cargo(item) < 1)
+
+## D9: Die Statuszeile haelt die letzte Vorgangsmeldung. Wechselt der Terminalzustand (unterwegs -> am Terminal), leeren,
+## damit sie nicht dem AdminTerminalStatus darueber widerspricht.
+func _clear_status_on_terminal_change(snapshot: Dictionary) -> void:
+	var access: Dictionary = snapshot.get("administration_terminal", {})
+	var key := "%s|%s|%s" % [str(access.get("ready", false)), str(access.get("can_walk", false)), String(access.get("message", ""))]
+	if key != _terminal_state_key and not _terminal_state_key.is_empty() and _status != null:
+		_status.text = ""
+	_terminal_state_key = key
+
 
 ## Verwaltung (Wunsch 01.12.2026): hier, nicht mehr im Datenterminal der Heimatbasis, laedt man Missionsdaten hoch.
 func _show_administration(snapshot: Dictionary) -> void:
@@ -348,6 +373,49 @@ func _can_equip(item: String) -> bool:
 		if person.unit_id == _person: return bool(person.equipment_allowed) and _cargo(item) > 0
 	return false
 
+## Aktuelle Stationsseite ("explore", "administration", ...); nur lesen (Fuehrungskette).
+func get_page() -> String:
+	return _page
+
+
+## Usability M1 (A7): derselbe Schiffsname wie im Versorgungsterminal (frontier_ship_visuals, z. B. "Dropship 1 · Entermesser").
+func craft_display_name(craft_id: String, fallback: String) -> String:
+	var local_ids: Array = Array(_snapshot.get("local_crafts", [])).map(func(craft: Dictionary) -> String: return String(craft.get("craft_id", "")))
+	var signature := JSON.stringify(local_ids)
+	if signature != _craft_names_signature:
+		_craft_names_signature = signature
+		_craft_names = {}
+		var runtime: Variant = _adapter.call("get_snapshot") if _adapter != null and is_instance_valid(_adapter) and _adapter.has_method("get_snapshot") else {}
+		if runtime is Dictionary:
+			for craft: Variant in Array((runtime as Dictionary).get("crafts", [])):
+				if craft is Dictionary:
+					_craft_names[String((craft as Dictionary).get("craft_id", (craft as Dictionary).get("id", "")))] = SHIP_VISUALS.get_ui_display_name(craft)
+	var name_text := String(_craft_names.get(craft_id, ""))
+	if name_text.is_empty():
+		name_text = SHIP_VISUALS.get_ui_display_name({"craft_id":craft_id, "display_name":fallback}, "dropship")
+	return name_text if not name_text.is_empty() else fallback
+
+
+## Usability M1 (A7): Genau ein Schiff am Ort und keins gewaehlt: einmal vorwaehlen (ueber denselben Befehl wie das Auswahlfeld).
+func _auto_select_single_craft(snapshot: Dictionary) -> void:
+	var local_crafts: Array = snapshot.get("local_crafts", [])
+	if local_crafts.size() != 1 or not String(snapshot.get("craft_id", "")).is_empty() or _adapter == null or not is_instance_valid(_adapter) or (is_inside_tree() and not is_visible_in_tree()):
+		return
+	var only_id := String(Dictionary(local_crafts[0]).get("craft_id", ""))
+	if only_id.is_empty() or _auto_selected_craft == only_id:
+		return
+	_auto_selected_craft = only_id
+	_apply_auto_selection.call_deferred(only_id)
+
+
+func _apply_auto_selection(craft_id: String) -> void:
+	if _adapter == null or not is_instance_valid(_adapter):
+		return
+	var result: Variant = _adapter.call("request_operation", "select_location_view_craft", {"location_id":"polisa", "craft_id":craft_id})
+	if result is Dictionary and bool((result as Dictionary).get("ok", false)) and is_inside_tree():
+		refresh(_adapter.call("get_polisa_snapshot"))
+
+
 func _select_page(page: String) -> void:
 	_page = page
 	_signature = ""
@@ -396,11 +464,13 @@ func _request(operation: String, payload: Dictionary) -> void:
 	if not data.has("craft_id"): data["craft_id"] = String(_snapshot.get("craft_id", ""))
 	data["service_location_id"] = "polisa"
 	var result: Dictionary = _adapter.call("request_operation", operation, data)
-	_status.text = String(result.get("message", "Vorgang abgeschlossen" if result.get("ok", false) else result.get("reason", "Nicht verfügbar")))
+	var message := String(result.get("message", "Vorgang abgeschlossen" if result.get("ok", false) else result.get("reason", "Nicht verfügbar")))
 	if operation == "buy" and result.get("ok", false) and result.get("container_id") == "station:polisa:lift":
-		_status.text = "Ware liegt im Frachtaufzug. Unter Frachttransfer zum Schiff transportieren."
+		message = "Ware liegt im Frachtaufzug. Unter Frachttransfer zum Schiff transportieren."
 	_signature = ""
 	refresh(_adapter.call("get_polisa_snapshot"))
+	# D9: erst nach dem Auffrischen setzen; der eigene Vorgang darf seine Meldung nicht selbst wegraeumen.
+	_status.text = message
 
 func _label(parent: Node, value: String) -> Label:
 	var label := Label.new()

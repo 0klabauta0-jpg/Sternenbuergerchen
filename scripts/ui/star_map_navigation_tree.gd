@@ -6,6 +6,8 @@ const ORBIT_MAP: Texture2D = preload("res://Assets/curated/smart_mobile_icons/or
 const WORLD_MAPS = preload("res://scripts/ui/world_map_catalog.gd")
 signal body_focused(body_id: String)
 signal location_requested(location_id: String)
+## Usability M1 (A5): ferner Ort (Schiff steht in einem anderen Orbit): ein Klick setzt den Kurs in seinen Orbit (wie der Doppelklick auf der Karte).
+signal course_requested(location_id: String)
 signal location_inspection_requested(location_id: String)
 signal orbit_inspection_requested(body_id: String, orbit_id: String)
 ## I4: Doppelklick auf eine Welt (Koerper) oder Karte: Karte zoomt dorthin. kind "body" (id = Koerper) oder "map" (id = Einstiegsort).
@@ -142,21 +144,25 @@ func refresh(campaign: Dictionary, travel: Dictionary) -> void:
 		var can_select: bool = bool(available_here.get("ok", false)) and (phase == "grounded" or (phase == "orbit" and String(travel.get("orbit_id", "")) == String(visible_locations[id].orbit_id)))
 		var metadata: Dictionary = item.get_metadata(0)
 		metadata["can_select_destination"] = can_select
+		var can_course: bool = course_allowed(available_here, phase, String(travel.get("orbit_id", "")), String(visible_locations[id].orbit_id))
+		metadata["can_set_course"] = can_course
 		item.set_metadata(0, metadata)
 		# Every location is keyboard-inspectable; only the owner permits a route.
 		item.set_selectable(0, true)
-		item.set_custom_color(0, UiTokens.TEXT if can_select else UiTokens.TEXT_DISABLED)
+		item.set_custom_color(0, UiTokens.TEXT if can_select or can_course else UiTokens.TEXT_DISABLED)
 		var reason := String(available_here.get("message", "Zuerst den zugehörigen Orbit erreichen"))
-		item.set_tooltip_text(0, String(metadata.get("place", DISPLAY.location_name(id, locations[id]))) + (" · Ziel wählen, ohne abzufliegen" if can_select else " · Nur ansehen: " + reason) + " · Auge / Enter: Ansicht")
+		var action_text := " · Ziel wählen, ohne abzufliegen" if can_select else (" · Klick: Kurs in den Orbit setzen" if can_course else " · Nur ansehen: " + reason)
+		item.set_tooltip_text(0, String(metadata.get("place", DISPLAY.location_name(id, locations[id]))) + action_text + " · Auge / Enter: Ansicht")
 	for entry: Dictionary in entries:
 		if bool(entry.implicit) or bool(entry.flat): continue
 		var map_item: TreeItem = _items["map:" + String(entry.id)]
 		var entry_data: Dictionary = Dictionary(_items["location:" + String(entry.entry)].get_metadata(0))
 		var map_data: Dictionary = map_item.get_metadata(0)
 		map_data["can_select_destination"] = bool(entry_data.get("can_select_destination", false))
+		map_data["can_set_course"] = bool(entry_data.get("can_set_course", false))
 		map_item.set_metadata(0, map_data)
 		map_item.set_selectable(0, true)
-		map_item.set_custom_color(0, UiTokens.TEXT if bool(map_data.can_select_destination) else UiTokens.TEXT_DISABLED)
+		map_item.set_custom_color(0, UiTokens.TEXT if bool(map_data.can_select_destination) or bool(map_data.can_set_course) else UiTokens.TEXT_DISABLED)
 		map_item.set_tooltip_text(0, String(entry.name) + " · Karte" + (" · Ziel wählen, ohne abzufliegen" if bool(map_data.can_select_destination) else " · Nur ansehen") + " · Doppelklick: hinzoomen · Auge: Ansicht")
 	var selected := String(campaign.get("selected_location_id", ""))
 	var current: TreeItem = get_selected()
@@ -169,6 +175,10 @@ func refresh(campaign: Dictionary, travel: Dictionary) -> void:
 			item.select(0)
 		else: deselect_all()
 	_syncing = false
+
+## Usability M1 (A5): Kurs setzen ist moeglich, wenn der Ort freigeschaltet ist und das Schiff im Orbit (oder gestoppt) woanders steht.
+static func course_allowed(availability: Dictionary, phase: String, ship_orbit: String, location_orbit: String) -> bool:
+	return bool(availability.get("ok", false)) and phase in ["orbit", "stopped"] and not location_orbit.is_empty() and location_orbit != ship_orbit
 
 func _create_body(id: String, bodies: Dictionary, system: TreeItem, depth: int) -> TreeItem:
 	if _items.has("body:" + id): return _items["body:" + id]
@@ -205,8 +215,10 @@ func _on_selected() -> void:
 	var data: Dictionary = item.get_metadata(0)
 	if data.get("kind") == "location":
 		if bool(data.get("can_select_destination", false)): location_requested.emit(String(data.id))
+		elif bool(data.get("can_set_course", false)): course_requested.emit(String(data.id))
 	elif data.get("kind") == "map":
 		if bool(data.get("can_select_destination", false)): location_requested.emit(String(data.entry))
+		elif bool(data.get("can_set_course", false)): course_requested.emit(String(data.entry))
 	else:
 		body_focused.emit(String(data.id))
 

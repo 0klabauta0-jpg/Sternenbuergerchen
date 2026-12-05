@@ -116,6 +116,8 @@ var _presence_list: VBoxContainer
 var _presence_rows: Dictionary = {}
 var _details: PanelContainer
 var _navigation: Tree
+## Usability M1 (A4): der vorgemerkte Kurs ist der selbst gesetzte Heimkurs nach dem Abheben.
+var _auto_home_course := false
 var _navigation_toggle: Button
 var _map_column: VBoxContainer
 var _destination_picture: TextureRect
@@ -257,6 +259,7 @@ func _build() -> void:
 	_navigation.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_navigation.body_focused.connect(_focus_body)
 	_navigation.location_requested.connect(_select)
+	_navigation.course_requested.connect(_on_location_activated)
 	_navigation.zoom_requested.connect(_on_tree_zoom_requested)
 	_navigation.location_inspection_requested.connect(func(id: String): _send("inspect_location", {"location_id":id}))
 	_navigation.orbit_inspection_requested.connect(func(body_id: String, orbit_id: String): _send("inspect_orbit", {"body_id":body_id, "orbit_id":orbit_id}))
@@ -1092,9 +1095,9 @@ func refresh(snapshot: Dictionary = {}) -> void:
 		var state_text := ("Gesperrt: " + String(job_state.get("message", ""))) if bool(job_state.get("shown_as_locked", false)) else String(DISPLAY.STATUS.get(status, status))
 		if _framed:
 			# Werte als Zeilen "Bezeichnung: Wert" (Hierarchie: Ort-Titel oben, dann Auftrag, dann Werte).
-			guidance.append("Auftrag: %s\nKörper: %s\nStand: %s\nBelohnung: %d Kredite" % [String(job_data.get("title", "Auftrag")), body_name, state_text, int(Dictionary(job_data.get("reward", {})).get("credits", 0))])
+			guidance.append("Auftrag: %s\nKörper: %s\nStand: %s\nBelohnung: %d Credits" % [String(job_data.get("title", "Auftrag")), body_name, state_text, int(Dictionary(job_data.get("reward", {})).get("credits", 0))])
 		else:
-			guidance.append("%s\n%s · %s\nBelohnung: %d Kredite" % [String(job_data.get("title", "Auftrag")), body_name, state_text, int(Dictionary(job_data.get("reward", {})).get("credits", 0))])
+			guidance.append("%s\n%s · %s\nBelohnung: %d Credits" % [String(job_data.get("title", "Auftrag")), body_name, state_text, int(Dictionary(job_data.get("reward", {})).get("credits", 0))])
 	_job_guidance.text = "\n".join(guidance)
 	_job_guidance.visible = not guidance.is_empty()
 	var place_markers: Dictionary={}
@@ -1165,10 +1168,18 @@ func refresh(snapshot: Dictionary = {}) -> void:
 	_selection.text = String(job.get("title", "Ortsbesuch")) if _destination_ids.has(selected) else ""
 	var selected_orbit := String(location_orbits.get(selected, "planet_orbit" if location_orbits.is_empty() else ""))
 	var at_selected_orbit := phase == "orbit" and not selected_orbit.is_empty() and orbit == selected_orbit
-	_approach.visible = at_selected_orbit and _destination_ids.has(selected)
+	_maybe_preview_home_course(previous_phase, phase, travel, campaign)
+	# Usability M1 (A4): Steht der Heimkurs nach dem Abheben, ist "Start" der Hauptknopf (kein "Anflug starten" zurueck zum erledigten Ort).
+	_approach.visible = at_selected_orbit and _destination_ids.has(selected) and not _auto_home_course
 	_approach.disabled = not _lock_reason(selected).is_empty() or not at_selected_orbit
 	_approach.text = "Anflug starten"
 	_land.visible = phase == "orbit" and orbit == "moon_orbit"
+	# Usability M1 (B4): Steht nach der Ankunft ein fertiger Knopf bereit, nennt der Ankunftssatz genau diesen Knopf.
+	if not _arrival_note.is_empty() and _error.text == _arrival_note and _arrival_note.begins_with("Im Orbit angekommen"):
+		var ready_button: Button = _land if _land.visible else (_approach if _approach.visible and not _approach.disabled else null)
+		if ready_button != null:
+			_error.text = "Im Orbit angekommen: „%s“ drücken." % ready_button.text
+			_arrival_note = _error.text
 	# Im Rahmen nur, solange wirklich geladen wird (Anflug); kein Dauerhinweis neben "Anflug starten".
 	_boundary.visible = phase == "approach" if _framed else (_approach.visible or phase == "approach")
 	_error.visible = not _error.text.is_empty()
@@ -1537,6 +1548,29 @@ func _start_pending() -> void:
 		_open_orbit_on_arrival = false
 	_update_course(travel, String(travel.get("phase", "grounded")))
 
+## Usability M1 (A4): Hebt das Schiff von einem Ort ohne offenen Auftrag ab (Ort/Anflug -> Orbit), ist der Kurs zur Heimatbasis
+## vorgemerkt (nur Vorschau, wie ein Doppelklick auf die Heimatbasis; Esc verwirft ihn).
+func _maybe_preview_home_course(previous_phase: String, phase: String, travel: Dictionary, campaign: Dictionary) -> void:
+	if not home_course_wanted(previous_phase, phase, travel, campaign, _pending_jump.is_empty()):
+		return
+	_on_location_activated("homebase")
+	_auto_home_course = not _pending_jump.is_empty()
+
+
+## Reine Regel fuer den Heimkurs (pruefbar ohne Bildschirm).
+static func home_course_wanted(previous_phase: String, phase: String, travel: Dictionary, campaign: Dictionary, no_pending_course: bool) -> bool:
+	if phase != "orbit" or not previous_phase in ["surface", "approach"] or not no_pending_course:
+		return false
+	var selected := String(campaign.get("selected_location_id", ""))
+	if selected.is_empty() or selected == "homebase":
+		return false
+	for job: Variant in Dictionary(campaign.get("jobs", {})).values():
+		if job is Dictionary and String((job as Dictionary).get("location_id", "")) == selected and String((job as Dictionary).get("status", "")) in ["accepted", "active"]:
+			return false
+	var home_orbit := String(Dictionary(travel.get("location_orbits", {})).get("homebase", ""))
+	return not home_orbit.is_empty() and home_orbit != String(travel.get("orbit_id", ""))
+
+
 func _selected_wings() -> Array:
 	return _wing_panel.selected_wing_ids() if _wing_panel != null else []
 
@@ -1622,6 +1656,7 @@ func _update_course(travel: Dictionary, phase: String) -> void:
 	else:
 		_canvas.call("clear_preview_course")
 		_course_start_ok = true
+		_auto_home_course = false
 	_update_arrival(phase)
 	_update_reach_ring()
 
@@ -1866,5 +1901,5 @@ func get_ui_snapshot() -> Dictionary:
 ## Anzeigename eines Schiffs: Landefaehren (Typ dropship) sind die Entermesser; die Startkonfiguration nennt sie noch "Dropship N".
 static func craft_title(craft: Dictionary) -> String:
 	var shown := String(craft.get("display_name", craft.get("craft_id", "Schiff")))
-	if String(craft.get("craft_type", "dropship")) == "dropship" and shown.begins_with("Dropship"): shown = "Entermesser" + shown.trim_prefix("Dropship")
+	if String(craft.get("craft_type", "dropship")) == "dropship" and shown.begins_with("Dropship") and not shown.contains("Entermesser"): shown += " · Entermesser"  # A7: Rolle mit Nummer, dann Typ (wie frontier_ship_visuals)
 	return shown
