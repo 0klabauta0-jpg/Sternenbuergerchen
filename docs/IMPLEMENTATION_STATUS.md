@@ -12788,3 +12788,10 @@ Task `docs/tasks/HAUPTMENUE_LESBARKEIT_GEFECHT_FELD_2026_12_05.md`, Zweig `claud
 - Ersetzt im Abschnitt „Warp-Effekt nach Vorlage mit Bewegung“ die Angaben „klein, eng, knapper Bug, 120 px“: Die Hülle hat wieder die Proportion der Vorlage, etwa 0,7-fach gegenüber dem ersten Stand (`WARP_LENGTH_PER_RADIUS` 3,6). Das Schiff sitzt im vorderen Viertel, die Spitze knapp davor. Flackern unverändert.
 - Richtung: `route_screen_direction` nimmt zwei nahe Routenpunkte durch `map_to_screen` (mit Spreizung und Neigung). Warp und Schiffsmarke folgen damit der gezeichneten Kurslinie; vorher wich der Kurswinkel davon ab.
 - Prüfer: `review_warp_wake_verifier` 30/0, `star_map_o9_verifier` 222/0. Belege in `docs/art/warp_20261205/` erneuert.
+
+## L2: Zwei Flak-Landestellen in Hagel-Reichweite auf GM02 Relaisgrat (05.12.2026)
+- Generator `tools/build_ground_mission02.py --landing-sites`: Hagel rückt um (16,-1) Zellen aufs Plateau, 16 Deko-Props weichen, zwei Lichtungen und ein Felskamm (Ebene 4) entstehen. Straßen, Rampen, Decks und Einsatzziele bleiben.
+- Stelle 1 „Freifeld vor Hagel“ (96,83): offen, 13 Felder vor Hagel. Stelle 2 „Senke hinter dem Felskamm“ (108,99): 16 Felder, im Tiefflug zu 90 % verdeckt. Beide tragen den Feldmaßstabs-Rumpf und sind vom West-Deck zu Fuß erreichbar.
+- Ehrlich: Im Normalflug gibt es keine Gelände-Deckung (keine Sichtlinie im Pfad „normal“). Der Unterschied kommt dort von Entfernung, Richtung und Würfel. Feste Seeds: craft_a über die Batterie (SE) in Stelle 1 bricht ab (Rumpf 30 %), Stelle 2 landet normal aus allen Richtungen.
+- Prüfer: `gm02_flak_landing_sites_verifier` 13/0 (neu, 1 s), `air_defense_approach_landing_verifier` 26/0 (vorher 14/12), `approach_profile_flow_verifier` 40/0 (vorher 22/5), `air_arrival_circle_verifier` Teil 1–2b 160/0 (vorher 8 rot; Teil 3 läuft wie vorher über 280 s), `air_defense_approach_plan_verifier` 56/0 (vorher 55/1), `approach_profile_rules_verifier` 76/4 (vorher 73/7; Rest: (a) feste Prüfsummen „GM02 corner“).
+- Bildbeleg über `scripts/tests/gm02_flak_landing_sites_capture_probe.gd` (1920x1080). Task: `docs/tasks/LOBBY_LANDEPRUEFUNG_2026_12_05.md`, Abschnitt L2.
