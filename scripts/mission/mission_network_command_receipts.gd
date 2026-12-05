@@ -291,7 +291,8 @@ static func card_satisfies_pending(card: Dictionary, pending: Dictionary) -> boo
 			return String(card.get("state", "")).strip_edges().to_lower() != "waiting"
 		"return_dropship":
 			# Nur der Rueckweg bestaetigt die Rueckkehr; to_mission ist der Anflug (MP8).
-			return String(card.get("state", "")).strip_edges().to_lower() in ["to_fob", "to_homebase"]
+			# Ein gelandetes Schiff startet die Rueckkehr als outbound (Abflug vom Landeplatz).
+			return String(card.get("state", "")).strip_edges().to_lower() in ["outbound", "to_fob", "to_homebase"]
 	return false
 
 

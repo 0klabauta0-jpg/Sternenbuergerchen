@@ -56,6 +56,9 @@ func _run() -> void:
 	check(not RECEIPTS.card_satisfies_pending({"state":"to_mission"}, ret), "MP8 Anflug zum Einsatz bestaetigt keine Rueckkehr")
 	check(RECEIPTS.card_satisfies_pending({"state":"to_fob"}, ret), "MP8 to_fob bestaetigt die Rueckkehr")
 	check(RECEIPTS.card_satisfies_pending({"state":"TO_HOMEBASE"}, ret), "MP8 to_homebase bestaetigt die Rueckkehr")
+	# Ein gelandetes Schiff startet die Rueckkehr im Zustand outbound (Abflug vom Landeplatz).
+	check(RECEIPTS.card_satisfies_pending({"state":"outbound"}, ret), "Rueckkehr vom Landeplatz (outbound) wird bestaetigt")
+	check(not RECEIPTS.card_satisfies_pending({"state":"landed"}, ret), "gelandetes Schiff bestaetigt keine Rueckkehr")
 
 	print("=== MP_RECEIPTS_20261205: %d passed, %d failed ===" % [passed, failed])
 	quit(0 if failed == 0 else 1)

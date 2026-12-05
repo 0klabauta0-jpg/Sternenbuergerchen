@@ -75,6 +75,8 @@ var _local_reconnect_token: String = ""
 var _local_is_host: bool = false
 var _host_map_manifest: Dictionary = {}
 var _has_received_host_map_manifest: bool = false
+var _last_sent_map_state: String = ""
+const PEER_MAP_STATES: PackedStringArray = ["none", "known", "accepted", "rejected", "missing", "hash_mismatch", "too_large_for_transfer", "invalid_manifest"]
 var _map_transfer_state: Dictionary = {
 	"state": "none",
 	"requires_consent": false,
@@ -575,6 +577,7 @@ func request_update_player_setup(setup: Dictionary) -> void:
 		peer_data["requested_team_id"] = _normalize_team_slot(String(setup.get("team_slot", peer_data.get("requested_team_id", peer_data.get("team_id", client_team_id)))))
 		peer_data["roster_entry_path"] = String(setup.get("roster_path", peer_data.get("roster_entry_path", ""))).strip_edges()
 		peer_data["connection_mode"] = _normalize_connection_mode(String(setup.get("connection_mode", CONNECTION_MODE_LAN)))
+		peer_data["map_state"] = _peer_map_state_from_setup(setup)
 		if not reconnect_token.is_empty():
 			_reconnect_tokens_by_peer_id[peer_id] = reconnect_token
 	_peers_by_id[peer_id] = peer_data
@@ -613,6 +616,9 @@ func _receive_session_snapshot(snapshot: Dictionary) -> void:
 
 	if not _apply_authority_snapshot(snapshot):
 		return
+	# MP3: geaenderten Kartenzustand dem Host melden (nur in der Lobby).
+	if not _mission_started and _connection_state == STATE_JOINED and _has_active_peer() and String(_map_transfer_state.get("state", "")) != _last_sent_map_state:
+		request_update_player_setup.rpc_id(HOST_PEER_ID, _build_player_setup_request())
 	if _mission_started:
 		mission_assignments_changed.emit(Dictionary(snapshot.get("assignments", {})).duplicate(true))
 	_emit_snapshot()
@@ -905,7 +911,16 @@ func _build_player_setup_request() -> Dictionary:
 	_ensure_local_reconnect_token()
 	var setup: Dictionary = get_lobby_setup_snapshot()
 	setup["reconnect_token"] = _local_reconnect_token
+	# MP3: der Host zeigt beim Spieler an, warum er nicht bereit sein kann.
+	setup["map_state"] = String(_map_transfer_state.get("state", ""))
+	_last_sent_map_state = String(setup["map_state"])
 	return setup
+
+
+## Nur bekannte Kartenzustaende uebernehmen; alte Clients ohne Feld bleiben leer. Reine Anzeige beim Host.
+func _peer_map_state_from_setup(setup: Dictionary) -> String:
+	var state: String = String(setup.get("map_state", "")).strip_edges().to_lower()
+	return state if state in PEER_MAP_STATES else ""
 
 
 func _set_peer_ready(peer_id: int, ready: bool) -> void:

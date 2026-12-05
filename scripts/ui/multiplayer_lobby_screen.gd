@@ -1785,6 +1785,16 @@ func _refresh_settings_summary() -> void:
 	_settings_label.text = "FoW: %s" % String(snapshot.get("fog_of_war_mode", "known_terrain"))
 
 
+## MP3: Grund, warum ein Spieler nicht bereit sein kann (vom Client gemeldeter Kartenzustand).
+func _peer_map_hint(map_state: String) -> String:
+	match map_state:
+		"too_large_for_transfer":
+			return " | KARTE ZU GROSS"
+		"invalid_manifest":
+			return " | KARTENANGEBOT UNGUELTIG"
+	return ""
+
+
 func _build_lobby_role_readability_snapshot(snapshot: Dictionary) -> Dictionary:
 	var assignments: Dictionary = Dictionary(snapshot.get("assignments", {}))
 	var roles: Dictionary = Dictionary(assignments.get("peer_roles", {}))
@@ -1813,11 +1823,12 @@ func _build_lobby_role_readability_snapshot(snapshot: Dictionary) -> Dictionary:
 		if peer_id == local_peer_id:
 			local_role_label = role_label
 		var local_prefix: String = "DU | " if peer_id == local_peer_id else ""
-		peer_lines.append("%s%s | %s | %s" % [
+		peer_lines.append("%s%s | %s | %s%s" % [
 			local_prefix,
 			String(peer.get("display_name", "Player")).strip_edges(),
 			role_label,
 			"BEREIT" if bool(peer.get("ready", false)) else "NICHT BEREIT",
+			_peer_map_hint(String(peer.get("map_state", ""))),
 		])
 	if peers.is_empty():
 		peer_lines[0] = "EINSATZROLLEN | -"
