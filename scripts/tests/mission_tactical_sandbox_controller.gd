@@ -36081,11 +36081,16 @@ func _validate_campaign_field_lz(position: Vector2) -> Dictionary:
 		var layout = MASSIF_LAYOUT.for_registry(registry)
 		if layout != null and layout.land_at(cell) != 1:
 			return {"ok":false, "reason":"plateau_too_small", "message":"Plateau zu klein oder zu nah an der Kante – das Schiff braucht mehr Platz"}
-	if (checked.get("ok", false) and _requires_hex_deployment_owner()
-			and FIELD_LANDING.uses_field_body_scale(_get_active_mission_terrain_map_data_for_readability())):
+	# L3 (docs/tasks/LANDEN_KNOPF_L3_A6_2026_12_05.md): den ganzen Rumpf unter derselben Bedingung und an derselben Stelle
+	# pruefen wie der Anflug (_prepare_ground_ship_landing); vorher nur im Feldmassstab, Polisa fiel dadurch durch.
+	if checked.get("ok", false) and (_requires_hex_deployment_owner() or String(get_parent().get_meta("location_id", "")) == "polisa"):
 		var craft: Dictionary = _find_mission_dropship_card_entry(_cards.craft_id)
-		var site := _validate_ground_ship_pose(craft, checked.position, true)
-		if not site.ok:
+		var field_scale := FIELD_LANDING.uses_field_body_scale(_get_active_mission_terrain_map_data_for_readability())
+		var site := _validate_ground_ship_pose(craft, center if center is Vector2 else checked.position, field_scale)
+		# Bodenuhr mitten im Takt ist keine Ablehnung; das Absetzen prueft erneut.
+		if not site.ok and String(site.get("reason", "")) != "hex_clock_unsynced":
+			if String(site.get("message", "")).is_empty():
+				site["message"] = String(SHIP_LAND_REASON_TEXTS.get(String(site.get("reason", "")), "Hier passt das Schiff nicht hin"))
 			return site
 	return checked
 

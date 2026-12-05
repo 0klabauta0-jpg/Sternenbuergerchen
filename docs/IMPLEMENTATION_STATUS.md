@@ -12840,3 +12840,8 @@ Task `docs/tasks/HAUPTMENUE_LESBARKEIT_GEFECHT_FELD_2026_12_05.md`, Zweig `claud
 - Hilfekatalog samt Ladetipps deutsch (101 Einträge).
 - Prüfer (headless): `textreste_paket_c_verifier` 45/0 (rot 40/5). Vorbestehend rot mit gleichem Wert: `task_263` 4470/2, `task_265` 1300/2, `task_266` 545/4, `task_267` 14057/7, `star_map_o9_verifier` 3 FAIL, `usability_m1_paket_c` 38/2.
 - Offen: kein Bildbeleg; Rückfall auf die Kennung noch in `orbit_area_canvas.gd` und `location_presence_projection.gd`; englische Knopfnamen in `mission_command_hierarchy_contract.gd`. Task: `docs/tasks/USABILITY_M1_PAKET_C_2026_12_05.md` (Nachtrag).
+
+## Landen-Knopf: Rumpfprüfung beim Landezonen-Klick (05.12.2026)
+- L3: Der Landezonen-Klick prüft den ganzen Rumpf jetzt unter derselben Bedingung wie der Anflug. Vorher nur im Feldmaßstab; Polisa (Decks aus dem Stationslayout, keine `authored_landing_decks`) fiel durch. Stellen, an denen der Rumpf nicht passt, werden sofort mit HUD-Meldung abgelehnt.
+- A6 (26 s ohne „Landen“ auf Polisa) nicht nachgestellt: Die Karte ist 0,9 s nach dem Laden bereit, „Landen“ nach dem Deck-Klick sofort frei. Ohne vorheriges „Landezone wählen“ setzt ein Klick keine Zone; wahrscheinliche Ursache ist der fehlende Hinweisschritt (A6-Vorschlag), offen für den Playtest.
+- Prüfer (headless): `polisa_landen_knopf_l3_a6_verifier` 13/0 (rot 11/2), `einsatz_ausfuehren_rechtsklick_verifier` 43/0, `approach_profile_flow_verifier` 40/0. Task: `docs/tasks/LANDEN_KNOPF_L3_A6_2026_12_05.md`.
