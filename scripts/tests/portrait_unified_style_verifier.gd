@@ -100,6 +100,7 @@ func _run() -> void:
 	_check(preset_ids.size() == roster.size(), "Stammfiguren teilen kein Porträt (%d IDs für %d Figuren)" % [preset_ids.size(), roster.size()])
 	var campaign: Array = load("res://scripts/meta/campaign_start_configuration.gd").new().call("_initial_roster")
 	_check(String(campaign[0].portrait_id) == "char_portrait_049" and String(campaign[1].portrait_id) == "char_portrait_050", "neue Kampagne: Anja 049, Pilot 050")
+	_check(String(anja.get("callsign", "")) == "RotWolf" and String(campaign[0].get("callsign", "")) == "RotWolf", "Anja Voss trägt den Rufnamen RotWolf (Nutzerwahl 06.12.2026)")
 
 	var recruiter := {"unit_id": "recruiter", "skill_values": {"leadership": 0.6}, "communication_values": {"speech_quality": 0.6}}
 	var used := {"char_portrait_049": true, "char_portrait_050": true}

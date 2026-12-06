@@ -10,7 +10,7 @@ const FRIENDLY_ROSTER: Array = [
 		"display_name": "Anja Voss",
 		"portrait_id": "char_portrait_049",
 		"portrait_path": "res://Assets/curated/portraits/frontier_20261206/portraits/char_portrait_049.tres",
-		"callsign": "ROOK",
+		"callsign": "RotWolf",
 		"role_name": "Field Captain",
 		"specialty_text": "Small-unit command and breach timing",
 		"homeworld": "Bastion-7",

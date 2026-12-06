@@ -62,7 +62,7 @@ Alle Anzeigen (Leute & Material, Charakterblatt, Kompaktkarte, Heimat/FOB, Intro
 Neuer Verifier `scripts/tests/portrait_unified_style_verifier.gd` plus bestehende Porträt-Verifier (Katalog, Roster, Rekrutierung).
 
 ## Ergebnis der Prüfung
-- Grün: `portrait_unified_style_verifier` 16/0, `review_completion_graphics_fixes` 501/0 (Erwartung 46 → 54 Einträge), `personnel_preview_start_figures_verifier` 14/0, `polisa_recruit_offer_verifier`, `polisa_recruit_view_verifier`, `polisa_recruit_integration_verifier` und `polisa_recruit_controller_verifier`.
+- Grün: `portrait_unified_style_verifier` 17/0, `review_completion_graphics_fixes` 501/0 (Erwartung 46 → 54 Einträge), `personnel_preview_start_figures_verifier` 14/0, `polisa_recruit_offer_verifier`, `polisa_recruit_view_verifier`, `polisa_recruit_integration_verifier` und `polisa_recruit_controller_verifier`.
 - Vorbestehend rot, auf `main` identisch nachgeprüft:
   - `character_identity_consistency_verifier` 149/3: die Profilsignatur der eingefrorenen Seeds weicht ab, die Porträtprüfungen darin sind grün.
   - `side_jobs_campaign_flow_verifier` 64/1 (`checkpoint_changed`).
@@ -71,6 +71,6 @@ Neuer Verifier `scripts/tests/portrait_unified_style_verifier.gd` plus bestehend
   - Die Unterschiede bei Symbolen und Schrift im Nachher-Bild entstehen durch den vollständigen eigenen Import; der geliehene Cache hatte keine SVGs. Sie gehören nicht zu dieser Änderung.
 
 ## Risiken / offene Punkte
-- Anjas Gamer-Rufname: Vorschläge „Rotfuchs“, „Respawn“, „Kupferkatze“; Björn wählt. Ihr bisheriges Rufzeichen im Preset ist `ROOK`.
+- Anjas Gamer-Rufname: Björn hat „RotWolf“ gewählt (vorgeschlagen waren „Rotfuchs“, „Respawn“, „Kupferkatze“). Er ersetzt das Rufzeichen `ROOK` im Preset und gilt auch in der neuen Kampagne; der Verifier prüft ihn.
 - Bildgenerierung läuft über Codex/ChatGPT-Kontingent; Ergebnis nicht deterministisch, ggf. Wiederholung.
 - Bestehende Spielstände mit alten Pfaden: laut Projektregel werden alte Stände verworfen.
