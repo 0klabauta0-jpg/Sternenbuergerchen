@@ -1,5 +1,21 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-06 – Schatten mit Tiefe im Aschental
+
+[Task](tasks/SCHATTEN_TIEFE_2026_12_06.md).
+
+Die Einsatzkarte „Satellitenbergung“ hatte schon vier Kaskaden mit fester Reichweite 215. Der Normalversatz 2,0 hob die Schatten aber vom Fuß der Modelle ab, und die Klippenwände warfen keinen Schatten.
+
+Umsetzung:
+
+- Sonne im Referenzzweig: Versatz 0,03, Normalversatz 0,6, weiche Kaskadenübergänge. Reichweite, Kaskadenzahl und Deckkraft bleiben.
+- Die Klippenwände des Referenzgeländes werfen Schatten. Talboden und Horizont bleiben ohne.
+- Probe-Fund: `_ensure_nodes` setzt die Sonne mehrmals je Bild neu. Lichtvarianten von außen blieben deshalb bisher wirkungslos.
+
+Prüfung: `schatten_tiefe_verifier` 14/0, `shadow_distance_steps_verifier` 35/0, `darstellung_rand_verifier` (aschental) 8/0. Bilder vorher/nachher bei Größe 34 und 80. GPU p50 +0,03–0,1 ms.
+
+Offen: fester Schattenbereich im Frontier-Pfad anderer Einsatzkarten, Schattenmaske aus der Höhenkarte.
+
 ## 2026-12-06 – HUD-Durchgang im Einsatz günstiger; „Alle Trupps“ mit einem Stil-Besitzer
 
 [Task](tasks/HUD_DURCHGANG_KOSTEN_2026_12_06.md).

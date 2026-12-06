@@ -316,6 +316,131 @@ func _apply_shadow_variant(view: Node, variant: String) -> void:
 	print("ZOOM_VARIANT %s shadow=%s mode=%d dist=%.0f size=%.1f" % [variant, str(_timing_light.shadow_enabled), _timing_light.directional_shadow_mode, _timing_light.directional_shadow_max_distance, float(view.call("get_camera_size"))])
 
 
+## ---- Schatten mit Tiefe (SB_ZOOM_SCHATTEN=1, Task SCHATTEN_TIEFE_2026_12_06): wer wirft Schatten, Bild an/aus.
+func _schatten_census(view: Node) -> void:
+	var world_root := view.get("_world_root") as Node
+	var groups := {}
+	for node in world_root.find_children("*", "GeometryInstance3D", true, false):
+		var gi := node as GeometryInstance3D
+		if not gi.is_visible_in_tree():
+			continue
+		var key := String(gi.name).rstrip("0123456789_").left(28)
+		var parent_name := String(gi.get_parent().name).rstrip("0123456789_").left(20) if gi.get_parent() != null else ""
+		key = "%s<%s" % [key, parent_name]
+		var entry: Array = groups.get(key, [0, 0, 0, 0])
+		entry[gi.cast_shadow] += 1
+		groups[key] = entry
+	var keys := groups.keys()
+	keys.sort_custom(func(a, b): return Array(groups[a])[1] + Array(groups[a])[3] > Array(groups[b])[1] + Array(groups[b])[3])
+	var lines := []
+	for key in keys.slice(0, 30):
+		var e: Array = groups[key]
+		lines.append("%s aus=%d an=%d zwei=%d nur=%d" % [key, e[0], e[1], e[2], e[3]])
+	print("SCHATTEN_WERFER ", " | ".join(lines))
+	var off_lines := []
+	for key in keys:
+		var e: Array = groups[key]
+		if int(e[0]) > 0:
+			off_lines.append("%s aus=%d an=%d" % [key, e[0], e[1]])
+	print("SCHATTEN_NICHTWERFER ", " | ".join(off_lines))
+
+
+func _schatten_run(view: Node) -> void:
+	var world_root := view.get("_world_root") as Node
+	var light := world_root.get_node_or_null(String(view.get("LIGHT_NAME"))) as DirectionalLight3D
+	var start_focus: Vector2 = view.get("_focus_grid_position")
+	for size in [34.0, 80.0]:
+		view.set("_camera_size", size)
+		view.set("_focus_grid_position", start_focus)
+		view.call("_update_camera_transform")
+		await create_timer(3.0).timeout
+		await _wait_fow_settled(view)
+		print("SCHATTEN_LICHT size=%.0f mode=%d dist=%.0f blend=%s opacity=%.2f blur=%.2f bias=%.2f nbias=%.2f pancake=%.1f fade=%.2f splits=%.2f/%.2f/%.2f" % [size, light.directional_shadow_mode, light.directional_shadow_max_distance, str(light.directional_shadow_blend_splits), light.shadow_opacity, light.shadow_blur, light.shadow_bias, light.shadow_normal_bias, light.directional_shadow_pancake_size, light.directional_shadow_fade_start, light.directional_shadow_split_1, light.directional_shadow_split_2, light.directional_shadow_split_3])
+		var cam := view.get("_camera") as Camera3D
+		var focus3: Vector3 = view.call("_grid_to_3d_position", Vector2(view.get("_focus_grid_position")), 0.0)
+		var fwd := -cam.global_transform.basis.z
+		var to_focus := focus3 - cam.global_position
+		var depths := []
+		for y in [0.05, 0.25, 0.5, 0.75, 0.95]:
+			var o := cam.project_ray_origin(Vector2(960, 1080 * y))
+			var d := cam.project_ray_normal(Vector2(960, 1080 * y))
+			if absf(d.y) > 0.001:
+				var hit := o + d * ((focus3.y - o.y) / d.y)
+				depths.append("%.2f:%.1f" % [y, (hit - cam.global_position).dot(fwd)])
+		print("SCHATTEN_KAMERA size=%.0f proj=%d near=%.1f far=%.1f cam=%s focus_tiefe=%.1f focus_abstand=%.1f bodentiefe(y:tiefe)=%s" % [size, cam.projection, cam.near, cam.far, str(cam.global_position), to_focus.dot(fwd), to_focus.length(), " ".join(depths)])
+		if size == 34.0:
+			_schatten_census(view)
+		await _shot("schatten_ist_%d" % int(size))
+		if OS.get_environment("SB_SCHATTEN_VARIANTEN") == "1" and size == 34.0:
+			var keep := {"e": light.light_energy, "nb": light.shadow_normal_bias, "b": light.shadow_bias, "d": light.directional_shadow_max_distance, "m": light.directional_shadow_mode, "p": light.directional_shadow_pancake_size, "s1": light.directional_shadow_split_1, "s2": light.directional_shadow_split_2, "s3": light.directional_shadow_split_3}
+			var ground_layers := {}
+			for node in world_root.find_children("*", "GeometryInstance3D", true, false):
+				var gi := node as GeometryInstance3D
+				if gi.is_visible_in_tree():
+					ground_layers[gi.layers] = int(ground_layers.get(gi.layers, 0)) + 1
+			for node in root.find_children("*", "Light3D", true, false):
+				var l := node as Light3D
+				print("SCHATTEN_LICHTER %s %s vp=%s sichtbar=%s energie=%.2f schatten=%s welt=%s" % [l.get_path(), l.get_class(), l.get_viewport().get_path(), str(l.is_visible_in_tree()), l.light_energy, str(l.shadow_enabled), str(l.get_world_3d().get_instance_id())])
+			var cam2 := view.get("_camera") as Camera3D
+			print("SCHATTEN_KAMERA_WELT vp=%s welt=%s aktuell=%s" % [cam2.get_viewport().get_path(), str(cam2.get_world_3d().get_instance_id()), str(cam2.current)])
+			print("SCHATTEN_MASKEN licht_cull=%d caster=%d sky_mode=%d sichtbar=%s energie=%.2f kamera_cull=%d schichten=%s atlas=%d sub_atlas=%d" % [light.light_cull_mask, light.shadow_caster_mask, int(light.sky_mode), str(light.is_visible_in_tree()), light.light_energy, cam2.cull_mask, str(ground_layers), int(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/size", -1)), (view.get("_subviewport") as SubViewport).positional_shadow_atlas_size])
+			var sub := view.get("_subviewport") as SubViewport
+			# _ensure_nodes setzt das Licht mehrmals je Bild neu (_apply_editor_light_settings): Varianten kurz vor dem Zeichnen setzen.
+			var variants := {
+				"aus": {"shadow_enabled": false},
+				"kand_a": {"shadow_normal_bias": 0.6, "shadow_bias": 0.03},
+				"kand_b": {"shadow_normal_bias": 0.6, "shadow_bias": 0.03, "directional_shadow_blend_splits": true},
+				"kand_c": {"shadow_normal_bias": 0.8, "shadow_bias": 0.05, "directional_shadow_blend_splits": true, "directional_shadow_split_1": 0.08, "directional_shadow_split_2": 0.22, "directional_shadow_split_3": 0.5},
+				"kand_b_waende": {"shadow_normal_bias": 0.6, "shadow_bias": 0.03, "directional_shadow_blend_splits": true, "_waende": true},
+			}
+			var current := {"v": {}}
+			var hook := func() -> void:
+				var v: Dictionary = current.v
+				for k in v:
+					if not String(k).begins_with("_"):
+						light.set(k, v[k])
+			RenderingServer.frame_pre_draw.connect(hook)
+			var walls_on: Array = []
+			for name in variants:
+				current.v = variants[name]
+				if Dictionary(variants[name]).has("_waende"):
+					for node in world_root.find_children("*", "GeometryInstance3D", true, false):
+						var gi := node as GeometryInstance3D
+						if gi.is_visible_in_tree() and gi.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF and not (gi is MeshInstance3D and gi.material_override is ShaderMaterial and String((gi.material_override as ShaderMaterial).shader.code).contains("unshaded")):
+							walls_on.append(gi)
+							gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+					print("SCHATTEN_WAENDE an=%d" % walls_on.size())
+				await create_timer(0.6).timeout
+				await _shot("schatten_var_%s" % name)
+				if not walls_on.is_empty():
+					view.set("_camera_size", 80.0)
+					view.call("_update_camera_transform")
+					await create_timer(2.0).timeout
+					await _shot("schatten_var_%s_80" % name)
+					for gi in walls_on: gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					view.set("_camera_size", 34.0)
+					view.call("_update_camera_transform")
+					await create_timer(2.0).timeout
+					walls_on.clear()
+				elif name == "kand_b" or name == "kand_c":
+					view.set("_camera_size", 80.0)
+					view.call("_update_camera_transform")
+					await create_timer(2.0).timeout
+					await _shot("schatten_var_%s_80" % name)
+					view.set("_camera_size", 34.0)
+					view.call("_update_camera_transform")
+					await create_timer(2.0).timeout
+			current.v = {}
+			RenderingServer.frame_pre_draw.disconnect(hook)
+			await create_timer(0.4).timeout
+		var off := func() -> void: light.shadow_enabled = false
+		RenderingServer.frame_pre_draw.connect(off)
+		await create_timer(0.6).timeout
+		await _shot("schatten_aus_%d" % int(size))
+		RenderingServer.frame_pre_draw.disconnect(off)
+		await create_timer(0.4).timeout
+
+
 func _timing_run(view: Node) -> void:
 	var sub := view.get("_subviewport") as SubViewport
 	if sub != null:
@@ -861,6 +986,10 @@ func _run() -> void:
 		return
 	if OS.get_environment("SB_ZOOM_NEBEL") == "1":
 		await _nebel_run(view)
+		await _end()
+		return
+	if OS.get_environment("SB_ZOOM_SCHATTEN") == "1":
+		await _schatten_run(view)
 		await _end()
 		return
 	if OS.get_environment("SB_ZOOM_TIMING") == "1":

@@ -32,6 +32,12 @@ const REFERENCE_OVERVIEW_GRID = preload("res://shaders/terrain/aschental_referen
 const REFERENCE_APRON_PATH := "res://art/aschental_reference/apron.scn"
 const REFERENCE_DETAILS_PATH := "res://art/aschental_reference/details.scn"
 const REFERENCE_ENVIRONMENT_PATH := "res://art/aschental_reference/environment.tres"
+## Schatten mit Tiefe (06.12.2026, docs/tasks/SCHATTEN_TIEFE_2026_12_06.md): Referenzgelaende mit vier Kaskaden fester
+## Reichweite. Kleinere Versaetze, damit Schatten am Fuss von Schiff, Gebaeuden und Kisten ansetzen (2,0 hob sie ab),
+## weiche Kaskadenuebergaenge und Schattenwurf der Klippenwaende auf die tieferen Terrassen.
+const REFERENCE_SHADOW_BIAS := 0.03
+const REFERENCE_SHADOW_NORMAL_BIAS := 0.6
+const REFERENCE_CLIFF_PIECE_NAME := "Klippen"
 const FRONTIER_ROAD_DECK_SCRIPT: GDScript = preload("res://scripts/terrain/frontier_road_deck.gd")
 const CLIFF_DETAIL_MAX_TILES: int = 20000
 const FRONTIER_REFERENCE_DRESSING_SCRIPT: GDScript = preload("res://scripts/terrain/frontier_reference_dressing.gd")
@@ -5099,8 +5105,10 @@ func _apply_editor_light_settings() -> void:
 		light.shadow_blur = 1.0
 		light.directional_shadow_max_distance = 185.0 * _reference_environment_scale
 		light.directional_shadow_fade_start = 0.8
-		light.directional_shadow_blend_splits = false
+		light.directional_shadow_blend_splits = true
 		light.directional_shadow_pancake_size = 20.0 * _reference_environment_scale
+		light.shadow_bias = REFERENCE_SHADOW_BIAS
+		light.shadow_normal_bias = REFERENCE_SHADOW_NORMAL_BIAS
 		return
 	if _frontier_art_enabled:
 		_frontier_art_profile.apply_light(light)
@@ -5301,6 +5309,9 @@ func _add_reference_landscape() -> void:
 	for piece in landscape.get_children():
 		if piece is MeshInstance3D:
 			_reference_surfaces.append(piece)
+			# Die Originalszene liefert alle Flaechen ohne Schattenwurf; die Klippenwaende geben der Karte so ihre Tiefe.
+			if String(piece.name) == REFERENCE_CLIFF_PIECE_NAME:
+				(piece as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	_reference_overview_grid = ShaderMaterial.new()
 	_reference_overview_grid.shader = REFERENCE_OVERVIEW_GRID
 	_reference_overview_grid.set_shader_parameter("cell_size", cell_size)
