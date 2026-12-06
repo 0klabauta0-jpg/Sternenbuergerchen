@@ -1,5 +1,9 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-06 – UI-Baukasten „Panzerplatte“, Paket 2a: Sternkarte
+
+Systembaum, Zielfeld und Schiffsspalte tragen eine durchscheinende Spaltenplatte (Grund 60 % deckend wie bisher, Stahlkante, zwei Schrauben); die gewählte Baumzeile hat Ockerkante und Marke im linken Band. Kartenknöpfe und „Gesamtansicht“ sind Metallknöpfe, Filter-Chips Umschaltplatten (aus gedämpft, an hell mit Leuchtstreifen). Die Streifen Hilfe und Treibstoff & Reichweite sind Kitfenster mit Lämpchen. Karte, Leiste links und Hinweiskarte bleiben unverändert. Später gebaute Knoten kleidet die Sternkarte gesammelt über `SceneTree.node_added` nach, ohne Abfrage pro Frame. Prüfer: `ui_kit_sternkarte_verifier` 19/0 (neu, unter anderem 28 sichtbare Elemente an Lage und Größe gleich mit und ohne Kit); `star_map_o9_verifier` 222/0 (die vier Stilprüfungen für Spalten und Chips prüfen bei aktivem Kit die Kit-Entsprechung). `star_map_camera` 29/0, `starmap_course_preview` 85/0, `starmap_site_double_click` 50/0, `starmap_home_marker` 20/0, `starmap_approach_feedback` 18/0, `starmap_background` 7/0 und `space_wing_checkpoint` bestanden. `star_map_ui_verifier` 146/1 und `starmap_smart_mobile_verifier` 145/1 (isolierter user-Ordner) scheitern beide nur an „actual historical campaign definitions still restore“, ebenso mit abgeschaltetem Kit, also vorbestehend. Bildbeleg 1920×1080 vorher/nachher aus `ui_kit_sternkarte_capture_probe`. [Task](tasks/UI_BAUKASTEN_2026_12_06.md).
+
 ## 2026-12-06 – Zoomgrenze im Einsatz einstellbar, F3 als Aktion
 
 Nutzerwunsch: Die Zoomgrenze soll sich in den Einstellungen wählen lassen.

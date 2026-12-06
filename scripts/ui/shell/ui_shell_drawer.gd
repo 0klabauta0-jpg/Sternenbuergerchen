@@ -36,7 +36,7 @@ const DEVICE_CLOSE: int = UiTokens.H_COMPACT
 ## Paket 1: alle Streifenfenster der Basis (Werkstatt, Bauen, RRR-Service, Flugdeck, Datenterminal, Aufbau & Einkauf,
 ## Nachtrag Leute & Material "people"); Sternkarte/Polisa in Paket 2.
 ## Innenabstaende und Groessen bleiben gleich (UiKit uebernimmt die Content-Margins).
-const KIT_WINDOW_IDS: PackedStringArray = ["workshop", "build", "service", "mission", "data", "shop", "people"]
+const KIT_WINDOW_IDS: PackedStringArray = ["workshop", "build", "service", "mission", "data", "shop", "people", "help", "fuel"]
 ## Lämpchen im Kopf der Kit-Fenster: Geraet an (gruen), Bereitschaft (ocker), dritte Leuchte aus. Reine Anzeige, kein Spielzustand.
 const KIT_LAMPS: Array = ["gruen", "ocker", "aus"]
 

@@ -467,6 +467,8 @@ func _show_tab_pressed(id: String, pressed: bool) -> void:
 		else:
 			button.remove_theme_stylebox_override("normal")
 			button.remove_theme_stylebox_override("hover")
+			# Sternkarte mit UI-Baukasten: losgelassenen Reiter wieder in die Panzerplatte kleiden.
+			UiKit.refresh_if_active(button)
 
 func cancel_modal_input() -> void:
 	_show_tab_pressed(_drag_wing, false)

@@ -8,6 +8,7 @@ var failed := 0
 const KIT_PATH: String = "res://scripts/ui/kit/ui_kit.gd"
 const REQUIRED: Array = [
 	["panel", "KitWindow"], ["panel", "KitScreen"], ["panel", "KitCard"], ["panel", "KitCardSelectable"], ["panel", "KitCardSelected"],
+	["panel", "KitColumn"], ["panel", "KitRowSelected"],
 	["normal", "Button"], ["hover", "Button"], ["pressed", "Button"], ["disabled", "Button"], ["focus", "Button"],
 	["normal", "KitPrimaryButton"], ["hover", "KitPrimaryButton"], ["pressed", "KitPrimaryButton"], ["disabled", "KitPrimaryButton"],
 	["pressed", "KitToggleButton"], ["hover_pressed", "KitToggleButton"],

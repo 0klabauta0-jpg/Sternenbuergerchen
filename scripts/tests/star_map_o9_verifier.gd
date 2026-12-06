@@ -198,9 +198,16 @@ func _frame_checks() -> void:
 	_check(free.size.x >= 760.0, "Sternkarte nutzt bei 1280 die zusätzliche Breite (%s)" % str(free))
 	_check(band_rect.position.y >= free.end.y and band_rect.end.y <= 720.0, "Schiff und Kurs liegen im unteren Band (%s)" % str(band_rect))
 	var tree_box: StyleBox = (view.get("_navigation") as Control).get_theme_stylebox("panel")
-	_check(tree_box is StyleBoxFlat and (tree_box as StyleBoxFlat).bg_color.a <= 0.6 and (tree_box as StyleBoxFlat).border_width_left == 0, "Systembaum: durchscheinende Spalte (Alpha <= 0,6) ohne Rand")
+	# UI-Baukasten (Paket 2a): Spalten als Panzerplatte mit Stahlkante; Grund weiterhin hoechstens 60 % deckend.
+	if UiKit.is_active(view.get("_navigation")):
+		_check(_kit_column_ok(tree_box), "Systembaum: durchscheinende Kitspalte (Grund-Alpha <= 0,6)")
+	else:
+		_check(tree_box is StyleBoxFlat and (tree_box as StyleBoxFlat).bg_color.a <= 0.6 and (tree_box as StyleBoxFlat).border_width_left == 0, "Systembaum: durchscheinende Spalte (Alpha <= 0,6) ohne Rand")
 	var details_box: StyleBox = (view.get("_details") as Control).get_theme_stylebox("panel")
-	_check(details_box is StyleBoxFlat and (details_box as StyleBoxFlat).bg_color.a <= 0.601,"Zielkarte rechts durchscheinend (Alpha <= 0,6)")
+	if UiKit.is_active(view.get("_details")):
+		_check(_kit_column_ok(details_box), "Zielkarte durchscheinende Kitspalte (Grund-Alpha <= 0,6)")
+	else:
+		_check(details_box is StyleBoxFlat and (details_box as StyleBoxFlat).bg_color.a <= 0.601,"Zielkarte rechts durchscheinend (Alpha <= 0,6)")
 	_check(int((view.get("_navigation") as Tree).get_theme_constant("draw_guides")) == 0, "Systembaum: keine Linie unter jeder Zeile")
 	var old_title: Node = view.find_child("CloseStarMap", true, false)
 	_check(old_title != null and not (old_title as Control).is_visible_in_tree(), "Alter Kopf-Knopf CloseStarMap bleibt als Knoten, ist im Rahmen unsichtbar")
@@ -507,10 +514,15 @@ func _filter_checks() -> void:
 	_check(bool(Dictionary(view.call("get_reach_ring")).get("visible", false)), "Filter Erreichbar zeigt den Ring")
 	var chip := view.find_child("MapFilter_reach", true, false) as Button
 	_check(chip.button_pressed and chip.icon == ICONS.get_icon("haken"), "Filter-Chip Ein: gedrueckt mit Haken-Zeichen")
-	var on_box := chip.get_theme_stylebox("pressed") as StyleBoxFlat
-	var off_box := chip.get_theme_stylebox("normal") as StyleBoxFlat
-	_check(on_box != null and on_box.border_color.is_equal_approx(UiTokens.AMBER) and on_box.border_width_left >= 1 and on_box.bg_color.is_equal_approx(UiTokens.SURFACE_3), "Filter-Chip Ein: SURFACE_3 mit Amber-Rand")
-	_check(off_box != null and off_box.border_width_left >= 1 and off_box.border_color.is_equal_approx(UiTokens.LINE), "Filter-Chip Aus: Rand LINE (anklickbar)")
+	if UiKit.is_active(chip):
+		# UI-Baukasten: Ein = Umschaltplatte mit Leuchtstreifen, Aus = erhabene Metallplatte (anklickbar).
+		_check(_kit_file(chip.get_theme_stylebox("pressed")) == "knopf_aktiv.svg", "Filter-Chip Ein: Kit-Umschaltplatte mit Leuchtstreifen")
+		_check(_kit_file(chip.get_theme_stylebox("normal")) == "knopf_normal.svg", "Filter-Chip Aus: Kit-Metallplatte (anklickbar)")
+	else:
+		var on_box := chip.get_theme_stylebox("pressed") as StyleBoxFlat
+		var off_box := chip.get_theme_stylebox("normal") as StyleBoxFlat
+		_check(on_box != null and on_box.border_color.is_equal_approx(UiTokens.AMBER) and on_box.border_width_left >= 1 and on_box.bg_color.is_equal_approx(UiTokens.SURFACE_3), "Filter-Chip Ein: SURFACE_3 mit Amber-Rand")
+		_check(off_box != null and off_box.border_width_left >= 1 and off_box.border_color.is_equal_approx(UiTokens.LINE), "Filter-Chip Aus: Rand LINE (anklickbar)")
 	view.call("set_map_filter", "reach", false)
 	await _frames(2)
 	_check(Array(canvas.call("get_filters")).is_empty(), "Alle Filter aus")
@@ -874,3 +886,16 @@ func _embedded_checks() -> void:
 	_check(not bool(embedded.call("is_framed")) and embedded.find_child("NavigationColumn", true, false) == null, "Eingebettete Karte bleibt ohne Rahmen")
 	host.queue_free()
 	await process_frame
+
+
+func _kit_file(box: StyleBox) -> String:
+	var texture_box := box as StyleBoxTexture
+	return texture_box.texture.resource_path.get_file() if texture_box != null and texture_box.texture != null else ""
+
+
+## Kitspalte: spalte.svg, Grund in der Mitte hoechstens 60 % deckend (Sterne und Bahnen bleiben sichtbar, O9 Korrektur 4).
+func _kit_column_ok(box: StyleBox) -> bool:
+	if _kit_file(box) != "spalte.svg":
+		return false
+	var image: Image = (box as StyleBoxTexture).texture.get_image()
+	return image != null and image.get_pixel(image.get_width() / 2, image.get_height() / 2).a <= 0.61

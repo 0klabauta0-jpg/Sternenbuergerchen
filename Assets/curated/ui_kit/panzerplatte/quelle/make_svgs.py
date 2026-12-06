@@ -86,6 +86,15 @@ write("karte_gewaehlt.svg", svg(48, 48, f'<polygon points="{cut(.75, .75, 46.5, 
                                  f'<rect x="31" y="7" width="11" height="6" rx="2" fill="{OK}" fill-opacity=".35"/>'
                                  f'<rect x="32" y="8.5" width="9" height="3" rx="1" fill="{OK}"/>'))
 
+# ---------- Spalte ueber der Sternkarte: 48 x 48, durchscheinend (Sterne bleiben sichtbar), Stahlkante, zwei Schrauben ----------
+write("spalte.svg", svg(48, 48, f'<polygon points="{cut(.75, .75, 46.5, 46.5, br=8)}" fill="#0e1416" fill-opacity=".6" stroke="#3a4a50" stroke-width="1.5"/>'
+                            f'<polyline points="1.5,40 1.5,1.5 46.5,1.5" fill="none" stroke="{HL}" stroke-opacity=".22"/>'
+                            + screw(6, 6, 2) + screw(42, 6, 2)))
+
+# ---------- Gewaehlte Baumzeile: 48 x 32, Ockerkante, Marke im linken Band (rechts bleibt Platz fuer Zeichen) ----------
+write("zeile_gewaehlt.svg", svg(48, 32, f'<polygon points="{cut(.75, .75, 46.5, 30.5, br=6)}" fill="#1d2a2f" fill-opacity=".85" stroke="{OK}" stroke-width="1.5"/>'
+                                    f'<rect x="3" y="8" width="3" height="16" rx="1" fill="{OK}"/>'))
+
 
 # ---------- Knoepfe: 64 x 38 ----------
 def plate(w, h, fill, hl=HL, hl_op=".38", c=5):

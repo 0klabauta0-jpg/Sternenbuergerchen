@@ -11,7 +11,7 @@ extends RefCounted
 ## tauscht diese Overrides einmalig gegen die Kit-Fassungen und merkt sich die Originale; apply(root, false) stellt sie wieder her.
 ## Die Innenabstaende (content margins) der Originale bleiben dabei erhalten: Mindestgroessen und Rects aendern sich nicht.
 ## Nicht pro Frame rufen: einmal beim Oeffnen und nach einem Stilwechsel des Besitzers (refresh_if_active).
-## Rollen: Meta "ui_kit_role" am Knoten ("window", "title", "screen"), sonst aus Knotentyp und Originalstil abgeleitet.
+## Rollen: Meta "ui_kit_role" am Knoten ("window", "title", "screen", "column", "tree"), sonst aus Knotentyp und Originalstil abgeleitet.
 
 const THEME_PATH: String = "res://Assets/curated/ui_kit/panzerplatte/panzerplatte_theme.tres"
 const TEX_DIR: String = "res://Assets/curated/ui_kit/panzerplatte/"
@@ -34,7 +34,7 @@ const LAMP_COLORS: Dictionary = {"gruen": Color("8be07a"), "ocker": Color("f4bf6
 ## Typen im Theme (Variationen) und ihre Grundtypen.
 const VARIATIONS: Dictionary = {
 	"KitWindow": "PanelContainer", "KitScreen": "PanelContainer",
-	"KitCard": "PanelContainer", "KitCardSelectable": "PanelContainer", "KitCardSelected": "PanelContainer",
+	"KitCard": "PanelContainer", "KitColumn": "PanelContainer", "KitRowSelected": "PanelContainer", "KitCardSelectable": "PanelContainer", "KitCardSelected": "PanelContainer",
 	"KitPrimaryButton": "Button", "KitToggleButton": "Button", "KitTab": "Button",
 	"KitLampSlot": "PanelContainer", "KitLampGruen": "Panel", "KitLampOcker": "Panel", "KitLampCyan": "Panel", "KitLampAus": "Panel",
 }
@@ -108,6 +108,9 @@ static func build_theme() -> Theme:
 	theme.set_stylebox("panel", "KitCard", _box("karte.svg", Vector4(10, 10, 10, 10), pad12))
 	theme.set_stylebox("panel", "KitCardSelectable", _box("karte_waehlbar.svg", Vector4(10, 10, 10, 10), pad12))
 	theme.set_stylebox("panel", "KitCardSelected", _box("karte_gewaehlt.svg", Vector4(10, 14, 14, 10), pad12))
+	# Spalte ueber einer Karte (Sternkarte): durchscheinende Platte mit Stahlkante, die Sterne bleiben sichtbar.
+	theme.set_stylebox("panel", "KitColumn", _box("spalte.svg", Vector4(10, 10, 10, 10), pad12))
+	theme.set_stylebox("panel", "KitRowSelected", _box("zeile_gewaehlt.svg", Vector4(10, 9, 8, 9), Vector4(4, 0, 4, 0)))
 	# Knoepfe: erhabene Platte; "pressed" ist der Druck, die Umschaltvariante zeigt "aktiv" mit Leuchtstreifen.
 	var btn_tex := Vector4(8, 8, 8, 8)
 	var btn_pad := Vector4(12, 4, 12, 4)
@@ -352,14 +355,28 @@ static func _skin(control: Control, theme: Theme) -> void:
 			elif original != null and original.border_width_left == 1:
 				variant = "KitCardSelectable"
 			_set_box(control, "panel", theme.get_stylebox("panel", variant))
+		"column":
+			_set_box(control, "panel", theme.get_stylebox("panel", "KitColumn"))
+		"tree":
+			# Baum als Spalte; gewaehlte Zeile mit Ockerkante und Marke im linken Band.
+			_set_box(control, "panel", theme.get_stylebox("panel", "KitColumn"))
+			for item: String in ["selected", "selected_focus", "hovered_selected", "hovered_selected_focus"]:
+				if control.has_theme_stylebox_override(item):
+					_set_box(control, item, theme.get_stylebox("panel", "KitRowSelected"))
 		"button", "primary", "tab":
 			var type_name: String = {"button": "Button", "primary": "KitPrimaryButton", "tab": "KitTab"}[_role(control)]
+			# Umschaltknoepfe (Filter-Chips): eingeschaltet die Platte mit Leuchtstreifen statt des Drucks.
+			var toggle: bool = type_name == "Button" and (control as Button).toggle_mode
 			for item: String in BUTTON_ITEMS:
 				if item == "focus" or control.has_theme_stylebox_override(item) or theme.has_stylebox(item, type_name):
 					var kit: StyleBox = theme.get_stylebox(item, type_name) if theme.has_stylebox(item, type_name) else theme.get_stylebox(item, "Button")
+					if toggle and theme.has_stylebox(item, "KitToggleButton"):
+						kit = theme.get_stylebox(item, "KitToggleButton")
 					_set_box(control, item, kit)
 			for color_name: String in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color", "font_disabled_color"]:
 				var kit_color: Color = theme.get_color(color_name, type_name) if theme.has_color(color_name, type_name) else theme.get_color(color_name, "Button")
+				if toggle and color_name in ["font_color", "font_hover_color"]:
+					kit_color = TEXT_MUTED
 				if control.has_theme_color_override(color_name) or control.has_meta(META_ORIG):
 					_set_color(control, color_name, kit_color)
 		"field":
