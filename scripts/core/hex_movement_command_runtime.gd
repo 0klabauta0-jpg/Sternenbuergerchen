@@ -225,6 +225,15 @@ func get_readout(id:String)->Dictionary:
 	var order:Dictionary=_orders[id]
 	return {"command_id":order.command_id,"source_command_id":order.source_command_id,"goal_grid":order.goal_grid,"status":order.status,"reason":order.reason,"navigation_jobs":order.navigation_jobs,"wait_ticks":order.wait_ticks,"cached_route_nodes":order.path.size(),"navigation_pending":order.search!=null,"recovery_phase":String(order.recovery.get("phase","")),"recovery_goal_grid":order.recovery.get("goal_grid",null)}
 
+## Laufweg-Darstellung: die naechsten Zellen des gespeicherten Weges hinter der aktuellen Zelle (hoechstens count). Nur lesen,
+## keine Regelwirkung; ein neu geplanter Weg ersetzt die Vorschau beim naechsten Aufruf.
+func get_route_preview(id:String,count:int)->Array:
+	if not _orders.has(id) or count<=0:return []
+	var order:Dictionary=_orders[id]
+	var start:int=int(order.cursor)+1
+	if start>=order.path.size():return []
+	return order.path.slice(start,mini(order.path.size(),start+count))
+
 func has_arrived(id:String,command_id:String)->bool:
 	if not _orders.has(id):return false
 	var order:Dictionary=_orders[id]

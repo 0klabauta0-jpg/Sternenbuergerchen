@@ -142,11 +142,23 @@ const UNIT_MOTION_MAX_LAG: float = 0.35
 # Ab dieser Weltgeschwindigkeit (Pixel/s) zaehlt die Bewegungsrichtung zum Drehen; Filterzeit der Richtung.
 const UNIT_MOTION_DIRECTION_MIN_WORLD_SPEED: float = 8.0
 const UNIT_MOTION_DIRECTION_FILTER_SECONDS: float = 0.15
+# Laufweg-Glaettung (nur Optik): Die Simulation laeuft Zelle fuer Zelle in sechs Hexrichtungen; ein schraeger Weg ist darum eine
+# Treppe. Die Figur folgt dem gleitenden Mittel des Weges ueber +-UNIT_WALK_SMOOTH_HALF_WINDOW_HEX Feldabstaende (an Start und
+# Ziel schrumpft das Fenster, sie steht also genau auf der Zelle); der Blick folgt der Ableitung dieses Mittels.
+const UNIT_WALK_SMOOTH_HALF_WINDOW_HEX: float = 1.0
+const UNIT_WALK_SMOOTH_SAMPLES: int = 8
+const UNIT_WALK_TRAIL_CELLS: int = 2
+const UNIT_WALK_TRAIL_IDLE_SECONDS: float = 0.3
 # Bezugsgeschwindigkeit je Laufclip (3D-Einheiten/s). GESCHAETZT, bei Bedarf nachmessen und anpassen.
 const UNIT_ANIM_REFERENCE_SPEED: Dictionary = {
 	"walk": 1.5, "walkShoot": 1.5,
 	"run": 3.4, "runShoot": 3.4,
 	"crouchWalk": 0.9, "crouchWalkShoot": 0.9, "crouchRunShoot": 0.9,
+}
+# Geh- und Rennclip je Laufart (Gehclip, Rennclip) fuer die Wahl nach dem Tempo.
+const UNIT_GAIT_PAIRS: Dictionary = {
+	"walk": ["walk", "run"], "run": ["walk", "run"],
+	"walkShoot": ["walkShoot", "runShoot"], "runShoot": ["walkShoot", "runShoot"],
 }
 const UNIT_ANIM_SPEED_FACTOR_MIN: float = 0.7
 const UNIT_ANIM_SPEED_FACTOR_MAX: float = 1.4
@@ -16297,37 +16309,13 @@ func _sync_unit_proxies(force_rebuild: bool = false, delta: float = -1.0) -> voi
 				weapon_pose_direction = _resolve_unit_explicit_facing_direction(unit)
 			if weapon_pose_direction.length_squared() <= 0.0001:
 				weapon_pose_direction = _resolve_unit_aim_direction(unit, unit_world_position)
-			var hex_motion:Dictionary=_get_hex_unit_motion_visual(unit)
-			var next_position: Vector3 = hex_motion.position if not hex_motion.is_empty() else _world_to_surface_3d_position(unit_world_position, UNIT_SURFACE_LIFT)
-			var proxy_distance: float = proxy.position.distance_to(next_position)
-			unit_is_moving = bool(hex_motion.moving) if not hex_motion.is_empty() else proxy_distance > 0.01
+			var motion_result: Dictionary = _advance_unit_proxy_motion(proxy, unit, unit_world_position, delta, force_rebuild, active_fire_event, visible_contact_direction, displayed_weapon_posture)
+			unit_is_moving = bool(motion_result.moving)
 			_maybe_emit_unit_step_sfx(unit_id, unit_world_position, unit_is_moving, next_visible)
-			if proxy_distance > 0.0001:
+			if bool(motion_result.changed):
 				changed = true
-			var motion_fresh: bool = not proxy.has_meta("unit_motion_initialized")
-			var motion_snap: bool = motion_fresh or force_rebuild or delta <= 0.0 or proxy_distance >= UNIT_PROXY_SNAP_DISTANCE
-			var previous_proxy_position: Vector3 = proxy.position
-			if not hex_motion.is_empty():
-				proxy.position = _follow_unit_proxy_hex_position(proxy, next_position, delta, motion_snap)
-			elif motion_snap:
-				proxy.position = next_position
-			else:
-				proxy.position = proxy.position.lerp(next_position, clampf(delta * UNIT_PROXY_SMOOTH_SPEED, 0.0, 1.0))
-			_update_unit_proxy_motion_speed(proxy, previous_proxy_position, delta, motion_snap)
-			var next_rotation_y: float = _get_unit_proxy_rotation_y(proxy, unit, unit_world_position, active_fire_event, visible_contact_direction,hex_motion)
-			var use_motion_heading: bool = not hex_motion.is_empty() and bool(hex_motion.moving) and active_fire_event.is_empty()
-			next_rotation_y = _blend_unit_motion_direction_yaw(proxy, unit_world_position, delta, next_rotation_y, use_motion_heading, motion_snap)
-			var turned_rotation_y: float = _step_unit_proxy_yaw(proxy.rotation_degrees.y, next_rotation_y, delta, not active_fire_event.is_empty(), motion_snap)
-			if absf(wrapf(proxy.rotation_degrees.y - turned_rotation_y, -180.0, 180.0)) > 0.01 or absf(wrapf(turned_rotation_y - next_rotation_y, -180.0, 180.0)) > 0.01:
-				changed = true
-			proxy.rotation_degrees.y = turned_rotation_y
-			if use_motion_heading and visible_contact_direction.is_zero_approx() \
-					and proxy.get_meta("unit_model_family", "") == PERSONNEL_MODELS.FAMILY \
-					and (displayed_weapon_posture == "aimed" or displayed_weapon_posture == "ready"):
-				# During an untargeted turn, keep the weapon aligned with the two hands in the displayed pose.
-				weapon_pose_direction = _get_world_direction_from_proxy_yaw(unit_world_position, turned_rotation_y)
-			proxy.set_meta("unit_motion_initialized", true)
-			proxy.set_meta("last_world_position", unit_world_position)
+			if motion_result.has("weapon_pose_direction"):
+				weapon_pose_direction = motion_result.weapon_pose_direction
 		else:
 			var next_rotation_y: float = proxy.rotation_degrees.y
 			if not proxy.has_meta("last_rotation_y"):
@@ -17481,6 +17469,137 @@ func _is_unit_locomotion_heading_control_track(track_path: String) -> bool:
 	return false
 
 
+## Laufdarstellung einer Figur fuer ein Bild: Nachlauf auf dem Weg, Blickrichtung, gedaempfte Drehung (nur Optik, die
+## Simulation bleibt die Wahrheit). Rueckgabe: moving, changed und bei Bedarf weapon_pose_direction.
+func _advance_unit_proxy_motion(proxy: Node3D, unit: Node, unit_world_position: Vector2, delta: float, force_rebuild: bool, active_fire_event: Dictionary, visible_contact_direction: Vector2, displayed_weapon_posture: String) -> Dictionary:
+	var changed: bool = false
+	var result: Dictionary = {}
+	var hex_motion:Dictionary=_get_hex_unit_motion_visual(unit)
+	var next_position: Vector3 = hex_motion.position if not hex_motion.is_empty() else _world_to_surface_3d_position(unit_world_position, UNIT_SURFACE_LIFT)
+	var walk: Dictionary = _smooth_hex_walk(proxy, unit, unit_world_position, hex_motion, delta)
+	if not walk.is_empty():
+		next_position = walk.position
+	var proxy_distance: float = proxy.position.distance_to(next_position)
+	var unit_is_moving: bool = bool(hex_motion.moving) if not hex_motion.is_empty() else proxy_distance > 0.01
+	if proxy_distance > 0.0001:
+		changed = true
+	var motion_fresh: bool = not proxy.has_meta("unit_motion_initialized")
+	var motion_snap: bool = motion_fresh or force_rebuild or delta <= 0.0 or proxy_distance >= UNIT_PROXY_SNAP_DISTANCE
+	var previous_proxy_position: Vector3 = proxy.position
+	if not hex_motion.is_empty():
+		proxy.position = _follow_unit_proxy_hex_position(proxy, next_position, delta, motion_snap)
+	elif motion_snap:
+		proxy.position = next_position
+	else:
+		proxy.position = proxy.position.lerp(next_position, clampf(delta * UNIT_PROXY_SMOOTH_SPEED, 0.0, 1.0))
+	_update_unit_proxy_motion_speed(proxy, previous_proxy_position, delta, motion_snap)
+	var next_rotation_y: float = _get_unit_proxy_rotation_y(proxy, unit, unit_world_position, active_fire_event, visible_contact_direction,hex_motion)
+	var use_motion_heading: bool = not hex_motion.is_empty() and bool(hex_motion.moving) and active_fire_event.is_empty()
+	next_rotation_y = _blend_unit_motion_direction_yaw(proxy, unit_world_position, delta, next_rotation_y, use_motion_heading and walk.is_empty(), motion_snap)
+	if use_motion_heading and not walk.is_empty():
+		next_rotation_y = float(walk.yaw)
+	var turned_rotation_y: float = _step_unit_proxy_yaw(proxy.rotation_degrees.y, next_rotation_y, delta, not active_fire_event.is_empty(), motion_snap)
+	if absf(wrapf(proxy.rotation_degrees.y - turned_rotation_y, -180.0, 180.0)) > 0.01 or absf(wrapf(turned_rotation_y - next_rotation_y, -180.0, 180.0)) > 0.01:
+		changed = true
+	proxy.rotation_degrees.y = turned_rotation_y
+	if use_motion_heading and visible_contact_direction.is_zero_approx() \
+			and proxy.get_meta("unit_model_family", "") == PERSONNEL_MODELS.FAMILY \
+			and (displayed_weapon_posture == "aimed" or displayed_weapon_posture == "ready"):
+		# During an untargeted turn, keep the weapon aligned with the two hands in the displayed pose.
+		result["weapon_pose_direction"] = _get_world_direction_from_proxy_yaw(unit_world_position, turned_rotation_y)
+	proxy.set_meta("unit_motion_initialized", true)
+	proxy.set_meta("last_world_position", unit_world_position)
+	result["moving"] = unit_is_moving
+	result["changed"] = changed
+	return result
+
+
+## Laufweg-Glaettung: geglaetteter Darstellungspunkt (3D) und Blickrichtung (Gierwinkel) auf dem Hexweg, oder {} ohne Weg/Bewegung.
+## Gerechnet in der unverzerrten Hex-Ebene (jeder Schritt ist dort gleich lang). Gelesen werden nur Metas der Simulation
+## (Segment, Wegvorschau); die eigenen Merker am Proxy sind reine Darstellung.
+func _smooth_hex_walk(proxy: Node3D, unit: Node, world_position: Vector2, hex_motion: Dictionary, delta: float) -> Dictionary:
+	if hex_motion.is_empty() or not bool(hex_motion.moving):
+		var idle: float = float(proxy.get_meta("unit_walk_idle_seconds", 0.0)) + maxf(delta, 0.0)
+		proxy.set_meta("unit_walk_idle_seconds", idle)
+		if idle >= UNIT_WALK_TRAIL_IDLE_SECONDS and proxy.has_meta("unit_walk_from"):
+			proxy.remove_meta("unit_walk_from")
+			proxy.set_meta("unit_walk_trail", PackedVector2Array())
+		return {}
+	proxy.set_meta("unit_walk_idle_seconds", 0.0)
+	var segment: Dictionary = unit.get_meta("hex_ground_surface_segment", {})
+	if not _uses_hex_grid() or typeof(segment.get("from_axial")) != TYPE_VECTOR2 or typeof(segment.get("to_axial")) != TYPE_VECTOR2:
+		return {}
+	var from_plane: Vector2 = HEX_GRID_SCRIPT.axial_to_plane(Vector2(segment.from_axial))
+	var to_plane: Vector2 = HEX_GRID_SCRIPT.axial_to_plane(Vector2(segment.to_axial))
+	var spacing: float = HEX_GRID_SCRIPT.axial_to_plane(Vector2.RIGHT).length()
+	if spacing <= 0.0001 or from_plane.distance_to(to_plane) <= spacing * 0.01:
+		return {}
+	# Vergangene Zellen merken (nur zum Mitteln nach hinten); ein Sprung (Versetzen, Neuaufbau) beginnt die Spur neu.
+	var trail: PackedVector2Array = proxy.get_meta("unit_walk_trail", PackedVector2Array())
+	var last_from: Variant = proxy.get_meta("unit_walk_from") if proxy.has_meta("unit_walk_from") else null
+	if typeof(last_from) != TYPE_VECTOR2 or Vector2(last_from).distance_to(from_plane) > spacing * 1.5:
+		trail = PackedVector2Array()
+	elif Vector2(last_from).distance_to(from_plane) > spacing * 0.01:
+		trail.append(Vector2(last_from))
+		while trail.size() > UNIT_WALK_TRAIL_CELLS:
+			trail.remove_at(0)
+	proxy.set_meta("unit_walk_trail", trail)
+	proxy.set_meta("unit_walk_from", from_plane)
+	var points: PackedVector2Array = trail.duplicate()
+	points.append(from_plane)
+	points.append(to_plane)
+	var ahead: PackedVector2Array = unit.get_meta("hex_ground_route_ahead", PackedVector2Array())
+	var ahead_plane := PackedVector2Array()
+	for world_point in ahead:
+		ahead_plane.append(HEX_GRID_SCRIPT.axial_to_plane(_world_to_grid_float(world_point)))
+	var start_ahead: int = 0
+	for i in ahead_plane.size():
+		if ahead_plane[i].distance_to(to_plane) <= spacing * 0.01:
+			start_ahead = i + 1
+			break
+	for i in range(start_ahead, ahead_plane.size()):
+		if ahead_plane[i].distance_to(points[points.size() - 1]) > spacing * 1.5:
+			break
+		points.append(ahead_plane[i])
+	var lengths := PackedFloat32Array([0.0])
+	for i in range(1, points.size()):
+		lengths.append(lengths[i - 1] + points[i - 1].distance_to(points[i]))
+	var from_index: int = trail.size()
+	var progress: float = clampf(float(segment.get("progress", 0.0)), 0.0, 1.0)
+	var s: float = lengths[from_index] + progress * (lengths[from_index + 1] - lengths[from_index])
+	var half: float = minf(UNIT_WALK_SMOOTH_HALF_WINDOW_HEX * spacing, minf(s, lengths[lengths.size() - 1] - s))
+	var smoothed: Vector2 = from_plane.lerp(to_plane, progress)
+	var heading: Vector2 = to_plane - from_plane
+	if half > spacing * 0.02:
+		var sum := Vector2.ZERO
+		for i in UNIT_WALK_SMOOTH_SAMPLES + 1:
+			var weight: float = 0.5 if i == 0 or i == UNIT_WALK_SMOOTH_SAMPLES else 1.0
+			sum += _polyline_point_at(points, lengths, s - half + 2.0 * half * float(i) / float(UNIT_WALK_SMOOTH_SAMPLES)) * weight
+		smoothed = sum / float(UNIT_WALK_SMOOTH_SAMPLES)
+		# Ableitung des gleitenden Mittels: Unterschied der Fensterenden.
+		var slope: Vector2 = _polyline_point_at(points, lengths, s + half) - _polyline_point_at(points, lengths, s - half)
+		if slope.length_squared() > 0.000001:
+			heading = slope
+	var logical_plane: Vector2 = HEX_GRID_SCRIPT.axial_to_plane(_world_to_grid_float(world_position))
+	var position: Vector3 = hex_motion.position
+	var flat: Vector3 = _world_to_3d_position(_grid_float_to_world(HEX_GRID_SCRIPT.plane_to_axial(smoothed)), 0.0)
+	position.x = flat.x
+	position.z = flat.z
+	if _landscape_surface_ready():
+		position.y += _landscape_height_at_plane(smoothed) - _landscape_height_at_plane(logical_plane)
+	return {"position": position, "yaw": wrapf(rad_to_deg(atan2(heading.y, -heading.x)), 0.0, 360.0)}
+
+
+static func _polyline_point_at(points: PackedVector2Array, lengths: PackedFloat32Array, distance: float) -> Vector2:
+	if distance <= 0.0:
+		return points[0]
+	for i in range(1, points.size()):
+		if distance <= lengths[i]:
+			var span: float = lengths[i] - lengths[i - 1]
+			return points[i - 1] if span <= 0.0 else points[i - 1].lerp(points[i], (distance - lengths[i - 1]) / span)
+	return points[points.size() - 1]
+
+
 func _follow_unit_proxy_hex_position(proxy: Node3D, target: Vector3, delta: float, snap: bool) -> Vector3:
 	# Kritisch gedaempfter Nachlauf (SmoothDamp) nur in der Bodenebene: rundet Ecken, weiches Anfahren/Anhalten.
 	# Hoehe (y) wird direkt uebernommen, damit niemand im Boden steckt.
@@ -17593,6 +17712,29 @@ func _get_unit_animation_speed_factor(proxy: Node3D, animation_name: String, mov
 	return factor * base_speed
 
 
+## Gehen oder Rennen nach dem echten Tempo der Figur statt nach der Haltung allein: Laeuft sie langsamer als die Mitte zwischen
+## den Bezugstempi von Geh- und Rennclip, spielt der Gehclip (und umgekehrt), mit 10 % Abstand gegen Hin- und Herschalten.
+## So passt das Clip-Tempo (0,7..1,4 des Bezugs) zur Bewegung, und die Fuesse rutschen nicht.
+func _select_unit_gait_by_speed(proxy: Node3D, animation_player: AnimationPlayer, desired: String, move_speed: float) -> String:
+	if move_speed < 0.0 or not UNIT_GAIT_PAIRS.has(desired):
+		return desired
+	var pair: Array = UNIT_GAIT_PAIRS[desired]
+	var walk_clip: String = String(pair[0])
+	var run_clip: String = String(pair[1])
+	if not animation_player.has_animation(walk_clip) or not animation_player.has_animation(run_clip):
+		return desired
+	var references: Dictionary = proxy.get_meta("unit_anim_reference_speed", UNIT_ANIM_REFERENCE_SPEED)
+	var walk_reference: float = float(references.get(walk_clip, 0.0))
+	var run_reference: float = float(references.get(run_clip, 0.0))
+	if walk_reference <= 0.0 or run_reference <= walk_reference:
+		return desired
+	var threshold: float = 0.5 * (walk_reference + run_reference)
+	var running: bool = String(proxy.get_meta("unit_gait", "run" if desired == run_clip else "walk")) == "run"
+	running = move_speed > threshold * 0.9 if running else move_speed > threshold * 1.1
+	proxy.set_meta("unit_gait", "run" if running else "walk")
+	return run_clip if running else walk_clip
+
+
 func _update_unit_visual_animation(proxy: Node3D, is_moving: bool, is_firing: bool = false, delta: float = -1.0, weapon_posture: String = "", movement_posture: String = "", cached_animation_player: AnimationPlayer = null, move_speed: float = -1.0) -> bool:
 	var animation_player: AnimationPlayer = cached_animation_player if cached_animation_player != null and is_instance_valid(cached_animation_player) else _find_unit_visual_animation_player(proxy)
 	if animation_player == null:
@@ -17601,6 +17743,8 @@ func _update_unit_visual_animation(proxy: Node3D, is_moving: bool, is_firing: bo
 	var normalized_movement_posture: String = _normalize_unit_movement_posture(movement_posture)
 	var is_down: bool = _is_unit_proxy_down_state(proxy)
 	var desired_animation: String = _resolve_unit_visual_animation_name(animation_player, is_moving, is_firing, normalized_weapon_posture, normalized_movement_posture, is_down)
+	if is_moving:
+		desired_animation = _select_unit_gait_by_speed(proxy, animation_player, desired_animation, move_speed)
 	if not animation_player.has_animation(desired_animation):
 		proxy.set_meta("unit_visual_animation_name", "")
 		return false

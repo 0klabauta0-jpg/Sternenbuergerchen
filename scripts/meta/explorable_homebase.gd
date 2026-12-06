@@ -718,6 +718,22 @@ func get_boarding_person_ids() -> Array:
 	return _boarding_ids.keys()
 
 
+## Blick in Laufrichtung (Playtest 06.12.2026, Flugdeck: "gehen mit dem Ruecken/seitlich zum Schiff"). Figuren aus dem
+## Figurenbaustein folgen dem Vertrag der Einsatzkarte: Drehung 0 blickt nach -X (Modellfront +Z, Modellknoten um 270 Grad
+## gedreht). Nur das rohe Rueckfallmodell (avatar_visual, glTF-Front +Z) nimmt die alte Formel.
+const PERSON_TURN_DEGREES_PER_SECOND: float = 360.0
+
+static func person_facing_yaw(displacement: Vector3, figure_contract: bool) -> float:
+	return atan2(displacement.z, -displacement.x) if figure_contract else atan2(displacement.x, displacement.z)
+
+
+## Gedaempfte Drehung auf kuerzestem Weg, damit Wegecken und das Losgehen nicht als Sprung erscheinen.
+static func person_turn_toward(current: float, target: float, delta: float) -> float:
+	if delta <= 0.0:
+		return target
+	return rotate_toward(current, target, deg_to_rad(PERSON_TURN_DEGREES_PER_SECOND) * delta)
+
+
 func _update_personnel_visuals() -> void:
 	_refresh_boarding_ids()
 	var units: Array = _personnel_runtime().call("get_visual_personnel_states")
@@ -771,7 +787,11 @@ func _update_personnel_visuals() -> void:
 			model.rotation.x = 0.0
 			model.rotation.z = 0.0
 		if moving and status != "sleeping":
-			model.rotation.y = atan2(displacement.x, displacement.z)
+			# Diese Aktualisierung laeuft teils mehrmals je Bild: gedreht wird hoechstens einmal je Bild.
+			var frame: int = Engine.get_process_frames()
+			if int(entry.get("turn_frame", -1)) != frame:
+				entry["turn_frame"] = frame
+				model.rotation.y = person_turn_toward(model.rotation.y, person_facing_yaw(displacement, bool(entry.get("figure", false))), get_process_delta_time())
 			if id == _selected_person_id and not _manual_camera and not _pad_preview:
 				_view.call("focus_world_position", actor.position)
 		(entry.marker as Node3D).position = position_3d

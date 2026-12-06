@@ -2847,7 +2847,20 @@ func _project_hex_ground_actors(fraction:float) -> void:
 		actor.set_meta("hex_ground_moving",projection.moving)
 		actor.set_meta("hex_ground_facing_angle",projection.facing_angle)
 		actor.set_meta("hex_ground_surface_segment",projection.surface_segment)
+		_project_hex_route_preview(actor,id,bool(projection.moving))
 		if not _hex_ground_runtime.has_motion_commitments(id):_hex_visual_unit_ids.erase(id)
+
+
+## Laufweg-Darstellung (nur Optik): die naechsten Wegzellen als Weltpunkte, damit die Ansicht den Hex-Treppenweg glatt zeichnen
+## kann. Neu gebaut nur, wenn sich Zelle oder Weg aendern; die Regeln lesen diese Meta nie.
+const HEX_ROUTE_PREVIEW_CELLS := 4
+func _project_hex_route_preview(actor:Node,id:String,moving:bool) -> void:
+	var cells:Array=_hex_movement_runtime.get_route_preview(id,HEX_ROUTE_PREVIEW_CELLS) if moving else []
+	if actor.has_meta("hex_ground_route_ahead") and actor.get_meta("hex_ground_route_ahead_cells",[])==cells:return
+	var points:=PackedVector2Array()
+	for grid in cells:points.append(_hex_ground_registry.call("grid_to_world",grid))
+	actor.set_meta("hex_ground_route_ahead",points)
+	actor.set_meta("hex_ground_route_ahead_cells",cells)
 
 
 func is_hex_ground_runtime_active() -> bool:

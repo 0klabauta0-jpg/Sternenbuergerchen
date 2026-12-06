@@ -16,8 +16,10 @@ const POSITION_REACHED_RADIUS: float = 18.0
 const ANCHOR_REACHED_RADIUS: float = 22.0
 const RUSH_MIN_SPEED_FACTOR: float = 0.6
 const RUSH_MAX_SPEED_FACTOR: float = 1.15
-const MOVE_RUSH_MIN_SPEED_FACTOR: float = 0.92
-const MOVE_RUSH_MAX_SPEED_FACTOR: float = 1.22
+# Befehl "Bewegen" (Playtest 06.12.2026: "darf ruhig ein bisschen zuegiger sein"): rund 25 % schneller als 0,92..1,22, damit
+# normales Gehen beim Gehclip-Bezugstempo liegt statt deutlich darunter (Task LAUFWEG_GLATT_2026_12_06).
+const MOVE_RUSH_MIN_SPEED_FACTOR: float = 1.15
+const MOVE_RUSH_MAX_SPEED_FACTOR: float = 1.5
 const MOVE_STANCE_POLICY_ID: String = "move_stance"
 const BEHAVIOR_STANCE_POLICY_ID: String = "fireteam_behavior"
 const WORKBENCH_RUNTIME_SOURCE_ID: String = "fireteam_formation_tuning_2026-05-17T08-46-56-746Z_05"
