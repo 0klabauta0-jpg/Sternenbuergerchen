@@ -1,5 +1,42 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-06 – Weltraum P1: Trümmergürtel mit Kollision
+
+[Task](tasks/WELTRAUM_P1_ASTEROIDENFELD_2026_12_06.md), Entwurf [Weltraum-Einsätze](dev/weltraum_einsaetze_entwurf.md) Abschnitte 1, 2, 7.
+
+Neuer Ort „Trümmergürtel“ auf der Sternkarte (V4) mit eigenem Orbit. Er ist frei ohne Auftrag anfliegbar.
+
+Umsetzung:
+
+- Felddaten `data/space/asteroid_fields.json` mit Samen, Gassen, Streufeldern und Kollisionswerten. `asteroid_field_layout.gd` baut daraus einmal je Gebiet ein zwischengespeichertes Zellenlayout.
+- `SimulationRoot` prüft im Flugtakt die Zellen des Schiffs gegen die Brocken:
+  - Ein Aufprall kostet Rumpf je nach Tempo (über `_commit_ship_impact`, Quelle `environment`) und erzwingt 2,5 s Stillstand.
+  - Ein Aufprall bei voller Fahrt zerstört das Schiff. Das ist ein Datenwert, Restfrage 3 bleibt offen.
+  - Im Streufeld sinkt der Rumpf je Sekunde, wenn das Schiff schneller als Schleichtempo fliegt.
+- Brocken verdecken das Radar und den eigenen Schusspfad.
+- Die Kurslinie wird rot mit „Kollision!“. Ein Ziel im Brocken wird abgelehnt.
+- Die Orbitkarte zeichnet die Brocken aus einem vorgerenderten, entsättigten Atlas. Sie zeichnet nur den sichtbaren Ausschnitt, und nur nach einer Kamerabewegung neu.
+
+Prüfung:
+
+- `weltraum_p1_asteroidenfeld_verifier` 51/0 (vorher rot).
+- `review_v4_star_map` 77/0, `review_blankenstein_v4_catalog` 35/0, `star_map_o9` 223/0, `orbit_map_view` 13/0, `orbit_om_map` 80/0.
+- Weitere Orbit- und Begegnungsnachbarn sind wie im Ausgangsstand. Vorbestehend rot: `orbit_quantum_flow` 25/5, `orbit_quantum_entry` 6/8.
+
+Leistung (1280×720 und 1920×1080):
+
+- Kamera steht: rund 2 ms, unabhängig von der Brockenzahl.
+- Beim Ziehen kosten 2000 Brocken etwa 2–8 ms mehr.
+- Ziehen kostet schon ohne Brocken 44–62 ms. Das liegt am bestehenden Neuzeichnen der Orbitkarte.
+
+Offen:
+
+- Verlust- und Ersatzweg für ein im Orbit zerstörtes Schiff.
+- Gegnerschüsse der Begegnung lesen noch nur den Planetenbogen (P2).
+- Gürteloptik auf der Sternkarte; im Hintergrund des Orbits ist noch ein Planet zu sehen.
+- Neuzeichnen beim Ziehen der Orbitkarte.
+- Alte V4-Spielstände verfallen.
+
 ## 2026-12-06 – Schatten mit Tiefe im Aschental
 
 [Task](tasks/SCHATTEN_TIEFE_2026_12_06.md).

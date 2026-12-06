@@ -1,0 +1,41 @@
+{
+  "schema": "asteroid_fields.v1",
+  "fields": {
+    "truemmerguertel_a": {
+      "area_id": "orbit_approach:truemmerguertel",
+      "name": "Trümmergürtel",
+      "seed": 4711,
+      "bounds_offset": [96, 40, 320, 176],
+      "spacing_hex": 3,
+      "jitter_hex": 1,
+      "density": 0.22,
+      "max_rocks": 2000,
+      "lanes": [
+        {"points": [[100, 196], [190, 150], [256, 136]], "half_width_hex": 4},
+        {"points": [[410, 60], [330, 100], [256, 136]], "half_width_hex": 3}
+      ],
+      "size_mix": {"klein": 0.6, "mittel": 0.3, "gross": 0.1},
+      "size_radius_hex": {"klein": 0, "mittel": 1, "gross": 2},
+      "station_anchor_offset": [256, 124],
+      "station_clearance_hex": 10,
+      "scatter_zones": [
+        {"center": [170, 92], "radius_hex": 16},
+        {"center": [352, 170], "radius_hex": 20}
+      ],
+      "scatter_debris_per_cell": 0.12,
+      "collision": {
+        "creep_speed": 1.0,
+        "full_speed": 3.5,
+        "creep_damage_fraction": 0.03,
+        "full_speed_damage_fraction": 1.0,
+        "damage_exponent": 1.5,
+        "full_speed_destroys": true,
+        "stun_seconds": 2.5
+      },
+      "scatter": {
+        "safe_speed": 1.0,
+        "damage_fraction_per_second": 0.02
+      }
+    }
+  }
+}

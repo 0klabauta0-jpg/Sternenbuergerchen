@@ -72,6 +72,7 @@ func _commit_ship_impact(event: Dictionary, transient: bool = false, keep_hull: 
 		if receipt.signature != signature: return {"ok":false, "reason":"event_id_conflict"}
 		var replay: Dictionary = receipt.result.duplicate(true); replay["replayed"] = true; return replay
 	if not transient and receipts.size() >= 4096: return {"ok":false, "reason":"receipt_capacity"}
+	if event.get("source") == "environment": return _commit_environment_impact(event, receipts, signature, transient)
 	var shooter: Variant = event.get("shooter_id")
 	var target: Variant = event.get("hit_craft_id")
 	var slot: Variant = event.get("weapon_slot")
@@ -108,6 +109,24 @@ func _commit_ship_impact(event: Dictionary, transient: bool = false, keep_hull: 
 	source.cooldowns[slot] = 1.0 / float(weapon.shots_per_second)
 	if not String(target).is_empty(): _ship_systems[target].state = hit_state
 	receipts[id] = {"signature":signature, "result":result.duplicate(true)}
+	if transient and receipts.size() > TRANSIENT_RECEIPT_LIMIT: receipts.erase(receipts.keys()[0])
+	return result
+
+## Weltraum P1: Umweltschaden ohne Schuetzen (Asteroidenaufprall, Streufeld). Nur Root bucht ihn aus dem eigenen Flugtakt.
+## Der Schaden trifft den Rumpf direkt (Schild haelt Brocken nicht ab); Rumpf faellt nie unter 0.
+const ENVIRONMENT_KINDS := ["asteroid_impact", "asteroid_scatter"]
+
+func _commit_environment_impact(event: Dictionary, receipts: Dictionary, signature: String, transient: bool) -> Dictionary:
+	var target: Variant = event.get("hit_craft_id")
+	if typeof(target) != TYPE_STRING or not _ship_systems.has(target) or not _metadata.has(target) or _registry.get_actor(target) == null: return {"ok":false, "reason":"target_unavailable"}
+	if event.get("kind") not in ENVIRONMENT_KINDS or event.has("shooter_id"): return {"ok":false, "reason":"invalid_event"}
+	if typeof(event.get("damage")) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(event.damage)) or float(event.damage) < 0.0: return {"ok":false, "reason":"invalid_event"}
+	var state: Dictionary = _ship_systems[target].state.duplicate(true)
+	var before := float(state.hull)
+	state.hull = maxf(0.0, before - float(event.damage))
+	_ship_systems[target].state = state
+	var result := {"ok":true, "replayed":false, "hit_craft_id":target, "shield_damage":0.0, "hull_damage":before - float(state.hull), "hull":float(state.hull), "destroyed":float(state.hull) <= 0.0}
+	receipts[event.id] = {"signature":signature, "result":result.duplicate(true)}
 	if transient and receipts.size() > TRANSIENT_RECEIPT_LIMIT: receipts.erase(receipts.keys()[0])
 	return result
 

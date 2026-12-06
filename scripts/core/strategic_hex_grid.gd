@@ -6,7 +6,7 @@ const SIZE := Vector2i(256, 256)
 const EXTENT := Vector2(256.0, 221.70250336881628)
 const ORBITS := {"moon_orbit": "moon", "planet_orbit": "planet",
 	"glut_1a_orbit": "glut_1a", "glut_1b_orbit": "glut_1b", "polisa_orbit": "glut_2"}
-const V4_EXTRA_ORBITS := {"blankenstein_orbit":"blankenstein", "dyros_orbit":"dyros", "vada_orbit":"vada", "tarin_orbit":"tarin"}
+const V4_EXTRA_ORBITS := {"blankenstein_orbit":"blankenstein", "dyros_orbit":"dyros", "vada_orbit":"vada", "tarin_orbit":"tarin", "truemmerguertel_orbit":"truemmerguertel"}
 const ORBIT_MARKER_IDS := ["orbit_1", "orbit_2", "orbit_3"]
 
 ## Pure version facts. Existing V2 constants remain unchanged.

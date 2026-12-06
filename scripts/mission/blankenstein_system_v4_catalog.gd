@@ -48,6 +48,16 @@ static func build(legacy:Dictionary,layout:Dictionary)->Dictionary:
    var expected_name:Dictionary={"dyros":"Dyros","vada":"Vada","tarin":"Tarin"}
    if body.name!=expected_name[body_id]:return _reject("invalid_home_name")
    output.bodies[body_id]=body
+ # Weltraum P1: Asteroidenfelder als eigene Koerper an der Sonne (nur Orbit, keine Oberflaeche), aus der Geometrie-Eingabe.
+ var fields:Variant=layout.get("asteroid_fields",[])
+ if not fields is Array:return _reject("invalid_layout")
+ for field in fields:
+  if not field is Dictionary or typeof(field.get("id"))!=TYPE_STRING or not EXTRA.has(String(field.id)+"_orbit") or EXTRA[String(field.id)+"_orbit"]!=field.id or output.bodies.has(field.id):return _reject("invalid_asteroid_field")
+  var field_cell:=_pair(field.get("hex",[]))
+  if not GRID.contains(field_cell):return _reject("body_out_of_bounds")
+  var field_body:Dictionary={"id":field.id,"name":String(field.get("name","")).strip_edges(),"kind":"asteroid_field","parent_id":"sun","surface_location_id":"","orbit_id":String(field.id)+"_orbit","color":String(field.get("color","8a8478")),"description":String(field.get("description","")),"radius":float(field.get("radius",2.0)),"ring_radius":float(field.get("ring_radius",3.0))}
+  if field_body.name.is_empty():return _reject("invalid_asteroid_field")
+  _set_cell(field_body,field_cell);output.bodies[field.id]=field_body
  var mapping:Dictionary=GRID.ORBITS.duplicate(true);mapping.merge(EXTRA)
  var used:Dictionary={}
  for orbit_id in mapping:

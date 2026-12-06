@@ -66,5 +66,19 @@
       70,
       48
     ]
-  }
+  },
+  "asteroid_fields": [
+    {
+      "id": "truemmerguertel",
+      "name": "Trümmergürtel",
+      "hex": [
+        165,
+        40
+      ],
+      "color": "8a8478",
+      "description": "Asteroidenfeld mit Streufeld. Langsam fliegen, Brocken meiden.",
+      "radius": 2.5,
+      "ring_radius": 3
+    }
+  ]
 }

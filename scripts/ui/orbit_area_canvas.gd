@@ -6,6 +6,29 @@ const AREA = preload("res://scripts/core/space_area_grid.gd")
 const LAYOUT = preload("res://scripts/mission/orbit_approach_layout.gd")
 const DOCK = preload("res://scripts/mission/polisa_station_dock_layout.gd")
 const SPRITES = preload("res://scripts/ui/orbit_ship_sprites.gd")
+const ASTEROIDS = preload("res://scripts/mission/asteroid_field_layout.gd")
+## Weltraum P1: vorgerenderte, entsaettigte Brocken (ein Atlas, ROCK_VARIANTS Bilder nebeneinander) aus Assets/curated/felsen_20261129.
+const ROCK_ATLAS_PATH := "res://art/orbit_asteroids/brocken_atlas.png"
+const ROCK_VARIANTS := 5
+## Groesster Brockenradius in Feldern; erweitert den sichtbaren Ausschnitt, damit angeschnittene Brocken am Rand mitgezeichnet werden.
+const ROCK_MAX_RADIUS := 3
+const SCATTER_FILL := Color(0.78, 0.55, 0.32, 0.10)
+const SCATTER_LINE := Color(0.86, 0.62, 0.36, 0.55)
+const COLLISION_COLOR := Color(0.95, 0.30, 0.25)
+var _field: Dictionary = {}
+var _rock_atlas: Texture2D
+var _rock_atlas_tried := false
+## Sichtliste der Brocken (Indizes in _field.rocks): nur bei Kamera-/Zoom-/Feldwechsel neu, nie je Bild.
+var _visible_rocks: PackedInt32Array = PackedInt32Array()
+var _visible_rocks_dirty := true
+var _visible_rebuilds := 0
+var _course_collision := false
+var _course_hit_plane := Vector2.ZERO
+## Rueckmeldung zum Rumpf (nur Anzeige aus dem gemeldeten Rumpfwert): Aufprall, Streufeld, zerstoert.
+const NOTICE_MS := 2600
+const IMPACT_NOTICE_FRACTION := 0.01
+var _last_hull: Dictionary = {}
+var _hull_notice: Dictionary = {}
 var _sprites: Node
 const TILT := 0.72
 const MIN_ZOOM := 0.6
@@ -158,6 +181,7 @@ func set_projection(snapshot: Dictionary, selected_craft_id: String = "", body_v
 				_layout = layout
 				_body_mask.clear()
 				for offset: Vector2i in layout.body_cells: _body_mask[GRID.from_offset(offset)] = true
+				_set_field(ASTEROIDS.build_cached_for_area(area_id))
 				static_changed = true
 			if snapshot.get("actors") is Array:
 				for actor in _snapshot.actors:
@@ -172,10 +196,35 @@ func set_projection(snapshot: Dictionary, selected_craft_id: String = "", body_v
 		static_changed = static_changed or not _layout.is_empty()
 		_layout = {}
 		_body_mask.clear()
+		_set_field({})
+	_track_hull_notices()
 	static_changed = _sync_dock_projection(_snapshot) or static_changed
 	if static_changed and is_instance_valid(_static_layer): _static_layer.queue_redraw()
 	_track_headings()
 	queue_redraw()
+
+## Vergleicht den gemeldeten Rumpf eigener Schiffe mit der letzten Projektion. Grosser Sprung = Aufprall, kleiner Verlust = Streufeld.
+func _track_hull_notices() -> void:
+	var now := Time.get_ticks_msec()
+	for id: String in _actors:
+		var systems: Variant = _actors[id].get("systems")
+		if not systems is Dictionary or not _finite_number(systems.get("hull")) or not _finite_number(systems.get("hull_capacity")): continue
+		var hull := float(systems.hull)
+		var capacity := maxf(1.0, float(systems.hull_capacity))
+		if hull <= 0.0: _hull_notice[id] = {"text":"Schiff zerstört", "until":-1}
+		elif _last_hull.has(id) and hull < float(_last_hull[id]):
+			var loss := float(_last_hull[id]) - hull
+			if loss >= capacity * IMPACT_NOTICE_FRACTION: _hull_notice[id] = {"text":"Aufprall! Rumpf −%d" % ceili(loss), "until":now + NOTICE_MS}
+			elif not _hull_notice.has(id) or int(_hull_notice[id].until) < now + NOTICE_MS / 2: _hull_notice[id] = {"text":"Streufeld: Rumpf sinkt – langsamer fliegen", "until":now + NOTICE_MS}
+		_last_hull[id] = hull
+	for id: String in _last_hull.keys():
+		if not _actors.has(id): _last_hull.erase(id); _hull_notice.erase(id)
+
+## Aktuelle Rumpfmeldung des Schiffs ("" = keine). Nur Anzeige.
+func get_hull_notice(craft_id: String) -> String:
+	var notice: Dictionary = _hull_notice.get(craft_id, {})
+	if notice.is_empty() or (int(notice.until) >= 0 and int(notice.until) < Time.get_ticks_msec()): return ""
+	return String(notice.text)
 
 ## Read-only target display. Never derives a target from body/area alone.
 func _sync_dock_projection(snapshot: Dictionary) -> bool:
@@ -273,8 +322,13 @@ func request_move_at(point: Vector2) -> bool:
 	var target := screen_to_hex(point)
 	if _dock_visible and Rect2i(_dock_projection.descriptor.station_block).has_point(GRID.to_offset(target)): return false
 	if not AREA.contains(target,{"coordinate_frame":"local","space_area_id":_snapshot.space_area_id}) or _body_mask.has(target): return false
+	if _field.get("blocked", {}).has(target): return false
 	_course_target = target
 	_course_active = true
+	# Kursvorschau: einmal beim Setzen pruefen, ob die gerade Linie (mit einem Feld Seitenrand fuer den Rumpf) einen Brocken schneidet.
+	var hit: Dictionary = ASTEROIDS.first_rock_on_line(_field, _actors[_selected].flight.position_plane, HEX.axial_to_plane(Vector2(target)), 1)
+	_course_collision = bool(hit.get("hit", false))
+	_course_hit_plane = HEX.axial_to_plane(Vector2(hit.cell)) if _course_collision else Vector2.ZERO
 	move_requested.emit(_selected,target)
 	queue_redraw()
 	return true
@@ -312,6 +366,7 @@ func _outline(points: PackedVector2Array, color: Color, target: Control = self) 
 	target.draw_polyline(closed,color,1.0,true)
 
 func _camera_changed() -> void:
+	_visible_rocks_dirty = true
 	if is_instance_valid(_static_layer): _static_layer.queue_redraw()
 	queue_redraw()
 
@@ -357,7 +412,90 @@ func _draw_static() -> void:
 	_static_layer.draw_string_outline(ThemeDB.fallback_font, zone_label, "Anflugzone", HORIZONTAL_ALIGNMENT_LEFT, -1, UiTokens.FONT_14, 4, UiTokens.INK)
 	_static_layer.draw_string(ThemeDB.fallback_font, zone_label, "Anflugzone", HORIZONTAL_ALIGNMENT_LEFT, -1, UiTokens.FONT_14, UiTokens.TEAL)
 
+	_draw_asteroid_field()
 	_draw_station_target()
+
+## Weltraum P1 -------------------------------------------------------------------------------------------------------------
+func _set_field(field: Dictionary) -> void:
+	var next: Dictionary = field if field.get("ok", false) and not field.get("empty", true) else {}
+	if next == _field: return
+	_field = next
+	_visible_rocks_dirty = true
+	_course_collision = false
+
+## Kurslinie schneidet einen Brocken (Anzeige "Kollision!"). Nur Anzeige, keine Flugregel.
+func get_course_collision() -> bool:
+	return _course_active and _course_collision
+
+## Pruefer/Messung: Brocken gesamt, in der aktuellen Sichtliste, und wie oft die Sichtliste neu gebaut wurde.
+func get_asteroid_draw_stats() -> Dictionary:
+	_refresh_visible_rocks()
+	return {"total":Array(_field.get("rocks", [])).size(), "visible":_visible_rocks.size(), "rebuilds":_visible_rebuilds}
+
+func get_rock_atlas() -> Texture2D:
+	if _rock_atlas_tried: return _rock_atlas
+	_rock_atlas_tried = true
+	if ResourceLoader.exists(ROCK_ATLAS_PATH): _rock_atlas = load(ROCK_ATLAS_PATH) as Texture2D
+	return _rock_atlas
+
+func _refresh_visible_rocks() -> void:
+	if not _visible_rocks_dirty: return
+	_visible_rocks_dirty = false
+	_visible_rebuilds += 1
+	_visible_rocks = PackedInt32Array()
+	if _field.is_empty(): return
+	var grid := get_visible_grid_projection()
+	var bounds: Rect2i = Rect2i(grid.offset_bounds).grow(ROCK_MAX_RADIUS + 1)
+	var rows: PackedInt32Array = _field.row_starts
+	var first := clampi(bounds.position.y, 0, rows.size() - 1)
+	var last := clampi(bounds.end.y, 0, rows.size() - 1)
+	var rocks: Array = _field.rocks
+	for index in range(rows[first], rows[last]):
+		var offset: Vector2i = rocks[index].offset
+		if offset.x >= bounds.position.x and offset.x < bounds.end.x: _visible_rocks.append(index)
+
+func _draw_asteroid_field() -> void:
+	if _field.is_empty(): return
+	_refresh_visible_rocks()
+	var zoom_scale := _scale()
+	# Streufeld: getoente Zone mit Rand und Geroellpunkten, deutlich anders als die Brocken.
+	for zone: Dictionary in _field.get("scatter_zones", []):
+		var outline := PackedVector2Array()
+		for i in 48:
+			outline.append(plane_to_screen(Vector2(zone.plane) + Vector2.from_angle(TAU * i / 48.0) * float(zone.radius)))
+		_static_layer.draw_colored_polygon(outline, SCATTER_FILL)
+		var closed := outline.duplicate(); closed.append(outline[0])
+		_static_layer.draw_polyline(closed, SCATTER_LINE, 1.5, true)
+		if zoom_scale * float(zone.radius) > 40.0:
+			var label_at := plane_to_screen(Vector2(zone.plane) + Vector2(-float(zone.radius) * 0.35, float(zone.radius) * 0.15))
+			_static_layer.draw_string_outline(ThemeDB.fallback_font, label_at, "Streufeld", HORIZONTAL_ALIGNMENT_LEFT, -1, UiTokens.FONT_14, 4, UiTokens.INK)
+			_static_layer.draw_string(ThemeDB.fallback_font, label_at, "Streufeld", HORIZONTAL_ALIGNMENT_LEFT, -1, UiTokens.FONT_14, Color(SCATTER_LINE, 1.0))
+	var view := Rect2(Vector2(-16, -16), size + Vector2(32, 32))
+	var dot := maxf(1.0, zoom_scale * 0.18)
+	for debris: Dictionary in _field.get("debris", []):
+		var p := plane_to_screen(debris.plane)
+		if view.has_point(p): _static_layer.draw_circle(p, maxf(1.0, dot * float(debris.size) * 4.0), Color(0.80, 0.68, 0.52, 0.75))
+	# Brocken: ein Atlas, ungedrehte Rechtecke (Abwechslung ueber 5 Varianten und Groesse) -> eine Textur, gut zu buendeln.
+	var atlas := get_rock_atlas()
+	var cell_w := float(atlas.get_width()) / ROCK_VARIANTS if atlas != null else 0.0
+	var rocks: Array = _field.rocks
+	var show_cells := zoom_scale >= 18.0
+	for index in _visible_rocks:
+		var rock: Dictionary = rocks[index]
+		var center := plane_to_screen(rock.plane)
+		var diameter := (2.0 * float(rock.radius) + 1.15) * zoom_scale * float(rock.scale)
+		if diameter < 2.5:
+			_static_layer.draw_rect(Rect2(center - Vector2.ONE, Vector2(2, 2)), Color(0.62, 0.60, 0.56))
+			continue
+		var draw_size := Vector2(diameter, diameter * maxf(TILT, 0.85))
+		if atlas != null:
+			var source := Rect2(cell_w * int(rock.variant), 0.0, cell_w, float(atlas.get_height()))
+			_static_layer.draw_texture_rect_region(atlas, Rect2(center - draw_size * 0.5, draw_size), source)
+		else:
+			_static_layer.draw_circle(center, diameter * 0.5, Color(0.50, 0.49, 0.46))
+		if show_cells:
+			for cell: Vector2i in ASTEROIDS._disc(rock.cell, int(rock.radius)):
+				_outline(_polygon(cell), Color(COLLISION_COLOR, 0.35), _static_layer)
 
 func _screen_polygon(plane_points: PackedVector2Array) -> PackedVector2Array:
 	var result := PackedVector2Array()
@@ -414,10 +552,22 @@ func _draw() -> void:
 		var plate := Rect2(point+Vector2(radius+6.0,-radius-14.0),Vector2(label_size.x+24.0,26.0))
 		draw_style_box(TacticalUITheme.new_box(Color(UiTokens.SURFACE_1,0.92),UiTokens.TEAL,1,Vector4.ZERO,13),plate)
 		draw_string(ThemeDB.fallback_font,plate.position+Vector2(12.0,19.0),ship_label,HORIZONTAL_ALIGNMENT_LEFT,-1,UiTokens.FONT_16,UiTokens.TEXT)
+		var notice := get_hull_notice(id)
+		if not notice.is_empty():
+			var notice_at := plate.position + Vector2(0.0, 46.0)
+			draw_string_outline(ThemeDB.fallback_font,notice_at,notice,HORIZONTAL_ALIGNMENT_LEFT,-1,UiTokens.FONT_16,5,UiTokens.INK)
+			draw_string(ThemeDB.fallback_font,notice_at,notice,HORIZONTAL_ALIGNMENT_LEFT,-1,UiTokens.FONT_16,COLLISION_COLOR)
 	var course := get_course_line()
 	if course.size() == 2:
-		draw_dashed_line(course[0],course[1],UiTokens.AMBER,2.0,8.0,true)
-		draw_arc(course[1],9.0,0.0,TAU,24,UiTokens.AMBER,2.0,true)
+		var course_color := COLLISION_COLOR if _course_collision else UiTokens.AMBER
+		draw_dashed_line(course[0],course[1],course_color,3.0 if _course_collision else 2.0,8.0,true)
+		draw_arc(course[1],9.0,0.0,TAU,24,course_color,2.0,true)
+		if _course_collision:
+			var hit_point := plane_to_screen(_course_hit_plane)
+			draw_arc(hit_point,12.0,0.0,TAU,24,COLLISION_COLOR,2.5,true)
+			var at := hit_point + Vector2(14.0, -12.0)
+			draw_string_outline(ThemeDB.fallback_font,at,"Kollision!",HORIZONTAL_ALIGNMENT_LEFT,-1,UiTokens.FONT_16,5,UiTokens.INK)
+			draw_string(ThemeDB.fallback_font,at,"Kollision!",HORIZONTAL_ALIGNMENT_LEFT,-1,UiTokens.FONT_16,COLLISION_COLOR)
 	elif _course_active and not _actors.has(_selected):
 		_course_active = false
 	if _box_active:

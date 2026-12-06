@@ -602,6 +602,7 @@ const SPACE_GUIDANCE_RESOLVER = preload("res://scripts/tactical/space_guidance_r
 const SPACE_AREA_TRANSITION = preload("res://scripts/tactical/space_area_transition_resolver.gd")
 const SPACE_ORBIT_ENTRY_SEARCH = preload("res://scripts/tactical/space_orbit_entry_search.gd")
 const ORBIT_LAYOUT = preload("res://scripts/mission/orbit_approach_layout.gd")
+const ASTEROID_FIELD = preload("res://scripts/mission/asteroid_field_layout.gd")
 const ORBIT_SURFACE_LOCATIONS = preload("res://scripts/mission/orbit_surface_locations.gd")
 const ORBIT_AUTO_TRANSIT = preload("res://scripts/mission/orbit_auto_transit_planner.gd")
 const SPACE_COMMAND_CONTRACT = preload("res://scripts/mission/space_combat_command_contract.gd")
@@ -628,6 +629,8 @@ var _warp_entry_receipts: Dictionary = {}
 var _warp_entry_latest_by_craft: Dictionary = {}
 var _warp_departure_receipts: Dictionary = {}
 var _launch_receipts: Dictionary = {}
+## Weltraum P1: Restzeit der Aufprallsperre je Schiff (Sekunden). Nicht gespeichert: Orbitflug ist kein Speicherpunkt.
+var _asteroid_recovery: Dictionary = {}
 
 func prepare_space_area_transition(craft_id: String, area_id: String, target_pose: Dictionary, expected_flight_revision: int, expected_travel_revision: int, authority_context: Dictionary) -> Dictionary:
 	if _should_skip_local_tick_processing(): return {"ok":false, "reason":"not_authority"}
@@ -917,6 +920,7 @@ func request_singleplayer_space_fire(command: Dictionary, authority_context: Dic
 		var layout: Dictionary = ORBIT_LAYOUT.build_cached(area_id.trim_prefix("orbit_approach:").uri_decode())
 		if not layout.get("ok", false) or layout.body_map_id != area_id: return {"ok":false, "reason":"invalid_area"}
 		for cell in layout.body_cells: opaque.append(SPACE_GRID.from_offset(cell))
+		opaque.append_array(_asteroid_opaque_cells(area_id, pose.position_plane))
 	var world := {"actors":actors, "opaque_cells":opaque}
 	var contacts: Dictionary = SPACE_TARGETING.collect_contacts(world, String(actors[command.craft_id].faction_id))
 	if not contacts.get("ok", false): return contacts
@@ -1763,6 +1767,7 @@ func get_space_radar_contacts(craft_id: String) -> Dictionary:
 		var layout: Dictionary = ORBIT_LAYOUT.build_cached(area_id.trim_prefix("orbit_approach:").uri_decode())
 		if not layout.get("ok", false) or layout.body_map_id != area_id: return {"ok":false, "reason":"invalid_area"}
 		for cell in layout.body_cells: opaque.append(SPACE_GRID.from_offset(cell))
+		opaque.append_array(_asteroid_opaque_cells(area_id, pose.position_plane))
 	var collected: Dictionary = SPACE_TARGETING.collect_contacts({"actors":actors, "opaque_cells":opaque}, faction)
 	if not collected.get("ok", false): return collected
 	return {"ok":true, "craft_id":craft_id, "space_area_id":area_id, "range":12.0, "contacts":collected.contacts}
@@ -2117,6 +2122,8 @@ func request_singleplayer_space_move(command: Dictionary) -> Dictionary:
 	if cells.is_empty(): return {"ok":false, "reason":"invalid_target"}
 	for cell in cells:
 		if layout.body_cells.has(SPACE_GRID.to_offset(cell)): return {"ok":false, "reason":"blocked_target"}
+	var field_gate: Dictionary = _asteroid_move_gate(id, area_id, cells)
+	if not field_gate.get("ok", false): return field_gate
 	for occupant in _space_combat_state.query_cells(cells, area_id):
 		if occupant != id: return {"ok":false, "reason":"occupied"}
 	for claimant in _space_combat_state.query_navigation_claims(cells, area_id):
@@ -2139,6 +2146,8 @@ func set_space_fixture_goal(craft_id: String, goal: Dictionary, hull: Dictionary
 	var flight: RefCounted = _space_combat_state.get_actor(craft_id)
 	if flight == null or flight.get_snapshot().motion_mode != "tactical":
 		return {"ok":false, "reason":"not_tactical"}
+	var field_gate: Dictionary = _asteroid_move_gate(craft_id, String(flight.get_snapshot().get("space_area_id", "")), [])
+	if not field_gate.get("ok", false): return field_gate
 	var validation: Dictionary = SPACE_GUIDANCE_RESOLVER.resolve(flight.get_snapshot(), goal, hull, power)
 	if not validation.get("ok", false): return validation
 	_space_combat_state.set_flight_control(craft_id, {"goal":goal, "hull":hull, "power":power})
@@ -2146,6 +2155,9 @@ func set_space_fixture_goal(craft_id: String, goal: Dictionary, hull: Dictionary
 
 func _advance_space_flights(delta: float, tick: int) -> void:
 	_space_combat_state.advance_ship_systems(delta)
+	for recovering_id in _asteroid_recovery.keys():
+		_asteroid_recovery[recovering_id] = float(_asteroid_recovery[recovering_id]) - delta
+		if float(_asteroid_recovery[recovering_id]) <= 0.0: _asteroid_recovery.erase(recovering_id)
 	var controls: Dictionary = _space_combat_state.get_flight_controls()
 	var ids: Array = controls.keys()
 	ids.sort()
@@ -2211,6 +2223,7 @@ func _advance_space_flights(delta: float, tick: int) -> void:
 			_space_combat_state.set_flight_status(craft_id, proposal)
 			continue
 		proposal["craft_id"] = craft_id
+		if _asteroid_field_step(craft_id, flight, proposal, delta, tick): continue
 		var snapshot: Dictionary = flight.get_snapshot()
 		var key := var_to_str([snapshot.coordinate_frame, snapshot.space_area_id])
 		if not groups.has(key):
@@ -2234,6 +2247,73 @@ func _advance_space_flights(delta: float, tick: int) -> void:
 			if result.rejected[craft_id] == "map_edge" and Dictionary(controls.get(craft_id, {})).get("air_support_move", false): _air_emergency_stop(craft_id, tick)
 			if Dictionary(controls.get(craft_id, {})).get("singleplayer_move", false) or Dictionary(controls.get(craft_id, {})).get("air_support_move", false) or Dictionary(controls.get(craft_id, {})).get("air_hostile_move", false): _space_combat_state.clear_flight_control(craft_id)
 			_space_combat_state.set_flight_status(craft_id, {"ok":false, "reason":result.rejected[craft_id]})
+
+# --- Weltraum P1: Asteroidenfeld (Kollision, Streufeld, Deckung) ---------------------------------------------------
+# Zellenpruefung im Flugtakt statt Physik-Shapes: je Schiff und Takt die Zellen der naechsten Lage gegen die gecachte
+# Brockenkarte (Dictionary) des Bereichs. Kosten unabhaengig von der Brockenzahl. Schaden bucht space_combat_state.
+
+## Brockenzellen im Sichtradius um einen Punkt (fuer opaque_cells); leer ohne Feld.
+func _asteroid_opaque_cells(area_id: String, center_plane: Vector2) -> Array:
+	var field: Dictionary = ASTEROID_FIELD.build_cached_for_area(area_id)
+	if not field.get("ok", false) or field.get("empty", true): return []
+	return ASTEROID_FIELD.opaque_cells_near(field, center_plane, 13)
+
+## Kursannahme im Feld: zerstoertes Schiff und laufende Aufprallsperre lehnen ab, Ziel im Brocken ebenso.
+func _asteroid_move_gate(craft_id: String, area_id: String, target_cells: Array) -> Dictionary:
+	var field: Dictionary = ASTEROID_FIELD.build_cached_for_area(area_id)
+	if not field.get("ok", false) or field.get("empty", true): return {"ok":true}
+	var systems: Dictionary = _space_combat_state.get_ship_systems(craft_id)
+	if not systems.is_empty() and float(systems.state.hull) <= 0.0: return {"ok":false, "reason":"ship_destroyed"}
+	if float(_asteroid_recovery.get(craft_id, 0.0)) > 0.0: return {"ok":false, "reason":"collision_recovering"}
+	for cell in target_cells:
+		if field.blocked.has(cell): return {"ok":false, "reason":"blocked_target"}
+	return {"ok":true}
+
+## Restzeit der Aufprallsperre (Sekunden, 0 = frei). Nur lesen.
+func get_space_collision_recovery(craft_id: String) -> float:
+	return maxf(0.0, float(_asteroid_recovery.get(craft_id, 0.0)))
+
+## true: dieser Takt bewegt das Schiff nicht (Aufprall oder zerstoert). Streufeldschaden laesst die Bewegung zu.
+func _asteroid_field_step(craft_id: String, flight: RefCounted, proposal: Dictionary, delta: float, tick: int) -> bool:
+	var pose: Dictionary = flight.get_snapshot()
+	var area_id := String(pose.get("space_area_id", ""))
+	if pose.get("coordinate_frame") != "local" or not area_id.begins_with("orbit_approach:"): return false
+	var field: Dictionary = ASTEROID_FIELD.build_cached_for_area(area_id)
+	if not field.get("ok", false) or field.get("empty", true): return false
+	var systems: Dictionary = _space_combat_state.get_ship_systems(craft_id)
+	if not systems.is_empty() and float(systems.state.hull) <= 0.0:
+		_asteroid_halt(craft_id, flight, tick, {"ok":false, "reason":"ship_destroyed"})
+		return true
+	var speed: float = Vector2(pose.velocity_plane).length()
+	for cell in _space_combat_state.preview_actor_cells(craft_id, proposal):
+		if not field.blocked.has(cell): continue
+		var report := {"ok":false, "reason":"asteroid_collision", "speed":speed, "cell":cell, "rock_size":String(field.blocked[cell]), "hull_damage":0.0, "destroyed":false}
+		if not systems.is_empty():
+			var damage: float = ASTEROID_FIELD.impact_fraction(field.collision, speed) * float(systems.state.hull_capacity)
+			var hit: Dictionary = _space_combat_state._commit_ship_impact({"id":"asteroid-impact:%s:%d" % [craft_id, tick], "source":"environment", "kind":"asteroid_impact", "hit_craft_id":craft_id, "damage":damage}, true)
+			if hit.get("ok", false):
+				report.hull_damage = float(hit.hull_damage)
+				report.destroyed = bool(hit.destroyed)
+		_asteroid_recovery[craft_id] = float(field.collision.get("stun_seconds", 2.5))
+		_asteroid_halt(craft_id, flight, tick, report)
+		return true
+	var scatter_rules: Dictionary = field.get("scatter_rules", {})
+	if systems.is_empty() or field.scatter.is_empty() or speed <= float(scatter_rules.get("safe_speed", 1.0)): return false
+	for cell in _space_combat_state.get_indexed_actor_cells(craft_id):
+		if not field.scatter.has(cell): continue
+		var amount: float = float(scatter_rules.get("damage_fraction_per_second", 0.0)) * float(systems.state.hull_capacity) * delta
+		if amount > 0.0: _space_combat_state._commit_ship_impact({"id":"asteroid-scatter:%s:%d" % [craft_id, tick], "source":"environment", "kind":"asteroid_scatter", "hit_craft_id":craft_id, "damage":amount}, true)
+		break
+	return false
+
+## Aufprall/Verlust: Kurs weg, Navigationsanspruch frei, Lage bleibt mit Tempo 0 und Drall 0.
+func _asteroid_halt(craft_id: String, flight: RefCounted, tick: int, status: Dictionary) -> void:
+	_space_combat_state.clear_flight_control(craft_id)
+	_space_combat_state.release_navigation_claim(craft_id)
+	var pose: Dictionary = flight.get_snapshot()
+	if int(pose.get("tick", -1)) < tick and (Vector2(pose.velocity_plane).length() > 0.0 or float(pose.angular_velocity) != 0.0):
+		flight.commit_motion({"expected_revision":pose.revision, "velocity_plane":Vector2.ZERO, "angular_velocity":0.0}, tick)
+	_space_combat_state.set_flight_status(craft_id, status)
 
 ## Luftrollen 3, Nachbesserung 2 (K1): ein Ziel mit face_plane auf der eigenen Stelle (Zielen im Schweben) gilt erst als angekommen, wenn die Nase steht (3 Grad).
 func _air_goal_still_turning(pose: Dictionary, goal: Dictionary) -> bool:

@@ -41,7 +41,7 @@ func run()->void:
  canvas.set_travel_snapshot(owner.get_snapshot())
  canvas.set_location_snapshot({"satellite_crash":{"available":true,"name":"Aschental"},"trade_outpost":{"available":true,"name":"Kestrel"},"polisa":{"available":true,"name":"Polisar"}})
  for n in 4:await process_frame
- check(canvas.get_orbit_definitions().size()==9,"canvas accepts all nine V4 orbits")
+ check(canvas.get_orbit_definitions().size()==10,"canvas accepts all ten V4 orbits (incl. Truemmerguertel)")
  var bodies:Dictionary=owner.get_snapshot().bodies
  for id in ["blankenstein","dyros","vada","tarin"]:
   check(String(bodies[id].get("surface_location_id",""))=="",id+" has no invented playable surface")
@@ -211,7 +211,7 @@ func run()->void:
    below.append(pill.id)
   pill_rects.append(pill.rect)
  check(below.is_empty(), "V4 body names center below the hex tips: %s" % str(below))
- check(pill_rects.size() == 9, "1280 framed layout retains all nine uniform body pills")
+ check(pill_rects.size() == 10, "1280 framed layout retains all ten uniform body pills")
  var framed_labels: Dictionary = canvas.get_location_labels()
  for id in ["satellite_crash", "trade_outpost", "polisa"]:
   var label: Dictionary = framed_labels.get(id, {})
@@ -242,7 +242,7 @@ func run()->void:
  canvas.show_overview(false)
  await process_frame
  var short_frame_pills: Array = canvas.get_body_pills()
- check(short_frame_pills.size() == 9, "960 layout keeps all nine body names")
+ check(short_frame_pills.size() == 10, "960 layout keeps all ten body names")
  var overview_button: Button = canvas.get_node("RecenterMap")
  var covered_by_button := false
  for pill: Dictionary in short_frame_pills:

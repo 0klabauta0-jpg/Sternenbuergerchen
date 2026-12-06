@@ -183,6 +183,26 @@
       "ring_radius": 3.0,
       "surface_location_id": ""
     },
+    "truemmerguertel": {
+      "color": "8a8478",
+      "description": "Asteroidenfeld mit Streufeld. Langsam fliegen, Brocken meiden.",
+      "hex": [
+        165,
+        40
+      ],
+      "id": "truemmerguertel",
+      "kind": "asteroid_field",
+      "name": "Trümmergürtel",
+      "orbit_id": "truemmerguertel_orbit",
+      "parent_id": "sun",
+      "position": [
+        0.72265625,
+        0.156250014901161
+      ],
+      "radius": 2.5,
+      "ring_radius": 3.0,
+      "surface_location_id": ""
+    },
     "vada": {
       "color": "c4a071",
       "hex": [
@@ -624,6 +644,54 @@
       "position": [
         0.91796875,
         0.335937529802322
+      ]
+    },
+    "truemmerguertel_orbit": {
+      "body_id": "truemmerguertel",
+      "hex": [
+        168,
+        40
+      ],
+      "id": "truemmerguertel_orbit",
+      "markers": [
+        {
+          "hex": [
+            168,
+            40
+          ],
+          "id": "orbit_1",
+          "position": [
+            0.734375,
+            0.156250014901161
+          ]
+        },
+        {
+          "hex": [
+            168,
+            37
+          ],
+          "id": "orbit_2",
+          "position": [
+            0.728515625,
+            0.14453125
+          ]
+        },
+        {
+          "hex": [
+            165,
+            37
+          ],
+          "id": "orbit_3",
+          "position": [
+            0.716796875,
+            0.14453125
+          ]
+        }
+      ],
+      "name": "Trümmergürtel · Orbit",
+      "position": [
+        0.734375,
+        0.156250014901161
       ]
     },
     "vada_orbit": {
