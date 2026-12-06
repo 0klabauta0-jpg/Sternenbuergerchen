@@ -40,6 +40,52 @@ const BUTTON_PATH_APPROACH_SE: String = "../TacticalUI/BottomDock/BottomMargin/B
 
 static var _action_catalog_cache: Array = []
 
+## Spielertexte der Hover-Hilfe (06.12.2026): Name, Taste und eine Erklärung, die dem Code entspricht.
+## Reine Anzeige; Befehlswege und Zustand bleiben bei Controller und Simulation.
+const PLAYER_HELP: Dictionary = {
+	"move": {"title": "Bewegen", "key": "1", "text": "Der Trupp läuft zum gewählten Feld und geht dort in Rundumverteidigung."},
+	"defend": {"title": "Halten", "key": "2", "text": "Der Trupp bezieht am gewählten Feld Verteidigungsstellung und sichert es.\nEin ganzes Gebiet halten: rechte Maustaste gedrückt halten und ein Rechteck ziehen."},
+	"flank": {"title": "Flanke", "key": "3", "text": "Der Trupp läuft das gewählte Feld auf einem möglichst gedeckten Weg an und meidet dabei die Sicht des Gegners."},
+	"take": {"title": "Nehmen", "key": "4", "text": "Der Trupp greift das gewählte Feld direkt an und besetzt es.\nGenommen ist es, wenn dort 2 Sekunden lang kein Gegner mehr ist."},
+	"go_plan": {"title": "GO", "key": "G", "text": "Führt die geplanten Befehle der gewählten Trupps aus: zuerst den nächsten Wegpunkt, dann Gebietsbefehle.\nDer Schalter links im Knopf legt fest, ob Rechtsklick nur plant oder sofort ausführt."},
+	"engage": {"title": "Ziel", "key": "", "text": "Knopf drücken, dann ein Feld auf der Karte anklicken. Das Feld wird gewählt; Bewegen, Halten, Flanke und Nehmen gehen dann dorthin.\nDie Marke selbst löst keinen Angriff aus."},
+	"clear_target": {"title": "Leeren", "key": "", "text": "Setzt die Zielmarke zurück auf das Einsatzziel.\nBefehle und Wegpunkte bleiben erhalten."},
+	"delete_order": {"title": "Löschen", "key": "Entf", "text": "Löscht den angewählten Wegpunkt oder Gebietsbefehl.\nWegpunkt oder Gebiet vorher mit Rechtsklick auf der Karte anwählen."},
+	"waypoint_erase": {"title": "Wegpunkt löschen", "key": "", "text": "Löscht den angewählten Wegpunkt oder Gebietsbefehl."},
+	"sort_fireteam": {"title": "Ordnen", "key": "T", "text": "Zentriert die Kamera auf den gewählten Trupp.\nAm Plan ändert sich nichts."},
+	"breach_door": {"title": "Tür stürmen", "key": "B", "text": "Plant einen Türsturm; ausgeführt wird er erst mit GO (G)."},
+	"fire_rule_hold": {"title": "Feuer halten", "key": "", "text": "Der Trupp schießt nicht von sich aus."},
+	"fire_rule_return": {"title": "Antwortfeuer", "key": "", "text": "Der Trupp schießt nur zurück, wenn er beschossen wird."},
+	"fire_rule_free": {"title": "Feuer frei", "key": "", "text": "Der Trupp bekämpft sichtbare Gegner selbstständig."},
+	"fire_rule_suppress": {"title": "Unterdrücken", "key": "", "text": "Der Trupp schießt frei auf erkannte Gegner.\nEine eigene Niederhaltewirkung gibt es noch nicht; derzeit wirkt es wie Feuer frei."},
+	"stance_cautious": {"title": "Vorsichtig", "key": "", "text": "Langsames Tempo, sucht oft Deckung, sieht am weitesten.\nBeim Nehmen dringt der Trupp paarweise ein."},
+	"stance_normal": {"title": "Normal", "key": "", "text": "Mittleres Tempo, wägt Deckung und Vorrücken ab.\nBeim Nehmen rückt der Trupp in Sprüngen vor."},
+	"stance_aggressive": {"title": "Aggressiv", "key": "", "text": "Volles Tempo, sucht kaum Deckung und schießt eher sofort.\nBeim Nehmen stürmt der Trupp in Linie."},
+	"board": {"title": "Aufsitzen", "key": "", "text": "Der Trupp läuft von seinem Standort zum Truppschiff und steigt ein, sobald alle am Zugang stehen (rund zwei Felder).\nIst er nach 3 Minuten nicht dort, bricht das Aufsitzen ab."},
+}
+
+
+static func get_player_help(action_id: String) -> Dictionary:
+	return Dictionary(PLAYER_HELP.get(action_id, {}))
+
+
+## Hover-Text: erste Zeile Name (und Taste), dann Erklärung, dann ggf. Sperrgrund oder Zustand.
+static func build_player_tooltip(action_id: String, extra_line: String = "", disabled_reason: String = "") -> String:
+	var help: Dictionary = get_player_help(action_id)
+	if help.is_empty():
+		return ""
+	var title: String = str(help.get("title", ""))
+	var key: String = str(help.get("key", ""))
+	var lines: PackedStringArray = PackedStringArray(["%s  ·  Taste %s" % [title, key] if not key.is_empty() else title])
+	var text: String = str(help.get("text", "")).strip_edges()
+	if not text.is_empty():
+		lines.append(text)
+	if not extra_line.strip_edges().is_empty():
+		lines.append(extra_line.strip_edges())
+	if not disabled_reason.strip_edges().is_empty():
+		lines.append("Gerade nicht möglich: %s" % disabled_reason.strip_edges())
+	return "\n".join(lines)
+
 
 static func get_group_order() -> PackedStringArray:
 	return PackedStringArray([GROUP_GOAL, GROUP_RULE, GROUP_PLAN, GROUP_AIR_LZ, GROUP_BREAKOUT])

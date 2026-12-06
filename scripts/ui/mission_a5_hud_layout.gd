@@ -7,6 +7,7 @@ const LAYOUT := preload("res://scripts/meta/drop_light_layout_contract.gd")
 const ICONS := preload("res://scripts/ui/native_ui_icons.gd")
 const FUNK_UI := preload("res://scripts/ui/funk_schalter_ui.gd")
 const HUD_LANGUAGE := preload("res://scripts/ui/tactical_hud_language_presenter.gd")
+const HIERARCHY := preload("res://scripts/ui/mission_command_hierarchy_contract.gd")
 const TARGET_ICON := preload("res://Assets/curated/kenney/tactical_icons/target_marker.png")
 const BASE := "../TacticalUI/BottomDock/BottomMargin/BottomRow/"
 const GRID := BASE + "CommandPanel/CommandMargin/CommandScroll/CommandVBox/CommandGrid"
@@ -408,7 +409,7 @@ static func _refresh_stance_buttons(stance: Control) -> void:
 	if summary != null:
 		summary.visible = false
 		stance.tooltip_text = HUD_LANGUAGE.stance_tooltip(summary.tooltip_text)
-	var labels := {"Cautious": "Vorsichtig", "Normal": "Normal", "Aggressive": "Offensiv"}
+	var labels := {"Cautious": "Vorsichtig", "Normal": "Normal", "Aggressive": "Aggressiv"}
 	var height: int = int(stance.get_viewport().get_visible_rect().size.y)
 	var font_size: int = 16 if height >= 1260 else (14 if height >= 900 else 13)
 	for name in ["Cautious", "Normal", "Aggressive"]:
@@ -478,7 +479,7 @@ static func _refresh_combined_team_card(controller:Node) -> void:
 			portrait.set_meta("combined_member_route",route_key)
 	var boarding:Dictionary=controller.call("get_selected_team_boarding_snapshot")
 	var board:=team.get_node("A5TeamBoard") as Button
-	board.disabled=not bool(boarding.can_board);board.tooltip_text=String(boarding.message)
+	board.disabled=not bool(boarding.can_board);board.tooltip_text=HIERARCHY.build_player_tooltip("board","Stand: "+String(boarding.message))
 	var status:=team.get_node("A5BoardStatus") as Label
 	_set_text(status,String(boarding.message))
 
@@ -960,7 +961,7 @@ static func _refresh_fire_rule_selector(controller: Node, state: Dictionary) -> 
 			selector.text = placeholder
 	else:
 		selector.set_meta("help_id", "mission.rule.fire_rule_" + consensus)
-	selector.tooltip_text = "Bestätigte Feuerregel: %s\n%s" % [FIRE_NAMES[index] if index >= 0 else selector.text, menu.get_item_tooltip(index) if index >= 0 else "Wähle eine gemeinsame Regel für die ausgewählten Trupps."]
+	selector.tooltip_text = (menu.get_item_tooltip(index) + "\nAktive Feuerregel der gewählten Trupps.") if index >= 0 else "Feuerregel\n%s: Wähle eine gemeinsame Regel für die gewählten Trupps." % selector.text
 	var heading := controller.get_node_or_null(BASE + "FireteamPanel/A5FireRuleHeading") as Label
 	if heading != null:
 		var feedback := String(state.get("feedback", ""))

@@ -275,7 +275,7 @@ func _check_stance_after_light_refresh(scene: Node, controller: Node, prefix: St
 				if node != null and node.has_method(spec[1]):
 					observation[spec[1]] = node.call(spec[1])
 			print("A5_R3_PROFILE ", JSON.stringify(observation))
-		for spec in [["CautiousButton", "Vorsichtig"], ["NormalButton", "Normal"], ["AggressiveButton", "Offensiv"]]:
+		for spec in [["CautiousButton", "Vorsichtig"], ["NormalButton", "Normal"], ["AggressiveButton", "Aggressiv"]]:
 			var button := scene.get_node(stance_path + String(spec[0])) as Button
 			readable = readable and button.text == String(spec[1]) and button.get_theme_font_size("font_size") >= 13
 			drawable = drawable and button.is_visible_in_tree() and button.size.x >= 88.0 and button.size.y >= 28.0 and not button.get_signal_connection_list("pressed").is_empty()

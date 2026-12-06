@@ -7511,13 +7511,10 @@ func _get_tactical_stance_segment_icon(stance_id: String) -> Texture2D:
 
 
 func _get_tactical_stance_effect_tooltip(stance_id: String) -> String:
-	match stance_id.strip_edges().to_lower():
-		"cautious":
-			return "Vorsichtig: langsameres Tempo, Waffen im Anschlag, mehr Sicht."
-		"aggressive":
-			return "Offensiv: hoeheres Tempo, weniger Sicht, staerkeres Risiko."
-		_:
-			return "Normal: ausgeglichenes Tempo, normale Waffenhaltung und Sicht."
+	var stance_key: String = stance_id.strip_edges().to_lower()
+	if not stance_key in ["cautious", "aggressive"]:
+		stance_key = "normal"
+	return String(MISSION_COMMAND_HIERARCHY_CONTRACT_SCRIPT.call("build_player_tooltip", "stance_" + stance_key, "", ""))
 
 
 func _on_fireteam_mini_stance_button_pressed(fireteam_id: String, stance_id: String) -> void:
@@ -17277,6 +17274,10 @@ func _get_command_hierarchy_group_help_id(group_id: String) -> String:
 
 
 func _build_command_hierarchy_tooltip(action: Dictionary, button: Button, disabled_reason: String) -> String:
+	# 06.12.2026: Spielertext aus dem Vertrag (Name · Taste, Erklärung, Sperrgrund) statt „Gruppe | Name | Hinweis“.
+	var player_tooltip: String = String(MISSION_COMMAND_HIERARCHY_CONTRACT_SCRIPT.call("build_player_tooltip", str(action.get("action_id", "")), "", disabled_reason))
+	if not player_tooltip.is_empty():
+		return player_tooltip
 	var label: String = str(action.get("label", ""))
 	if label.is_empty():
 		label = button.text

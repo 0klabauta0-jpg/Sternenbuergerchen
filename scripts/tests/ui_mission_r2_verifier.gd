@@ -45,7 +45,7 @@ func _check_scene(size: Vector2i) -> void:
 	_check(details != null and not details.get_signal_connection_list("pressed").is_empty(), prefix + "full technical information remains explicitly reachable")
 	for name in ["Cautious", "Normal", "Aggressive"]:
 		var button := scene.get_node(INFO + "/TacticalStancePanel/MarginContainer/VBoxContainer/HBoxContainer/" + name + "Button") as Button
-		_check(button.text in ["Vorsichtig", "Normal", "Offensiv"], prefix + name + " uses a readable full stance label")
+		_check(button.text in ["Vorsichtig", "Normal", "Aggressiv"], prefix + name + " uses a readable full stance label")
 	var selector := team.get_node_or_null("A5FireRuleSelector") as OptionButton
 	_check(selector != null, prefix + "fire rule has a native readable selector")
 	if selector != null:
