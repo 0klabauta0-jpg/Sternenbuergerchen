@@ -245,6 +245,11 @@ func refresh(search_root: Node, facts: Dictionary) -> void:
 		_arrow.call("show_at", rect, text)
 		if bool(_arrow.call("is_showing")):
 			return
+		# Pfeil bewusst unterdrueckt (Eckwinkel am Leisteneintrag neben einem offenen Fenster): das Ziel bleibt gueltig. Ohne diese
+		# Ausnahme fiel der Hinweis hier auf die reine Karte zurueck, verlor sein Ziel, der Eckwinkel ging weg, die Unterdrueckung
+		# endete und im naechsten Takt kam alles wieder: Eckwinkel und Pfeil blinkten alle 50 ms (RRR_WERKSTATT_BILDER_2026_12_06).
+		if bool(_arrow.get("suppress_pointer")) and _arrow.has_method("get_target_rect") and (_arrow.call("get_target_rect") as Rect2).has_area():
+			return
 		# Kein Platz fuer einen Pfeil, der das Ziel frei laesst: dann wenigstens die Karte.
 		_active_target = null
 	if _arrow.has_method("show_card"):

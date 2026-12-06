@@ -368,10 +368,17 @@ func _build() -> void:
 		title_row.add_child(lock_icon)
 		var icon:=TextureRect.new();icon.custom_minimum_size=Vector2(80,80);icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;body.add_child(icon)
 		var blueprint:String=String(Dictionary(action[2]).get("blueprint_id",""))
-		# Terminal bleibt einfarbig und einheitlich: jede Karte traegt ein Strichzeichen ihres Gegenstandstyps in TERMINAL_TEXT
-		# (keine bunten oder getoenten Bilder, kein grauer Chip).
-		icon.texture = TERMINAL.icon(_card_line_icon(String(action[0]), blueprint))
-		icon.modulate = UiTokens.TERMINAL_TEXT
+		icon.name = "CardPicture"
+		# Werkstatt (RRR_WERKSTATT_BILDER_2026_12_06): Renderbild des Gegenstands, ungetoent. Ohne Modell und in den uebrigen
+		# Abschnitten bleibt das ruhige Strichzeichen des Gegenstandstyps in TERMINAL_TEXT (Platzhalter, kein grauer Chip).
+		var render_path: String = workshop_icon_path(String(action[0]), blueprint if not blueprint.is_empty() else String(Dictionary(action[2]).get("research_id", "")))
+		if not render_path.is_empty() and ResourceLoader.exists(render_path):
+			icon.texture = load(render_path)
+			icon.modulate = Color.WHITE
+			icon.set_meta("workshop_render", render_path)
+		else:
+			icon.texture = TERMINAL.icon(_card_line_icon(String(action[0]), blueprint))
+			icon.modulate = UiTokens.TERMINAL_TEXT
 		if not blueprint.is_empty():body.add_child(_label(get_blueprint_details(blueprint),14))
 		if String(action[0]) == "campaign_research":
 			var node: Dictionary = RESEARCH.definitions().nodes[String(action[2].research_id)]
@@ -635,6 +642,32 @@ func _device_title(trade_context: Dictionary) -> String:
 					if letter >= "0" and letter <= "9": pad_digits += letter
 		return "RRR-Service · Landepad " + pad_digits if not pad_digits.is_empty() else "RRR-Service · Landepad"
 	return "Tankstelle · " + place if not place.is_empty() else "Tankstelle"
+
+## Werkstatt-Renderbilder je Bauplan bzw. Entwicklung (RRR_WERKSTATT_BILDER_2026_12_06). Ablage wie die Lager-Symbole: PNG neben
+## dem Modell, aus dem es gerendert wurde (Munition nutzt dasselbe Magazin-Symbol wie das Lager).
+const WORKSHOP_RENDERS: Dictionary = {
+	"assault_rifle": "res://art/waffen_tripo_20261128/icon_waffe_gewehr.png",
+	"light_armor": "res://art/figuren_soldat_20261128/icon_ruestung_light.png",
+	"medium_armor": "res://art/figuren_soldat_20261128/icon_ruestung_medium.png",
+	"heavy_armor": "res://art/figuren_soldat_20261128/icon_ruestung_heavy.png",
+	"research_medium": "res://art/figuren_soldat_20261128/icon_ruestung_medium.png",
+	"research_heavy": "res://art/figuren_soldat_20261128/icon_ruestung_heavy.png",
+	"ammo_light": "res://Assets/curated/versorgung_kit_20261124/icon_magazine.png",
+	"ammo_rifle": "res://Assets/curated/versorgung_kit_20261124/icon_magazine.png",
+	"ammo_rail": "res://Assets/curated/versorgung_kit_20261124/icon_magazine.png",
+	"ammo_rocket": "res://Assets/curated/versorgung_kit_20261124/icon_magazine.png",
+}
+## Werkstatt-Eintraege ohne 3D-Modell: sie zeigen ausdruecklich das Strichzeichen als Platzhalter, bis ein Modell da ist.
+const WORKSHOP_RENDER_PLACEHOLDERS: Array[String] = ["mining_tool", "salvage_tool", "backpack_recycling", "workshop_research",
+	"research_industry", "research_recycling"]
+
+
+## Renderbild fuer einen Werkstatt-Eintrag (Herstellen oder Entwickeln); leer = Platzhalter oder anderer Abschnitt.
+static func workshop_icon_path(operation: String, id: String) -> String:
+	if operation not in ["campaign_fabricate", "campaign_research"]:
+		return ""
+	return String(WORKSHOP_RENDERS.get(id, ""))
+
 
 ## Strichzeichen des Gegenstandstyps fuer Karten ohne Bild.
 func _card_line_icon(operation: String, blueprint: String) -> String:

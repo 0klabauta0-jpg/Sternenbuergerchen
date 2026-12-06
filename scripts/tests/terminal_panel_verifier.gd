@@ -515,13 +515,18 @@ func _test_services() -> void:
 		# Sperrgrund nur in der Fußzeile (oben keine Zeile), Kartenbilder einheitlich als Strichzeichen in TERMINAL_TEXT
 		var summary: Label = services.find_child("TerminalLockSummary", true, false)
 		check(summary != null and not summary.visible, "Werkstatt: oben keine zweite Sperrgrund-Zeile")
+		# RRR_WERKSTATT_BILDER_2026_12_06: Werkstatt-Karten mit Modell tragen ihr Renderbild ungetoent, die uebrigen das
+		# Strichzeichen in TERMINAL_TEXT als Platzhalter.
 		var unified: bool = true
 		for entry: Dictionary in (services.get("_campaign_buttons") as Dictionary).values():
 			if (entry.card as Control).visible:
 				var card_picture: TextureRect = (entry.card as Control).find_children("*", "TextureRect", true, false).filter(func(node: Node) -> bool: return (node as TextureRect).custom_minimum_size.x >= 80.0).front() as TextureRect
-				if card_picture == null or card_picture.texture == null or card_picture.modulate != UiTokens.TERMINAL_TEXT:
+				var payload: Dictionary = entry.payload
+				var render: String = String(services.call("workshop_icon_path", String(entry.operation), String(payload.get("blueprint_id", payload.get("research_id", "")))))
+				var wanted: Color = UiTokens.TERMINAL_TEXT if render.is_empty() else Color.WHITE
+				if card_picture == null or card_picture.texture == null or card_picture.modulate != wanted:
 					unified = false
-		check(unified, "Werkstatt: jede Karte trägt ein Strichzeichen in TERMINAL_TEXT (keine bunten Bilder)")
+		check(unified, "Werkstatt: jede Karte trägt ihr Renderbild (ungetönt) oder das Strichzeichen in TERMINAL_TEXT als Platzhalter")
 		# Gesperrte Karten ohne Rand (nur Fläche), wählbare mit Rand 0,35, die gewählte 2 px
 		for entry: Dictionary in (services.get("_campaign_buttons") as Dictionary).values():
 			if not (entry.card as Control).visible or entry.card == second:

@@ -596,6 +596,12 @@ func _close_character_sheet_if_open() -> bool:
 
 
 func _on_rail_entry(id: String) -> void:
+	# Umschalten (RRR_WERKSTATT_BILDER_2026_12_06): zweiter Klick auf den Eintrag, dessen Fenster gerade offen ist, schliesst es.
+	# Derselbe Weg wie "x" oder Esc (UiShellDrawer.close -> _on_shell_drawer_closed): zurueck aufs Basisbild.
+	var window_id: String = _rail_window_id(id)
+	if not window_id.is_empty() and _shell_drawer != null and String(_shell_drawer.call("current_id")) == window_id:
+		_shell_drawer.call("close")
+		return
 	match id:
 		"einsatz":
 			_return_to_mission()
@@ -609,6 +615,18 @@ func _on_rail_entry(id: String) -> void:
 			refresh()
 		_:
 			_navigate_from_sidebar(id)
+
+
+## Fensterkennung (UiShellDrawer), die ein sichtbarer Leisteneintrag oeffnet; leer fuer Eintraege ohne eigenes Fenster (Basis,
+## Sternkarte, Zum Einsatz). Gleiche Kennungen wie _desired_window. Die unsichtbaren Ziele squad und inventory wechseln nur die
+## Spalte im offenen Streifen "Leute und Material" und schalten nicht um; "shop" schaltet schon selbst.
+func _rail_window_id(id: String) -> String:
+	match id:
+		"service", "build", "workshop", "data", "jobs", "mission":
+			return id
+		"personnel":
+			return PEOPLE_WINDOW_ID
+	return ""
 
 
 func _on_rail_collapsed(collapsed: bool) -> void:
