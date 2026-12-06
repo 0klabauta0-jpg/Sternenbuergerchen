@@ -13,7 +13,7 @@ const SITE="8598d9f67da3ca9b8030fded3121dc4554d354c3f6ec6f06ec65805db0a825d2"
 const PADS="1d31e06d324c9e8549c11bb0402554bc57847ca960c3a6b7e04a198b05335351"
 ## Bunker P1 (06.12.2026): Stand vor dem Klippenbunker (windbruch_outpost_before_bunker.json)
 const BUNKER="f489c39709e0c798631859f7b62c58dd6dfb7ba82deca8161e5f7edb504152f2"
-const NEW="713d1ba1620e742881c79b60e0473fdc50530036091912ebf344a2ecad7dacee"
+const NEW="460ade3bc594d31398a32916a9c8da72c62b04a8379fd5fa6247e47b29d02d6d"
 var passed:=0
 var failed:=0
 func check(ok:bool,label:String)->void:
