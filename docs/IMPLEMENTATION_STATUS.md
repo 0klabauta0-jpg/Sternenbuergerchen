@@ -13257,3 +13257,20 @@ Zwei Läufe in entgegengesetzter Reihenfolge (`karten_zoom_flecken_probe`, `SB_Z
 - Die Helligkeit lässt sich über das Alpha von `FOW_KNOWN_DIM_COLOR` nachstimmen, falls 8 % dunkler zu viel ist.
 
 Task: `docs/tasks/NEBEL_DECAL_2026_12_06.md`.
+
+## UI-Baukasten Paket 2b: Polisa und Dialoge in der Panzerplatte (06.12.2026)
+
+- Polisa-Station: Menü und Laden sind deckende Tafeln (neue Kitrolle `plate`, `tafel.svg`). Knöpfe tragen Metallplatten, Produktkarten den Kitrahmen. Neu gebaute Karten nach einem Seitenwechsel erscheinen sofort im Kit. Der Verteiler an `node_added` hängt nur, solange die Station sichtbar ist.
+- Dialoge des Hauptmenüs (Beenden, Kampagne ersetzen, Stand an der Basis, Startfehler, Skirmish-Startbudget) über `UiKit.apply_dialog`: Inhaltsfläche und Rahmen als Tafel, Titel in Titelfarbe, OK als Hauptknopf, übrige Knöpfe als Metallplatte. Das Einstellungsfenster gehört nicht dazu, es liegt bei der Sitzung „Tastenbelegung“.
+- Größen und Positionen bleiben unverändert: Die Station hat 61 sichtbare Controls. Bei allen Dialogen sind Fenster- und Knopfgrößen mit und ohne Kit gleich.
+- Prüfer:
+  - neu: `ui_kit_polisa_verifier` 13/0, `ui_kit_dialoge_verifier` 46/0
+  - `ui_kit_panzerplatte_verifier` 24/0, `ui_kit_nachbau_verifier` 15/0, `paket_f_volltanken_verifier` 25/0, `usability_m1_paket_a_verifier` 57/0
+  - `usability_m1_paket_c_verifier` 40/0, `sp1_kampagne_ersetzen_menueweg_verifier` 28/0
+  - `polisa_recruit_ui_wiring_verifier`, `campaign_polisa_help_verifier` und `automatic_cargo_ui_verifier` grün
+- Bildbelege (1920×1080): `ui_kit_polisa_capture_probe`, `ui_kit_dialoge_capture_probe`.
+- Vorbestehend, auch ohne Kit:
+  - Der Skirmish-Startbudget-Dialog wird 2861 px hoch, weil die umbrechende Beschreibung beim ersten Layout keine Breite hat.
+  - `campaign_replace_render_verifier` scheitert an seiner 20-s-Frist für den ersten Kampagnenstart: Die Basis ist erst nach 20,5–23,8 s bereit.
+
+Task: `docs/tasks/UI_BAUKASTEN_2026_12_06.md`.

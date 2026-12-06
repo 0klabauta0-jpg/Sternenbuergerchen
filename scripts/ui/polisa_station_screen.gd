@@ -38,6 +38,9 @@ var _craft_names: Dictionary = {}
 var _craft_names_signature := ""
 ## Genau ein Schiff am Ort: einmal je Schiff vorwaehlen (danach bleibt die Wahl des Spielers).
 var _auto_selected_craft := ""
+## UI-Baukasten (Paket 2b): Menue und Laden in der Panzerplatte; neu gebaute Karten kleidet UiKit.watch nach, solange sichtbar.
+const KIT_ENABLED: bool = true
+var _kit_roots: Array[Control] = []
 
 func configure(adapter: Node) -> void:
 	_adapter = adapter
@@ -49,6 +52,7 @@ func configure(adapter: Node) -> void:
 	_campaign_help.z_index = 100
 	add_child(_campaign_help)
 	var panel := PanelContainer.new()
+	panel.name = "Menu"
 	panel.position = Vector2(10, 76)
 	panel.custom_minimum_size = Vector2(268, 0)
 	SKIN.panel(panel, true)
@@ -95,6 +99,25 @@ func configure(adapter: Node) -> void:
 	_content = VBoxContainer.new()
 	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_content)
+	_setup_kit([panel, shop])
+
+func _setup_kit(roots: Array[Control]) -> void:
+	if not KIT_ENABLED: return
+	_kit_roots = roots
+	for root: Control in roots:
+		root.set_meta(UiKit.META_ROLE, "plate")
+	_apply_kit()
+	visibility_changed.connect(_apply_kit)
+
+## Kit an Menue und Laden; Nachkleiden nur, solange die Station sichtbar ist (sonst kein Verteiler an node_added).
+func _apply_kit() -> void:
+	for root: Control in _kit_roots:
+		UiKit.apply(root, true)
+		if is_inside_tree() and is_visible_in_tree(): UiKit.watch(root)
+		else: UiKit.unwatch(root)
+
+func _exit_tree() -> void:
+	for root: Control in _kit_roots: UiKit.unwatch(root)
 
 func refresh(snapshot: Dictionary) -> void:
 	_snapshot = snapshot
@@ -200,6 +223,7 @@ func refresh(snapshot: Dictionary) -> void:
 		card.custom_minimum_size.x = 236
 		card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		SKIN.panel(card, true)
+		card.set_meta(UiKit.META_ROLE, "card")
 		products.add_child(card)
 		var details := VBoxContainer.new()
 		details.custom_minimum_size.x = 216

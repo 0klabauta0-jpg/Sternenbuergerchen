@@ -107,6 +107,7 @@ var _save_load_home_button: Button = null
 var _save_load_empty_label: Label = null
 var _quit_button: Button = null
 var _quit_dialog: ConfirmationDialog = null
+const KIT_DIALOGS := true
 var _campaign_error_dialog: AcceptDialog = null
 var _open_section: String = ""
 var _launching: bool = false
@@ -4229,6 +4230,7 @@ func _ensure_campaign_entry() -> void:
 	_campaign_replace_dialog.cancel_button_text = "Abbrechen"
 	add_child(_campaign_replace_dialog)
 	_build_replace_dialog_body(_campaign_replace_dialog)
+	_kit_dialog(_campaign_replace_dialog)
 	_campaign_replace_dialog.confirmed.connect(_start_campaign.bind("new"))
 	_campaign_home_dialog = ConfirmationDialog.new()
 	_campaign_home_dialog.name = "CampaignHomeContinueDialog"
@@ -4238,6 +4240,7 @@ func _ensure_campaign_entry() -> void:
 	_campaign_home_dialog.cancel_button_text = "Abbrechen"
 	add_child(_campaign_home_dialog)
 	_campaign_home_dialog.confirmed.connect(_start_campaign.bind("continue_home"))
+	_kit_dialog(_campaign_home_dialog)
 	_campaign_error_dialog = AcceptDialog.new()
 	_campaign_error_dialog.name = "CampaignErrorDialog"
 	_campaign_error_dialog.title = "Die Kampagne konnte nicht gestartet werden"
@@ -4247,6 +4250,7 @@ func _ensure_campaign_entry() -> void:
 	_campaign_error_dialog.add_button("Stand an der Basis laden", false, "home")
 	_campaign_error_dialog.add_button("Neue Kampagne", false, "new")
 	_campaign_error_dialog.custom_action.connect(_on_campaign_error_action)
+	_kit_dialog(_campaign_error_dialog)
 
 
 ## D2: Überschrift und Folge stehen im Feld selbst. Die Fensterleiste des Dialogs entfällt
@@ -4575,6 +4579,7 @@ func _open_skirmish_points() -> void:
 		add_child(_skirmish_points_dialog)
 		_skirmish_points_dialog.canceled.connect(func() -> void: _set_section_open.call_deferred("gefecht"))
 		_skirmish_points_dialog.confirmed.connect(func() -> void: _set_section_open.call_deferred("gefecht"))
+		_kit_dialog(_skirmish_points_dialog)
 	_skirmish_points_dialog.popup_centered(Vector2i(740, 500))
 
 
@@ -4607,6 +4612,12 @@ func _on_editor_pressed() -> void:
 	GAME_START_CONTRACT_SCRIPT.clear_start(get_tree())
 	_play_ui_sfx("confirm", "editor")
 	_launch_scene(EDITOR_SCENE_PATH, "Editor", "editor")
+
+
+## UI_BAUKASTEN_2026_12_06, Paket 2b: Rueckfragen und Hinweise des Hauptmenues in der Panzerplatte (Groessen unveraendert).
+func _kit_dialog(dialog: AcceptDialog) -> void:
+	if KIT_DIALOGS:
+		UiKit.apply_dialog(dialog, true)
 
 
 func _on_quit_pressed() -> void:
@@ -5250,6 +5261,7 @@ func _ensure_main_menu_structure() -> void:
 	_quit_dialog.cancel_button_text = "Weiterspielen"
 	add_child(_quit_dialog)
 	_quit_dialog.confirmed.connect(_quit_game)
+	_kit_dialog(_quit_dialog)
 	_ensure_teams_screen()
 	_ensure_loading_curtain()
 	var order: Array = [

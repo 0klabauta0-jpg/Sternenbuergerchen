@@ -11,7 +11,7 @@ extends RefCounted
 ## tauscht diese Overrides einmalig gegen die Kit-Fassungen und merkt sich die Originale; apply(root, false) stellt sie wieder her.
 ## Die Innenabstaende (content margins) der Originale bleiben dabei erhalten: Mindestgroessen und Rects aendern sich nicht.
 ## Nicht pro Frame rufen: einmal beim Oeffnen und nach einem Stilwechsel des Besitzers (refresh_if_active).
-## Rollen: Meta "ui_kit_role" am Knoten ("window", "title", "screen", "column", "tree"), sonst aus Knotentyp und Originalstil abgeleitet.
+## Rollen: Meta "ui_kit_role" am Knoten ("window", "title", "screen", "column", "tree", "plate", "card"), sonst aus Knotentyp und Originalstil abgeleitet.
 
 const THEME_PATH: String = "res://Assets/curated/ui_kit/panzerplatte/panzerplatte_theme.tres"
 const TEX_DIR: String = "res://Assets/curated/ui_kit/panzerplatte/"
@@ -35,7 +35,7 @@ const LAMP_COLORS: Dictionary = {"gruen": Color("8be07a"), "ocker": Color("f4bf6
 ## Typen im Theme (Variationen) und ihre Grundtypen.
 const VARIATIONS: Dictionary = {
 	"KitWindow": "PanelContainer", "KitScreen": "PanelContainer",
-	"KitCard": "PanelContainer", "KitColumn": "PanelContainer", "KitRowSelected": "PanelContainer", "KitCardSelectable": "PanelContainer", "KitCardSelected": "PanelContainer",
+	"KitCard": "PanelContainer", "KitColumn": "PanelContainer", "KitPlate": "PanelContainer", "KitRowSelected": "PanelContainer", "KitCardSelectable": "PanelContainer", "KitCardSelected": "PanelContainer",
 	"KitPrimaryButton": "Button", "KitToggleButton": "Button", "KitTab": "Button",
 	"KitLampSlot": "PanelContainer", "KitLampGruen": "Panel", "KitLampOcker": "Panel", "KitLampCyan": "Panel", "KitLampAus": "Panel",
 }
@@ -111,6 +111,7 @@ static func build_theme() -> Theme:
 	theme.set_stylebox("panel", "KitCardSelected", _box("karte_gewaehlt.svg", Vector4(10, 14, 14, 10), pad12))
 	# Spalte ueber einer Karte (Sternkarte): durchscheinende Platte mit Stahlkante, die Sterne bleiben sichtbar.
 	theme.set_stylebox("panel", "KitColumn", _box("spalte.svg", Vector4(10, 10, 10, 10), pad12))
+	theme.set_stylebox("panel", "KitPlate", _box("tafel.svg", Vector4(10, 10, 10, 10), pad12))
 	theme.set_stylebox("panel", "KitRowSelected", _box("zeile_gewaehlt.svg", Vector4(10, 9, 8, 9), Vector4(4, 0, 4, 0)))
 	# Knoepfe: erhabene Platte; "pressed" ist der Druck, die Umschaltvariante zeigt "aktiv" mit Leuchtstreifen.
 	var btn_tex := Vector4(8, 8, 8, 8)
@@ -349,7 +350,7 @@ static func _original_box(control: Control, item: String) -> StyleBox:
 
 
 ## Override item durch kit ersetzen (Innenabstand vom Original), Original merken. Bereits angewandt -> nichts.
-static func _set_box(control: Control, item: String, kit: StyleBox) -> void:
+static func _set_box(control, item: String, kit: StyleBox) -> void:  # control: Control oder Window (Dialog)
 	if kit == null:
 		return
 	var orig: Dictionary = control.get_meta(META_ORIG, {})
@@ -373,7 +374,7 @@ static func _set_box(control: Control, item: String, kit: StyleBox) -> void:
 	control.set_meta(META_APPLIED, applied)
 
 
-static func _set_color(control: Control, item: String, color: Color) -> void:
+static func _set_color(control, item: String, color: Color) -> void:
 	var orig: Dictionary = control.get_meta(META_ORIG, {})
 	var applied: Dictionary = control.get_meta(META_APPLIED, {})
 	var key: String = "c:" + item
@@ -435,6 +436,9 @@ static func _skin(control: Control, theme: Theme) -> void:
 			_set_box(control, "panel", theme.get_stylebox("panel", variant))
 		"column":
 			_set_box(control, "panel", theme.get_stylebox("panel", "KitColumn"))
+		"plate":
+			# Deckende Tafel ohne Kopfband (z. B. Polisa-Menue und -Laden ueber der 3D-Station).
+			_set_box(control, "panel", theme.get_stylebox("panel", "KitPlate"))
 		"tree":
 			# Baum als Spalte; gewaehlte Zeile mit Ockerkante und Marke im linken Band.
 			_set_box(control, "panel", theme.get_stylebox("panel", "KitColumn"))
@@ -473,7 +477,7 @@ static func _skin(control: Control, theme: Theme) -> void:
 				_set_modulate(control, Color(TEXT_MUTED, base.a))
 
 
-static func _unskin(control: Control) -> void:
+static func _unskin(control) -> void:
 	var orig: Dictionary = control.get_meta(META_ORIG, {})
 	for key: String in orig:
 		var item: String = key.get_slice(":", 1)
@@ -493,6 +497,41 @@ static func _unskin(control: Control) -> void:
 	control.remove_meta(META_ORIG)
 	if control.has_meta(META_APPLIED):
 		control.remove_meta(META_APPLIED)
+
+
+# ------------------------------------------------------------------ Dialoge
+
+## Dialogfenster (AcceptDialog/ConfirmationDialog) in die Panzerplatte kleiden oder zurueck. Fenster sind keine Controls,
+## darum eigener Weg: Inhaltsflaeche und eingebetteter Rahmen als deckende Tafel (Innenabstaende vom Original, Groesse
+## bleibt), Titel in Titelfarbe, OK-Knopf als Hauptknopf, Abbrechen und Zusatzknoepfe als Metallplatte, eigener Inhalt
+## ueber apply(). Die Knopfleiste ist ein interner Kindknoten und wird darum einzeln gekleidet.
+static func apply_dialog(dialog: AcceptDialog, enabled: bool) -> void:
+	if dialog == null:
+		return
+	if enabled:
+		var theme: Theme = get_theme()
+		var plate: StyleBox = theme.get_stylebox("panel", "KitPlate")
+		for item: String in ["panel", "embedded_border", "embedded_unfocused_border"]:
+			_set_box(dialog, item, plate)
+		for item: String in ["title_color"]:
+			_set_color(dialog, item, TITLE)
+		dialog.set_meta(META_ACTIVE, true)
+	else:
+		if dialog.has_meta(META_ORIG):
+			_unskin(dialog)
+		if dialog.has_meta(META_ACTIVE):
+			dialog.remove_meta(META_ACTIVE)
+	var ok: Button = dialog.get_ok_button()
+	for node: Node in ok.get_parent().get_children():
+		var button := node as Button
+		if button == null:
+			continue
+		if enabled:
+			button.set_meta(META_ROLE, "primary" if button == ok else "button")
+		_walk(button, enabled)
+	for child: Node in dialog.get_children():
+		if child is Control:
+			apply(child as Control, enabled)
 
 
 # ------------------------------------------------------------------ Lämpchen
