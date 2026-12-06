@@ -31,6 +31,8 @@ func _pixel_stats(texture: Texture2D) -> Dictionary:
 	var clear := 0
 	var total := 0
 	var step: int = maxi(1, image.get_width() / 64)
+	var x_min: int = image.get_width()
+	var x_max: int = -1
 	for y in range(0, image.get_height(), step):
 		for x in range(0, image.get_width(), step):
 			var c: Color = image.get_pixel(x, y)
@@ -38,11 +40,14 @@ func _pixel_stats(texture: Texture2D) -> Dictionary:
 			if c.a < 0.05:
 				clear += 1
 				continue
+			x_min = mini(x_min, x)
+			x_max = maxi(x_max, x)
 			if c.r > 0.85 and c.b > 0.85 and c.g < 0.35:
 				pink += 1
 			if c.r > 0.96 and c.g > 0.96 and c.b > 0.96 and c.a > 0.95:
 				white += 1
-	return {"ok": true, "pink": float(pink) / total, "white": float(white) / total, "clear": float(clear) / total, "size": image.get_size()}
+	return {"ok": true, "pink": float(pink) / total, "white": float(white) / total, "clear": float(clear) / total, "size": image.get_size(),
+		"span": float(maxi(0, x_max - x_min)) / float(image.get_width())}
 
 
 func _run() -> void:
@@ -68,6 +73,7 @@ func _run() -> void:
 	var placeholders: Array = constants.get("WORKSHOP_RENDER_PLACEHOLDERS", [])
 	var seen := 0
 	var rendered: Array = []
+	var spans: Dictionary = {}
 	var placeholder_ids: Array = []
 	for key: String in (services.get("_campaign_buttons") as Dictionary):
 		var entry: Dictionary = services.get("_campaign_buttons")[key]
@@ -91,6 +97,7 @@ func _run() -> void:
 			var stats: Dictionary = _pixel_stats(picture.texture)
 			_check(bool(stats.ok) and (stats.size as Vector2i).x >= 128, "%s: Bild lesbar, mindestens 128 px (%s)" % [title, str(stats.get("size", "-"))])
 			if bool(stats.ok):
+				spans[id] = float(stats.span)
 				_check(float(stats.pink) < 0.002, "%s: keine pinken Flaechen (%.3f)" % [title, float(stats.pink)])
 				_check(float(stats.white) < 0.05, "%s: keine weissen Flaechen (%.3f)" % [title, float(stats.white)])
 				_check(float(stats.clear) > 0.15, "%s: durchsichtiger Grund wie die Lager-Symbole (%.2f)" % [title, float(stats.clear)])
@@ -100,6 +107,15 @@ func _run() -> void:
 	_check(seen >= 10, "Werkstatt-Eintraege gefunden (%d)" % seen)
 	for id: String in ["assault_rifle", "light_armor", "medium_armor"]:
 		_check(rendered.has(id), "Renderbild vorhanden fuer %s" % id)
+	# Nutzerwahl 06.12.2026: Werkzeuge zeigen vorlaeufig die Kenney-Pistole, nur der Rucksack bleibt Platzhalter.
+	for id: String in ["mining_tool", "salvage_tool"]:
+		_check(rendered.has(id) and String(renders.get(id, "")).ends_with("kenney_space-kit/Models/GLTF format/icon_weapon_gun.png"), "Vorlaeufiges Kenney-Pistolenbild fuer %s" % id)
+	_check(placeholder_ids.has("backpack_recycling"), "Rucksack bleibt Platzhalter")
+	# Massstab: Die Pistole ist sichtbar kleiner als das Sturmgewehr, glaubhaft etwa ein Drittel seiner Laenge (Render-Massstab 0.35).
+	var rifle_span: float = float(spans.get("assault_rifle", 0.0))
+	for id: String in ["mining_tool", "salvage_tool"]:
+		var ratio: float = float(spans.get(id, 0.0)) / rifle_span if rifle_span > 0.0 else 0.0
+		_check(ratio >= 0.25 and ratio <= 0.5, "Pistole bei %s im Pistolenmassstab: %.2f der Gewehrbreite (erwartet 0.25 bis 0.5)" % [id, ratio])
 	print("WERKSTATT_RENDER: ", rendered)
 	print("WERKSTATT_PLATZHALTER: ", placeholder_ids)
 	flow.queue_free()

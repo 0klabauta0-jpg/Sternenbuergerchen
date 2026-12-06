@@ -7,14 +7,16 @@ argv = sys.argv[sys.argv.index("--") + 1:]
 REPO, OUT = argv[0], argv[1]
 ONLY = argv[2] if len(argv) > 2 else ""
 
-# id, Modell, Ausschnitt (Anteil der Hoehe von oben; 1.0 = ganz), Azimut, Elevation
+# id, Modell, Ausschnitt (Anteil der Hoehe von oben; 1.0 = ganz), Azimut, Elevation, Massstab
+# Massstab: Anteil der Bildbreite gegenueber einem bildfuellenden Gewehr (1.0 = fuellt das Bild). Die Pistole steht bei 0.35,
+# also rund 30 cm neben einem Gewehr von rund 85 cm, und bleibt in der Werkstatt sichtbar kleiner als das Sturmgewehr.
 JOBS = [
-    ("waffe_gewehr", "art/waffen_tripo_20261128/waffe_gewehr_01.glb", 1.0, 28.0, 18.0),
-    # Vorlaeufig (06.12.2026): Pistolenbild auch fuer Hand-Mining-Tool und Bergungswerkzeug, bis es eigene Modelle gibt.
-    ("waffe_kompakt", "art/waffen_tripo_20261128/waffe_kompakt_01.glb", 1.0, 28.0, 18.0),
-    ("ruestung_light", "art/figuren_soldat_20261128/soldat_light_01.glb", 0.46, 32.0, 12.0),
-    ("ruestung_medium", "art/figuren_soldat_20261128/soldat_medium_01.glb", 0.46, 32.0, 12.0),
-    ("ruestung_heavy", "art/figuren_soldat_20261128/soldat_heavy_01.glb", 0.46, 32.0, 12.0),
+    ("waffe_gewehr", "art/waffen_tripo_20261128/waffe_gewehr_01.glb", 1.0, 28.0, 18.0, 1.0),
+    # Vorlaeufig (06.12.2026, Nutzerwahl Kenney-Pistole): Bild fuer Hand-Mining-Tool und Bergungswerkzeug, bis es eigene Modelle gibt.
+    ("weapon_gun", "Assets/kenney_space-kit/Models/GLTF format/weapon_gun.glb", 1.0, 28.0, 18.0, 0.35),
+    ("ruestung_light", "art/figuren_soldat_20261128/soldat_light_01.glb", 0.46, 32.0, 12.0, 1.0),
+    ("ruestung_medium", "art/figuren_soldat_20261128/soldat_medium_01.glb", 0.46, 32.0, 12.0, 1.0),
+    ("ruestung_heavy", "art/figuren_soldat_20261128/soldat_heavy_01.glb", 0.46, 32.0, 12.0, 1.0),
 ]
 
 
@@ -68,7 +70,7 @@ def light(name, kind, energy, rot, size=2.0):
     bpy.context.scene.collection.objects.link(obj)
 
 
-for job_id, rel, crop, az, el in JOBS:
+for job_id, rel, crop, az, el, scale in JOBS:
     if ONLY and job_id != ONLY:
         continue
     scene = reset()
@@ -114,7 +116,7 @@ for job_id, rel, crop, az, el in JOBS:
         local = [p for p in local if abs(p.x) <= half * 0.9]
     x0 = min(p.x for p in local); x1 = max(p.x for p in local); y0 = min(p.y for p in local); y1 = max(p.y for p in local)
     cam.location = cam.matrix_world @ Vector(((x0 + x1) / 2, (y0 + y1) / 2, 0.0))
-    cam_data.ortho_scale = max(x1 - x0, y1 - y0) * (1.08 if crop >= 1.0 else 1.04)
+    cam_data.ortho_scale = max(x1 - x0, y1 - y0) * (1.08 if crop >= 1.0 else 1.04) / scale
     cam_data.clip_end = dist * 4
     # Weiches Schluessellicht oben links, Fuelllicht, Kante von hinten (wie die Lager-Symbole: ruhig, ohne harte Schatten).
     light("key", "SUN", 3.2, (50, 0, -35))

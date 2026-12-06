@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c34lxmsio260n"
-path="res://.godot/imported/icon_waffe_kompakt.png-83aef0460a74c00f2d58894554d93d22.ctex"
+uid="uid://c4o5lrc08m0ri"
+path="res://.godot/imported/icon_weapon_gun.png-5664ef4d8b79f092d8102e0a89cc545e.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/waffen_tripo_20261128/icon_waffe_kompakt.png"
-dest_files=["res://.godot/imported/icon_waffe_kompakt.png-83aef0460a74c00f2d58894554d93d22.ctex"]
+source_file="res://Assets/kenney_space-kit/Models/GLTF format/icon_weapon_gun.png"
+dest_files=["res://.godot/imported/icon_weapon_gun.png-5664ef4d8b79f092d8102e0a89cc545e.ctex"]
 
 [params]
 
