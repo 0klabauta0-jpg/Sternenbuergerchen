@@ -5284,6 +5284,7 @@ func _refresh_runtime_mission_hud_surfaces_for_phase(force_refresh: bool, phase_
 		_refresh_world_overlays()
 		if profile_enabled:
 			scopes_usec["world_overlays_usec"] = Time.get_ticks_usec() - scope_started_usec
+			scopes_usec.merge(_world_overlay_debug_scopes_usec, true)
 			scope_started_usec = Time.get_ticks_usec()
 		_sync_primary_3d_mission_status_visuals()
 		_suppress_legacy_2d_readability_overlays(true)
@@ -17328,7 +17329,20 @@ func _get_label_tooltip_text(label_path: Variant) -> String:
 	return label.tooltip_text
 
 
+var _world_overlay_debug_scopes_usec: Dictionary = {}
+
+
+func _world_overlay_debug_mark(key: String, started_usec: int) -> int:
+	var now_usec: int = Time.get_ticks_usec()
+	_world_overlay_debug_scopes_usec[key] = now_usec - started_usec
+	return now_usec
+
+
 func _refresh_world_overlays() -> void:
+	var overlay_profile: bool = _mission_visible_frame_timing_debug_enabled
+	var overlay_mark_usec: int = Time.get_ticks_usec() if overlay_profile else 0
+	if overlay_profile:
+		_world_overlay_debug_scopes_usec.clear()
 	var dseq: MISSION_DROP_SEQUENCE_STATE = _drop_seq
 	var primary_has_live_drop_state: bool = not _cards.state.is_empty()
 	var primary_has_live_drop_sequence: bool = not dseq.phase.is_empty()
@@ -17337,6 +17351,8 @@ func _refresh_world_overlays() -> void:
 	var shown_dropship_position: Vector2 = get_drop_sequence_display_position(Engine.get_physics_interpolation_fraction()) if primary_has_live_drop_sequence else dropship_position
 	var dropship_visuals: Array = _build_mission_dropship_visual_entries(primary_has_live_drop_state or primary_has_live_drop_sequence, shown_dropship_position)
 	var dropship_visible: bool = not dropship_visuals.is_empty()
+	if overlay_profile:
+		overlay_mark_usec = _world_overlay_debug_mark("wo_visual_entries_usec", overlay_mark_usec)
 	var primary_dropship_position: Vector2 = dropship_position
 	var primary_dropship_target: Vector2 = _get_primary_dropship_target_position(primary_dropship_position)
 	if not dropship_visuals.is_empty() and not (primary_has_live_drop_state or primary_has_live_drop_sequence):
@@ -17361,10 +17377,12 @@ func _refresh_world_overlays() -> void:
 			"deployed_unit_ids": _build_sorted_drop_unit_id_array(_deployed_unit_ids),
 		}
 	)
+	if overlay_profile:
+		overlay_mark_usec = _world_overlay_debug_mark("wo_publish_snapshot_usec", overlay_mark_usec)
 
 	var primary_3d_view = _get_primary_3d_view()
 	if primary_3d_view != null:
-		if _primary_view_bridge.call(
+		var bridge_synced: bool = bool(_primary_view_bridge.call(
 			"sync_mission_drop_visual_state",
 			get_parent(),
 			{
@@ -17378,8 +17396,13 @@ func _refresh_world_overlays() -> void:
 				"dropship_visuals": dropship_visuals,
 				"dropship_texture": _get_mission_dropship_texture(),
 			}
-		):
+		))
+		if overlay_profile:
+			overlay_mark_usec = _world_overlay_debug_mark("wo_bridge_sync_usec", overlay_mark_usec)
+		if bridge_synced:
 			_refresh_meta_transfer_route_overlay()
+			if overlay_profile:
+				_world_overlay_debug_mark("wo_transfer_route_usec", overlay_mark_usec)
 			return
 
 	var lz_marker := get_node_or_null("../LZMarker") as Node2D

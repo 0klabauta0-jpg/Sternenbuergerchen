@@ -323,11 +323,19 @@ func _timing_run(view: Node) -> void:
 	print("ZOOM_TIMING_START size=%.1f" % float(view.call("get_camera_size")))
 	var start_focus: Vector2 = view.get("_focus_grid_position")
 	var noop := func(_s: int, _t: int) -> void: pass
-	# Eine Raste alle 250 ms, wie zügiges Mausradrollen.
-	var wheel_out := func(_s: int, t: int) -> void:
-		if t / 250 != (t - 16) / 250 or _s == 0: _wheel_once(1, false)
-	var wheel_in := func(_s: int, t: int) -> void:
-		if t / 250 != (t - 16) / 250 or _s == 0: _wheel_once(1, true)
+	# Eine Raste alle 250 ms, wie zügiges Mausradrollen. Die Zahl der Rasten hängt nur an der Zeit, nicht an der
+	# Bildrate (vorher fielen bei langsamen Bildern Rasten aus, und schnellere Läufe zoomten weiter).
+	var notches := [0]
+	var wheel_out := func(s: int, t: int) -> void:
+		if s == 0: notches[0] = 0
+		while notches[0] <= t / 250:
+			notches[0] += 1
+			_wheel_once(1, false)
+	var wheel_in := func(s: int, t: int) -> void:
+		if s == 0: notches[0] = 0
+		while notches[0] <= t / 250:
+			notches[0] += 1
+			_wheel_once(1, true)
 	# Aufwärmen: einmal heraus und zurück, damit Erststreaming nach der Landung nicht in die erste Variante fällt.
 	for _i in range(4): _wheel_once(1, false)
 	await create_timer(3.0).timeout
@@ -557,7 +565,15 @@ func _bisect_count(seconds: float) -> Array:
 			if _bisect_controller != null:
 				var vis: Dictionary = _bisect_controller.call("get_mission_visible_frame_timing_debug_snapshot")
 				var ui: Dictionary = _bisect_controller.call("get_mission_ui_refresh_timing_debug_snapshot")
-				print("HUDPROF frame=%.1f vis=%s ui=%s" % [ms, JSON.stringify(_numeric_only(vis)), JSON.stringify(_numeric_only(ui)).left(1500)])
+				print("HUDPROF frame=%.1f vis=%s ui=%s" % [ms, JSON.stringify(_numeric_only(vis)), JSON.stringify(_numeric_only(ui))])
+				var spike_frame := Engine.get_process_frames() - 1
+				var queue: Dictionary = _bisect_controller.call("get_periodic_hud_projection_queue_debug_snapshot")
+				var jobs: Array = []
+				for sample: Dictionary in Array(queue.get("phase_samples", [])):
+					if int(sample.get("engine_frame", -1)) >= spike_frame - 1:
+						jobs.append("%s@%d=%.1fms" % [sample.key, int(sample.engine_frame), float(int(sample.finish_usec) - int(sample.start_usec)) / 1000.0])
+				var surf: Dictionary = _bisect_controller.call("get_mission_runtime_surface_timing_debug_snapshot")
+				print("HUDJOBS frame=%d proc=%.1fms jobs=%s surf=%s" % [spike_frame, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, str(jobs), JSON.stringify(_numeric_only(surf))])
 		worst = maxf(worst, ms)
 	return [count, snappedf(worst, 0.1), frames]
 

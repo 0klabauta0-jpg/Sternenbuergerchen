@@ -1194,6 +1194,9 @@ var preview_weapon_override: String = ""
 var _enemy_animated_unit_model_count: int = 0
 var _unit_status_badge_count: int = 0
 var _drop_visual_static_signature: String = ""
+var _drop_visual_rebuild_key: String = ""
+var _drop_visual_rebuild_skip_count: int = 0
+var _drop_visual_payload_rebuild_count: int = 0
 var _dropship_visual_nodes_by_id: Dictionary = {}
 var _dropship_approach_lines_by_id: Dictionary = {}
 var _dropship_approach_arrow_count: int = 0
@@ -2108,6 +2111,7 @@ func render_map(terrain_map_data = null, initial_focus: Variant = null, initial_
 	_clear_children(_contact_root)
 	_clear_children(_contact_density_root)
 	_clear_children(_drop_root)
+	_drop_visual_rebuild_key = ""
 	_air_motion_clear()
 	_clear_children(_feedback_bubble_hud_root)
 	_render_tile_by_grid.clear()
@@ -2877,8 +2881,20 @@ func set_mission_drop_visual_state(drop_payload: Dictionary) -> void:
 	if can_update_motion:
 		_update_drop_visual_motion()
 	else:
-		_drop_visual_static_signature = next_static_signature
-		_rebuild_drop_visuals()
+		# HUD-Spitzen 06.12.2026: Der Missionscontroller schickt den Auftrag jede Sekunde. Im Nebel liess
+		# _can_update_drop_visual_motion fremde oder gelandete Schiffe nie zu, also wurden Modelle, Marken und
+		# Anflugpfeile jede Sekunde neu gebaut (60-110 ms). Sind Auftrag, Schiffslagen und Nebelzulassung
+		# unveraendert, stehen die vorhandenen Knoten schon richtig. Nebelwechsel baut set_fog_of_war_state selbst neu.
+		var next_rebuild_key: String = _build_drop_visual_rebuild_key(next_static_signature)
+		if next_rebuild_key == _drop_visual_rebuild_key and _drop_root != null and is_instance_valid(_drop_root):
+			_drop_visual_rebuild_skip_count += 1
+			for visual_id in _air_motion.keys():
+				Dictionary(_air_motion[visual_id])["seen"] = _drop_payload_apply_count
+		else:
+			_drop_visual_static_signature = next_static_signature
+			_drop_visual_rebuild_key = next_rebuild_key
+			_drop_visual_payload_rebuild_count += 1
+			_rebuild_drop_visuals()
 	_air_motion_prune()
 	_refresh_drop_visual_visibility_for_fow_delta()
 	_request_viewport_redraw()
@@ -4598,6 +4614,8 @@ func get_render_snapshot() -> Dictionary:
 		"order_payload_apply_count": _order_payload_apply_count,
 		"contact_payload_apply_count": _contact_payload_apply_count,
 		"drop_payload_apply_count": _drop_payload_apply_count,
+		"drop_visual_payload_rebuild_count": _drop_visual_payload_rebuild_count,
+		"drop_visual_rebuild_skip_count": _drop_visual_rebuild_skip_count,
 		"mission_status_payload_apply_count": _mission_status_payload_apply_count,
 		"mission_status_payload_rebuild_count": _mission_status_payload_rebuild_count,
 		"mission_status_payload_skip_count": _mission_status_payload_skip_count,
@@ -10705,6 +10723,16 @@ func _normalize_dropship_visual_entries(payload: Dictionary) -> Array:
 		fallback_entry["craft_id"] = fallback_id
 		entries.append(fallback_entry)
 	return entries
+
+
+## Schlüssel für den Neuaufbau aus dem Auftrag: statische Signatur, Lage jedes Schiffs (die Signatur ersetzt sie bei
+## eigenen Flügen durch "motion") und Nebelzulassung der Marken und Schiffe. Gleicher Schlüssel = gleiche Knoten.
+func _build_drop_visual_rebuild_key(static_signature: String) -> String:
+	var parts: PackedStringArray = PackedStringArray([static_signature, _build_drop_fow_admission_signature(), _fog_of_war_mode, _fog_of_war_team_id])
+	for entry_variant in Array(_drop_payload.get("dropship_visuals", [])):
+		if typeof(entry_variant) == TYPE_DICTIONARY:
+			parts.append(_vector2_signature(Dictionary(entry_variant).get("dropship_position", null)))
+	return "#".join(parts)
 
 
 func _build_drop_visual_static_signature(payload: Dictionary) -> String:
