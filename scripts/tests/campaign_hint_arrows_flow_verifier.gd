@@ -211,6 +211,22 @@ func _part_a_full_order() -> void:
 	_screen.call("request_operation", "navigate", {"mode": "base"})
 	_check(await _wait_hint("accept_job"), "A0: erster Schritt ist 'accept_job' (Smart Mobile)")
 	_points_at(_node("Navigate_jobs"), "A0 Wegweiser Smart Mobile")
+	# Playtest 06.12. (Nachtrag): bei offenem "Leute & Material" verdeckt die Karte neben "Smart Mobile" keine Spaltenueberschrift,
+	# auch nicht, nachdem das Fenster fertig hereingeglitten ist (Ausweichflaechen werden danach neu gerechnet).
+	_node("Navigate_personnel").pressed.emit()
+	await create_timer(1.5, true, false, true).timeout
+	await _wait_frames(6)
+	var card_a0: Rect2 = _arrow.call("get_card_rect")
+	var covered: Array[String] = []
+	for found: Node in root.find_children("*", "Label", true, false):
+		var heading: Label = found
+		if heading.text in ["Personal", "Trupp", "Ausrüstung", "Lager"] and heading.is_visible_in_tree():
+			var width: float = heading.get_theme_font("font").get_string_size(heading.text, HORIZONTAL_ALIGNMENT_LEFT, -1, heading.get_theme_font_size("font_size")).x
+			if card_a0.intersects(Rect2(heading.get_global_position(), Vector2(minf(heading.size.x, width), heading.size.y))):
+				covered.append(heading.text)
+	_check(card_a0.has_area() and covered.is_empty(), "A0: Karte bei offenem Leute & Material verdeckt keine Spaltenueberschrift (Karte %s, verdeckt %s)" % [card_a0, covered])
+	_screen.call("request_operation", "navigate", {"mode": "base"})
+	await _wait_frames(6)
 	var step: Dictionary = _arrows.call("get_active_step")
 	_check(String(step.get("chain", "")) == "Mission 1" and int(step.get("index", 0)) == 1 and int(step.get("count", 0)) >= 15, "A0: Karte zaehlt 'Mission 1 · Schritt 1/x' (%s)" % str(step))
 	_node("Navigate_jobs").pressed.emit()

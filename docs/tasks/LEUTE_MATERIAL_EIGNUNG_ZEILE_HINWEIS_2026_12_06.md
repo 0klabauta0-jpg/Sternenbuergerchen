@@ -56,6 +56,7 @@ Er bleibt unverändert. Das Panel hält nur Anzeige- und Auswahlzustand. Ob ein 
 - `personnel_badges_storage_bar_verifier`: vorher 7/10 (rot), nachher 24/0.
 - `hint_card_at_arrow_verifier`: vorher Abbruch (Funktionen fehlten), nachher 21/0.
 - `campaign_hint_arrows_flow_verifier`: vorher 41/4, nachher 44/2. Rot ist nur Teil C, umgebungsbedingt.
+- Nachtrag „Personal“: Headless tritt der Fehler nicht auf; die neue Prüfung „A0: Karte … verdeckt keine Spaltenueberschrift“ im Flussprüfer ist Rückfallschutz. Beleg ist das gerenderte Bild `hinweis_nachher2/hinweis_1_auftrag_leiste_1280.png` (neues `vergleich_hinweis_1_auftrag_leiste.png`).
 - Weitere Nachbarn: siehe Status in `docs/IMPLEMENTATION_STATUS.md`.
 - Bilder der Hinweiskarte: `vergleich_hinweis_*.png` (vorher main 1084b3ce6, nachher), Bildsonde `hint_card_capture_probe.gd`.
 - Vorher/Nachher-Bilder 1280×720 (`personnel_preview_capture_probe.gd`) liegen im Notizordner des Dirigenten unter `leute_material_hinweis/`.
@@ -64,6 +65,6 @@ Er bleibt unverändert. Das Panel hält nur Anzeige- und Auswahlzustand. Ob ein 
 - Bei langer Rolle (z. B. „Landefährenpilot“) bricht „Eignung“ in eine eigene Zeile um. Die Figur beginnt dann unter dieser Zeile.
 - Die Figur sitzt im breiten Layout rund 58 px tiefer. Die Ausrüstungskarte wird dadurch höher. Bei 1280×720 passt sie, die Spalte scrollt nicht.
 - `guided_campaign_c_probe` (Beleg von R4) läuft in dieser Umgebung nicht. Die Skirmish-Fixture fehlt, die Sonde endet vor Mission 1. R4 ist nur auf Layout-Ebene geprüft (`hint_card_at_arrow_verifier`).
-- Bei offenem Leute-und-Material-Fenster überdeckt die Karte neben „Smart Mobile“ ein Stück der Überschrift „Personal“.
+- Erledigt (Nachtrag 06.12.): Die Karte neben „Smart Mobile“ überdeckte bei offenem Leute-und-Material-Fenster ein Stück der Überschrift „Personal“. Ursache: Die Ausweichflächen wurden gerechnet, während das Fenster noch hereinglitt. Danach blieben sie abgeschnitten an alter Stelle stehen. `campaign_tutorial_presenter.gd` nimmt jetzt „Fensterbewegung läuft“ in den Schlüssel auf und rechnet nach dem Hereingleiten genau einmal neu.
 - Die verschobene Lage ist pro Sitzung gemerkt, nicht im Spielstand.
 - Das Ziehen des Rucksack-Blocks ist nur strukturell und über die Befehle geprüft. Ein echter Mauszug ist nicht geprüft.

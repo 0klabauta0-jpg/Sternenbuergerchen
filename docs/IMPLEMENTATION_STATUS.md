@@ -13005,3 +13005,7 @@ Task `docs/tasks/HAUPTMENUE_LESBARKEIT_GEFECHT_FELD_2026_12_05.md`, Zweig `claud
   - Ein echter Mauszug am Rucksack ist nicht geprüft.
   - Die Karte neben „Smart Mobile“ überdeckt bei offenem Leute-und-Material-Fenster ein Stück der Überschrift „Personal“.
 - Task: `docs/tasks/LEUTE_MATERIAL_EIGNUNG_ZEILE_HINWEIS_2026_12_06.md`.
+
+## Nachtrag: Hinweiskarte verdeckt „Personal“ nicht mehr (06.12.2026)
+- Bei offenem Leute-und-Material-Fenster lag die Karte neben „Smart Mobile“ über der Überschrift „Personal“. Ursache: Die Ausweichflächen wurden gerechnet, während das Fenster noch hereinglitt; ihr Schlüssel änderte sich am Ende der Bewegung nicht. `campaign_tutorial_presenter.gd` nimmt jetzt „Fensterbewegung läuft“ in den Schlüssel auf und rechnet danach einmal neu, nicht in jedem Bild.
+- Prüfung: `campaign_hint_arrows_flow_verifier` 45/2 (neue Prüfung A0 grün; rot nur Teil C, umgebungsbedingt), `hint_card_at_arrow_verifier` 21/0, `campaign_hint_arrow_component_verifier` 89/0, `leistung_d6_hb4_20261205_verifier` 16/0, `review_hb_homebase_20261205_verifier` 11/0, `personnel_badges_storage_bar_verifier` 24/0. Headless tritt der Fehler nicht auf; Beleg ist das gerenderte Bild (Notizordner `leute_material_hinweis/hinweis_nachher2/`).

@@ -269,6 +269,10 @@ func _arrow_avoid_context_key() -> String:
 			if drawer is Control and is_instance_valid(drawer) and bool((drawer as Control).call("is_open")):
 				var panel: Variant = (drawer as Control).call("active_panel")
 				parts.append((panel as Object).get_instance_id() if panel is Object else 0)
+				# Playtest 06.12.: waehrend das Fenster hereingleitet, liegen seine Texte noch abgeschnitten an alter Stelle.
+				# Das Ende der Bewegung aendert den Schluessel: einmal neu rechnen (nicht jedes Bild), sonst verdeckt die Karte z. B. "Personal".
+				var motion: Tween = UiMotion.tween_of(panel as Control) if panel is Control else null
+				parts.append(motion != null and motion.is_valid() and motion.is_running())
 			parts.append(_shell_ops.call("get_shell_window_rect"))
 	return str(parts)
 
