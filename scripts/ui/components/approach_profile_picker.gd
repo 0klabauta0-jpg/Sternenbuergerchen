@@ -4,6 +4,8 @@ extends VBoxContainer
 ## Nur Darstellung: der Knopf meldet die Wahl per Signal, der Controller sendet denselben Befehl wie das Detailfenster
 ## (set_dropship_approach_path / set_dropship_approach_style). Die aktive Wahl kommt bei jedem Auffrischen von der Karte.
 ## Hoehe passt in die Zeile der Wahlscheibe (56), damit die Schiffskarte gleich gross bleibt.
+## Zeichen: die Strichzeichen des gemeinsamen Satzes (UiShellIcons anflug_* / haltung_*, weisse SVGs, Farbe ueber die
+## Icon-Farben des Knopfes). Fehlt eine Datei, zeichnet der Knopf sein eigenes Ersatzzeichen.
 
 signal path_selected(path: String)
 signal style_selected(style: String)
@@ -14,18 +16,27 @@ const PATH_ORDER: Array[String] = ["tief", "normal", "steil"]
 const STYLE_ORDER: Array[String] = ["vorsichtig", "normal", "aggressiv"]
 const PATH_NAMES := {"tief": "Tiefflug", "normal": "Normal", "steil": "Steil"}
 const STYLE_NAMES := {"vorsichtig": "Vorsichtig (defensiv)", "normal": "Normal", "aggressiv": "Aggressiv"}
+## Knopf -> Kennung im gemeinsamen Zeichensatz (gleiche Haltungszeichen wie die Haltungsreihe der Befehlsleiste).
+const ICON_IDS := {
+	"path_tief": "anflug_tief", "path_normal": "anflug_normal", "path_steil": "anflug_steil",
+	"style_vorsichtig": "haltung_vorsichtig", "style_normal": "haltung_normal", "style_aggressiv": "haltung_aggressiv",
+}
 const BUTTON_SIZE := Vector2(30, 26)
+## Zeichengroesse im Knopf (die SVGs sind 24x24; 20 laesst im 26 hohen Knopf Luft zum Rand).
+const ICON_SIZE := 20
 const ROW_GAP := 4
 
 var _path_buttons: Dictionary = {}
 var _style_buttons: Dictionary = {}
 
 
-## Knopf mit selbst gezeichnetem Strichzeichen (24er Raster, Strich 1,6 wie UiShellIcons).
+## Knopf mit Strichzeichen aus UiShellIcons; ohne Datei ein selbst gezeichnetes Ersatzzeichen (24er Raster, Strich 1,6).
 class GlyphButton extends Button:
 	var glyph: String = ""
 
 	func _draw() -> void:
+		if icon != null:
+			return
 		var color: Color = UiTokens.TEXT_DISABLED if disabled else (UiTokens.INK if button_pressed else UiTokens.TEXT)
 		var s: float = minf(size.x, size.y) / 24.0 * 0.82
 		var o: Vector2 = size * 0.5 - Vector2(12, 12) * s
@@ -70,6 +81,10 @@ func _build_row(row_name: String, ids: Array[String], store: Dictionary, kind: S
 		var button := GlyphButton.new()
 		button.name = "%s_%s" % [kind, id]
 		button.glyph = "%s_%s" % [kind, id]
+		button.icon = UiShellIcons.get_icon(ICON_IDS[button.glyph])
+		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		button.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
+		button.set_meta("approach_profile_icon_id", ICON_IDS[button.glyph])
 		button.toggle_mode = true
 		button.focus_mode = Control.FOCUS_NONE
 		button.custom_minimum_size = BUTTON_SIZE
@@ -97,6 +112,14 @@ func _style_button(button: Button) -> void:
 	button.add_theme_stylebox_override("hover_pressed", tactical_theme.build_flat_stylebox(UiTokens.AMBER.lightened(0.1), UiTokens.AMBER, 4, 1, margin))
 	button.add_theme_stylebox_override("disabled", tactical_theme.build_flat_stylebox(UiTokens.SURFACE_1, UiTokens.LINE, 4, 1, margin))
 	button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	# Zeichenfarbe wie beim Ersatzzeichen: TEXT in Ruhe, INK auf AMBER (gewaehlt), TEXT_DISABLED gesperrt.
+	button.add_theme_constant_override("icon_max_width", ICON_SIZE)
+	button.add_theme_color_override("icon_normal_color", UiTokens.TEXT)
+	button.add_theme_color_override("icon_hover_color", UiTokens.TEXT)
+	button.add_theme_color_override("icon_focus_color", UiTokens.TEXT)
+	button.add_theme_color_override("icon_pressed_color", UiTokens.INK)
+	button.add_theme_color_override("icon_hover_pressed_color", UiTokens.INK)
+	button.add_theme_color_override("icon_disabled_color", UiTokens.TEXT_DISABLED)
 
 
 ## Aktive Wahl und Hinweise setzen (vom Presenter bei jedem Auffrischen, aus der Karte gelesen).

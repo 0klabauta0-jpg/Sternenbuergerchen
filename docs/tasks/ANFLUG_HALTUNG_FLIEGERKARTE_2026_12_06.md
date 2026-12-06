@@ -29,7 +29,7 @@ Unverändert: Anflugart und Haltung besitzt `MissionDropshipCardsState` (`_cards
 ## Nicht-Ziele
 - Keine Änderung an Regeln, Zahlen oder Befehlen von Anflugart/Haltung.
 - Detailfenster bleibt wie es ist (Zeilen hinter „Mehr“ bleiben, gleicher Befehlsweg).
-- Keine neuen SVG-Dateien (der gemeinsame Importcache ist nur lesend eingebunden).
+- Keine eigenen SVG-Dateien: die Zeichen kommen aus dem gemeinsamen Icon-Satz (siehe Nachtrag).
 
 ## Relevante Dokumente
 - `docs/dev/ui_native_design_contract.md`, `scripts/ui/ui_tokens.gd`, `scripts/ui/shell/ui_shell_icons.gd`
@@ -40,8 +40,10 @@ Unverändert: Anflugart und Haltung besitzt `MissionDropshipCardsState` (`_cards
 1. Bei Landepunktwahl sind sechs Zeichenknöpfe sichtbar, ohne Text, mit Namen im Hinweis.
 2. Je Zeile ist genau ein Knopf aktiv; er entspricht dem Plan des Controllers.
 3. Klick setzt Anflugart/Haltung über die Controllermethode des Detailfensters; die Karte folgt auch Änderungen von dort.
-4. Kartengröße exakt wie vorher: 304×206 (1280×720), 320×219 (1920×1080), 376×239 (3440×1440),
-   gemessen auf main 248b8cfcc mit zwei Schiffen und gesetzter Landezone.
+4. Kartengröße exakt wie ohne die Knöpfe, mit zwei Schiffen und gesetzter Landezone gemessen:
+   - Auf main 248b8cfcc: 304×206 (1280×720), 320×219 (1920×1080), 376×239 (3440×1440).
+   - Nach dem Rebase auf main 1bd49a69f: 304×200, 320×211, 376×231. Gemessen mit dem main-Presenter ohne Knöpfe; die Karte ist durch main-Änderungen niedriger geworden.
+   - Zusätzlich gilt unabhängig von main: Die Mindesthöhe des Wählers ist nicht größer als die der Scheibe, und seine Mindestbreite passt neben die Scheibe.
 5. Knöpfe liegen in der Karte und überdecken die Wahlscheibe nicht.
 
 ## Betroffene Dateien
@@ -59,3 +61,13 @@ Unverändert: Anflugart und Haltung besitzt `MissionDropshipCardsState` (`_cards
   Falls der Nutzer die Überschrift vermisst: als Hinweis der Scheibe oder kleiner Zeilenkopf (kostet Breite).
 - Bildbeleg mit dem gemeinsamen Importcache: die Barlow-Schriften fehlen dort, Bilder zeigen die Ersatzschrift.
 - Hover-Hinweis ist nur strukturell geprüft (Text), nicht im Bild.
+
+## Nachtrag 06.12.: Icon-Satz statt gezeichneter Zeichen
+- Seit main 1bd49a69f gibt es `anflug_tief|normal|steil` und `haltung_vorsichtig|normal|aggressiv` als weiße SVGs in
+  `Assets/curated/ui_icons/`, registriert in `UiShellIcons.PARAMETER_IDS`. Die Haltungszeichen sind dieselben wie in der Haltungsreihe der Befehlsleiste.
+- Die Knöpfe setzen `button.icon = UiShellIcons.get_icon(...)`, mit Icon-Breite 20 px und mittig ausgerichtet.
+  Die Farbe kommt über die Icon-Farben des Knopfes: TEXT in Ruhe, INK auf AMBER, wenn gewählt, TEXT_DISABLED, wenn gesperrt.
+- Liefert `get_icon` null, zeichnet `GlyphButton._draw` das alte Strichzeichen als Ersatz. Die Knopfgröße bleibt 30×26.
+- Prüfumgebung: Der gemeinsame Importcache kennt die neuen SVGs noch nicht. Der Prüfer und die Bildprobe lesen deshalb die
+  echten SVG-Dateien und legen sie vorab als Textur in den Zwischenspeicher von `UiShellIcons`. Im Spiel und im Export übernimmt das der Import.
+- Bilder: `anflug_haltung_fliegerkarte/icons/` im Notizordner des Dirigenten (vorher, nachher, vergleich_icons, je 1280×720 und 1920×1080).
