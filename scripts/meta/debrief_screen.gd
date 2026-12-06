@@ -515,7 +515,7 @@ func _render_result() -> void:
 			{"id": "condition", "text": "Bedingung –"},
 			{"id": "objective", "text": "Ziel –"},
 		])
-		result_label.text = "Mission pending | Debrief data unavailable"
+		result_label.text = "Einsatz ausstehend | Noch keine Einsatzdaten"
 		team_state_label.text = "Team: unavailable"
 		air_asset_label.text = "Air asset: pending"
 		ftl_feedback_label.text = "FTL feedback: pending"
@@ -535,10 +535,6 @@ func _render_result() -> void:
 	var duration_seconds: float = float(_mission_result.get("duration_seconds", 0.0))
 	var objective_captured: bool = bool(_mission_result.get("objective_captured", false))
 
-	var winner_text: String = winner_team_id
-	if winner_text.is_empty():
-		winner_text = "unknown"
-
 	_render_summary_chips(summary_strip, [
 		{"id": "result", "text": _summary_result_text(result)},
 		{"id": "winner", "text": "Sieger: %s" % _summary_team_text(winner_team_id)},
@@ -546,11 +542,11 @@ func _render_result() -> void:
 		{"id": "condition", "text": "Bedingung: %s" % _summary_condition_text(win_condition_type)},
 		{"id": "objective", "text": "Ziel eingenommen" if objective_captured else "Ziel offen"},
 	])
-	result_label.text = "Mission %s | %s | Winner %s | %s" % [
-		mission_outcome,
-		result.to_upper(),
-		winner_text,
-		_format_compact_token(win_condition_type, "condition unknown"),
+	result_label.text = "Einsatz %s | %s | Sieger %s | %s" % [
+		_summary_outcome_text(mission_outcome),
+		_summary_result_text(result),
+		_summary_team_text(winner_team_id),
+		_summary_condition_text(win_condition_type),
 	]
 
 	var team_state_counts: Dictionary = {}
@@ -2334,6 +2330,14 @@ const SUMMARY_CONDITION_TEXTS := {
 }
 
 
+const SUMMARY_OUTCOME_TEXTS := {"completed": "abgeschlossen", "failed": "gescheitert", "aborted": "abgebrochen", "ended": "beendet", "pending": "ausstehend"}
+
+
+func _summary_outcome_text(outcome: String) -> String:
+	var key := outcome.strip_edges().to_lower()
+	return String(SUMMARY_OUTCOME_TEXTS.get(key, _readable_token(key, "beendet").to_lower()))
+
+
 func _summary_result_text(result: String) -> String:
 	var key := result.strip_edges().to_lower()
 	return String(SUMMARY_RESULT_TEXTS.get(key, _readable_token(key, "Beendet")))
@@ -2361,13 +2365,6 @@ func _readable_token(value: String, fallback: String) -> String:
 	for word in normalized.split("_", false):
 		words.append(word.capitalize())
 	return " ".join(words)
-
-
-func _format_compact_token(value: String, fallback: String) -> String:
-	var normalized: String = value.strip_edges()
-	if normalized.is_empty():
-		normalized = fallback
-	return normalized.replace("_", " ").to_upper()
 
 
 func _format_team_state_counts(counts: Dictionary) -> String:

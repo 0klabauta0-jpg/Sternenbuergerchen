@@ -76,6 +76,8 @@ func _test_debrief_visual_polish_snapshot() -> void:
 	_assert(_check_passed(snapshot, "homebase_primary_action"), "Primary action check passes")
 	_assert(_check_passed(snapshot, "background_readability_policy"), "Background readability policy remains active")
 
+	var result_line := String(snapshot.get("result_text", ""))
+	_assert(result_line == "Einsatz abgeschlossen | Sieg | Sieger Team Alpha | Ziel einnehmen", "Status line is German (%s)" % result_line)
 	var chips: Array = Array(snapshot.get("summary_chips", []))
 	var chip_text := _join_chip_text(chips)
 	_assert(chip_text.contains("Sieg"), "Summary chips show result in German")
