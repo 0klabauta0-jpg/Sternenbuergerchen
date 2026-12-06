@@ -45,7 +45,9 @@ func _check_scene(size: Vector2i) -> void:
 	_check(details != null and not details.get_signal_connection_list("pressed").is_empty(), prefix + "full technical information remains explicitly reachable")
 	for name in ["Cautious", "Normal", "Aggressive"]:
 		var button := scene.get_node(INFO + "/TacticalStancePanel/MarginContainer/VBoxContainer/HBoxContainer/" + name + "Button") as Button
-		_check(button.text in ["Vorsichtig", "Normal", "Aggressiv"], prefix + name + " uses a readable full stance label")
+		# Befehlsleiste Teil 3: Haltung als Zeichen ohne Wort; der volle Name bleibt als Metadatum und im Tooltip.
+		var stance_name := String(button.get_meta("mission_selected_fireteam_stance_player_label", button.text))
+		_check(stance_name in ["Vorsichtig", "Normal", "Aggressiv"] and button.tooltip_text.begins_with(stance_name) and (button.icon != null or not button.text.is_empty()), prefix + name + " uses a readable full stance label")
 	var selector := team.get_node_or_null("A5FireRuleSelector") as OptionButton
 	_check(selector != null, prefix + "fire rule has a native readable selector")
 	if selector != null:

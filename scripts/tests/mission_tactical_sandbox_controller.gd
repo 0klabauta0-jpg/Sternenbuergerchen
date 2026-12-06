@@ -7502,7 +7502,14 @@ func _get_tactical_stance_segment_label(stance_id: String) -> String:
 
 
 func _get_tactical_stance_segment_icon(stance_id: String) -> Texture2D:
-	match stance_id.strip_edges().to_lower():
+	# Befehlsleiste Teil 3 (06.12.2026): Haltungszeichen (Chevrons) fuer Truppkarte und Knopfreihe gemeinsam;
+	# ohne Import faellt es auf die alten Zeichen zurueck.
+	var stance_key := stance_id.strip_edges().to_lower()
+	var shell_id := "haltung_vorsichtig" if stance_key == "cautious" else ("haltung_aggressiv" if stance_key == "aggressive" else "haltung_normal")
+	var shell_icon: Texture2D = UiShellIcons.get_icon(shell_id)
+	if shell_icon != null:
+		return shell_icon
+	match stance_key:
 		"cautious":
 			return STANCE_CAUTIOUS_ICON
 		"aggressive":
@@ -12140,7 +12147,8 @@ func _apply_release_firefight_command_primary_button_polish(active: bool) -> voi
 		button.set_meta("release_firefight_command_matrix_task", "TASK_836")
 		button.set_meta("release_firefight_command_matrix_active", active)
 		button.set_meta("release_firefight_command_matrix_role", String(spec.get("role", "primary_command")))
-		button.set_meta("release_firefight_command_matrix_readable", active and not button.text.strip_edges().is_empty() and not button.tooltip_text.strip_edges().is_empty())
+		# Befehlsleiste Teil 3: lesbar heisst Wort ODER Icon in der Kachel, dazu ein Tooltip mit dem Namen.
+		button.set_meta("release_firefight_command_matrix_readable", active and (not button.text.strip_edges().is_empty() or button.icon != null) and not button.tooltip_text.strip_edges().is_empty())
 		button.set_meta("release_firefight_command_matrix_font_size", RELEASE_FIREFIGHT_COMMAND_MATRIX_PRIMARY_FONT_SIZE)
 		button.set_meta("release_firefight_command_matrix_visual_weight", RELEASE_FIREFIGHT_COMMAND_MATRIX_PRIMARY_VISUAL_WEIGHT if active else 1.0)
 		if active and not native_presentation:

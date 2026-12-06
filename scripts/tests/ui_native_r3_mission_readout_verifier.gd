@@ -277,7 +277,8 @@ func _check_stance_after_light_refresh(scene: Node, controller: Node, prefix: St
 			print("A5_R3_PROFILE ", JSON.stringify(observation))
 		for spec in [["CautiousButton", "Vorsichtig"], ["NormalButton", "Normal"], ["AggressiveButton", "Aggressiv"]]:
 			var button := scene.get_node(stance_path + String(spec[0])) as Button
-			readable = readable and button.text == String(spec[1]) and button.get_theme_font_size("font_size") >= 13
+			# Befehlsleiste Teil 3: Zeichen ohne Wort; voller Name als Metadatum und erste Tooltip-Zeile.
+			readable = readable and String(button.get_meta("mission_selected_fireteam_stance_player_label", button.text)) == String(spec[1]) and button.tooltip_text.begins_with(String(spec[1])) and (button.icon != null or button.text == String(spec[1])) and button.get_theme_font_size("font_size") >= 13
 			drawable = drawable and button.is_visible_in_tree() and button.size.x >= 88.0 and button.size.y >= 28.0 and not button.get_signal_connection_list("pressed").is_empty()
 	_check(readable, prefix + "repeated real light refreshes retain full readable selected-team stance labels")
 	_check(drawable, prefix + "light-refreshed stance controls remain drawable with their existing callbacks")

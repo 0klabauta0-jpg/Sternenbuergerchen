@@ -13,6 +13,8 @@ const COMMAND_IDS: Array[String] = ["bewegen", "einsteigen", "aussteigen", "ausr
 const SMALL_IDS: Array[String] = ["einklappen", "ausklappen", "schliessen", "hilfe", "stift", "pfeil_unten", "haken", "kasse", "termine", "minus", "plus"]
 ## Sternkarte (Paket O9): Orbit, Treibstoff, Filter und Gueterzeichen der Ortsschilder.
 const MAP_IDS: Array[String] = ["orbit", "treibstoff", "filter", "gut_erz", "gut_bergung", "gut_waffen", "gut_schiffsteile", "gut_waren"]
+## Befehlsleiste Teil 3 (06.12.2026): Knopfreihen Feuer und Haltung (Strich 2,0 fuer 12 px), Anflugknoepfe (Strich 1,5).
+const PARAMETER_IDS: Array[String] = ["feuer_halten", "feuer_antwort", "feuer_frei", "feuer_unterdruecken", "haltung_vorsichtig", "haltung_normal", "haltung_aggressiv", "anflug_tief", "anflug_normal", "anflug_steil"]
 
 static var _cache: Dictionary = {}
 
@@ -23,6 +25,7 @@ static func all_ids() -> Array[String]:
 	ids.append_array(COMMAND_IDS)
 	ids.append_array(SMALL_IDS)
 	ids.append_array(MAP_IDS)
+	ids.append_array(PARAMETER_IDS)
 	return ids
 
 

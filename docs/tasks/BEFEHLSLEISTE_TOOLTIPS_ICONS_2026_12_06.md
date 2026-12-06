@@ -89,6 +89,31 @@ Summe: 22 Modelle × 15 = 330 Credits, dazu eine Reserve von 9 Wiederholungen ×
 
 **Offen.** Freigabe der Credits durch den Nutzer. SVG-Form und Akzentfarben mit dem UI-Baukasten. Einbau in die Anflugknöpfe (`approach_profile_picker.gd`) erst nach Merge der Sitzung Anflugkarte.
 
+### Umsetzung Teil 3 (06.12.2026)
+
+**Credits.** Freigabe des Nutzers „Ja, 465 frei“. Angenommen und gerechnet: 22 Modelle HD ohne Textur, davon 17 Erstversuche und 5 Wiederholungen (Bewegen, Ordnen, Basis, Aufträge, Handel). Das sind 22 × 15 = **330 Credits** (Richtwert). Fünf Aufträge (Aufsitzen, Auge, Karte, Reichweite, Trupp) hängen seit 09:47 in „admitting“ mit `admission_unconfirmed`. Ob Tripo sie berechnet, ist offen, höchstens 75 Credits, im ungünstigsten Fall zusammen also 405. Nicht neu geschickt: Eine Neusendung könnte doppelt zählen und die Kappe von 465 überschreiten. Die FBX-Exporte laufen über das Exportkontingent.
+
+**Geliefert.**
+- 18 gerenderte Icons, PNG 128 px mit Kontur, `.import` mit Mipmaps (Verkleinerung bis etwa 3,5-fach) unter `Assets/curated/ui_icons_render/`: bewegen (Stiefel), halten, flanke, nehmen, angreifen, go, ziel, leeren, loeschen, ordnen, erreichbar, auftraege, handel, credits, kommendes, sprit, basis, sturmvogel (Adler aus Probe B). Zugriff über `CommandIconSet` (`scripts/ui/command_icon_set.gd`).
+- 10 SVG-Zeichen mit `.import` und Kennungen in `UiShellIcons.PARAMETER_IDS`: feuer_halten/antwort/frei/unterdruecken, haltung_vorsichtig/normal/aggressiv (Strich 2,0), anflug_tief/normal/steil (Strich 1,5).
+- Werkzeug: `tools/icon_satz_bogen.py --export` schreibt die Spielfassung.
+
+**Einbau.**
+- Befehlskacheln (`mission_a5_hud_layout.gd`): gerendertes Icon ohne Wort, mittig im freien Feld unter der Tastenkappe (bis 56 % der Kante, rund 32 px in der 64er-Kachel). Gesperrt per modulate `TEXT_DISABLED`. Der Name steht im Tooltip (Teil 1) und als Metadatum `a5_player_label`. Fehlt die Datei, bleibt das Strichzeichen mit Wort.
+- Knopfreihen Feuer und Haltung: Strichzeichen 16 px ohne Wort. Der Name ist die erste Tooltip-Zeile.
+- Sternkarte, Filterchips Aufträge, Handel, Erreichbar: gerendertes Icon 20 px im Zustand Aus. Ein zeigt weiter den Haken (O9: Zustand nicht nur über Farbe).
+- Merkmal `release_firefight_command_matrix_readable`: Lesbar heißt jetzt Wort **oder** Icon plus Tooltip.
+
+**Nicht eingebaut (bewusst).**
+- Sternkarten-Leiste (Basis, Trupp, Karte, Reichweite, OM-Karte): Sie ist derselbe Baustein wie in der Heimatbasis und färbt per modulate. Farbige Icons nur auf der Sternkarte würden die beiden Leisten auseinanderbringen. Das braucht eine Entscheidung mit dem UI-Baukasten.
+- Kopfzeile (Credits, Kommendes, Sprit) ist bildschirmübergreifend, gleicher Grund.
+- Sturmvogel: Das Kartensymbol macht die Sitzung Sternkarte. Das UI-Icon liegt bereit.
+- Anflugknöpfe: erst nach dem Merge der Sitzung Anflugkarte, die Zeichen liegen bereit.
+
+**Schwächen nach eigener Sicht (kein Nutzertest).** Basis wirkt auch im zweiten Versuch wie ein Marktstand. Löschen (X mit Ecken) ist bei 20 px unruhig. Bei Bewegen steht neben dem Stiefel ein Cyan-X statt eines Pfeils.
+
+**Prüfung.** `befehlsleiste_icons_verifier` (neu): Kacheln, Reihen, Bestand, `.import`, Tastenkappe, Sperre. `star_map_o9_verifier` (Chips). `ui_shell_icons_import_verifier` (75 SVGs). Angepasst an die neue Darstellung: `befehlsleiste_tooltip_verifier`, `reference_polish_r3_20261106_native_labels_verifier`. Läufe in einer Prüfkopie mit eigenem Cache für die neuen Bilder (gemeinsamer Cache nur lesend als Hardlinks, die neuen Importe aus der isolierten Importkopie).
+
 ## Risiken / offen
 
 - Unterdrücken wirkt wie Feuer frei; Ordnen ordnet nichts; Flanke läuft keinen Bogen. Gemeldet, nicht still geändert.

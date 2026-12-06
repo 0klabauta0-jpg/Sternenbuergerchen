@@ -4,7 +4,7 @@
 # So wird der Satz einheitlich, auch wenn die Tripo-Formen verschieden ausfallen.
 # Tripo-GLBs sind meshopt-komprimiert; Blender 5.1 liest sie nicht. Darum Tripo-Export als FBX (Preset blender).
 # Aufruf: blender -b -P tools/icon_satz_rendern_blender.py -- <ausgabeordner> <name>=<fbx|glb> [...]
-import bpy, sys, math
+import bpy, bmesh, sys, math
 from mathutils import Vector
 
 argv = sys.argv[sys.argv.index("--") + 1:]
@@ -13,8 +13,17 @@ import os
 VIEW_SIGN = float(os.environ.get("ICON_VIEW_SIGN", "1"))
 JOBS = [a.split("=", 1) for a in argv[1:]]
 
-BONE = (0.71, 0.60, 0.40, 1.0)      # #DBCAAA linear
-PETROL = (0.020, 0.06, 0.07, 1.0)    # dunkles Petrol fuer die Kontur
+BONE = (0.776, 0.672, 0.485, 1.0)   # UiKit.TITLE #e4d6b9 linear
+# Akzent je Gruppe (UI-Baukasten 06.12.2026, Laempchenfarben aus UiKit.LAMP_COLORS, linear).
+OCKER = (0.905, 0.522, 0.122, 1.0)   # f4bf62
+CYAN = (0.212, 0.815, 0.823, 1.0)    # 7fe9ea
+GRUEN = (0.258, 0.745, 0.195, 1.0)   # 8be07a
+ACCENT = {
+    "angreifen": OCKER, "ziel": OCKER, "nehmen": OCKER, "credits": OCKER, "handel": OCKER, "auftraege": OCKER,
+    "bewegen": CYAN, "flanke": CYAN, "aufsitzen": CYAN, "auge": CYAN, "karte": CYAN, "reichweite": CYAN,
+    "erreichbar": CYAN, "sprit": CYAN, "sturmvogel": CYAN,
+    "trupp": GRUEN, "basis": GRUEN, "kommendes": GRUEN,
+}
 OCHRE = (0.82, 0.38, 0.05)           # #E9A43C als Kantenlicht
 
 
@@ -63,6 +72,48 @@ def verts(objs):
     return out
 
 
+def mark_accent_islands(mesh, view_axis=None):
+    # Akzent auf losen Teilen: alle Inseln ausser der groessten (ab 1 % der Flaechen) bekommen Material 1.
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bm.faces.ensure_lookup_table()
+    seen = set()
+    islands = []
+    for face in bm.faces:
+        if face.index in seen:
+            continue
+        stack = [face]
+        seen.add(face.index)
+        island = []
+        while stack:
+            f = stack.pop()
+            island.append(f)
+            for edge in f.edges:
+                for other in edge.link_faces:
+                    if other.index not in seen:
+                        seen.add(other.index)
+                        stack.append(other)
+        islands.append(island)
+    islands.sort(key=len, reverse=True)
+    marked = 0
+    total = len(bm.faces)
+    for island in islands[1:]:
+        if len(island) < total * 0.01:
+            continue
+        for f in island:
+            f.material_index = 1
+            marked += 1
+    if marked == 0 and view_axis is not None:
+        # Ein Stueck: die Seitenflaechen (quer zur Blickachse) bekommen den Akzent, die Vorderseite bleibt knochenweiss.
+        for f in bm.faces:
+            if abs(f.normal.dot(view_axis)) < 0.35:
+                f.material_index = 1
+                marked += 1
+    bm.to_mesh(mesh)
+    bm.free()
+    return marked
+
+
 def light(name, kind, energy, rot, color=(1, 1, 1)):
     data = bpy.data.lights.new(name, kind)
     data.energy = energy
@@ -88,11 +139,20 @@ for job_id, path in JOBS:
     center = (lo + hi) / 2
     # Name endet auf _t: Tripo-Textur behalten (Vergleichsvariante), sonst gemeinsames Material.
     keep_texture = job_id.endswith("_t")
+    accent_color = ACCENT.get(job_id.split("_")[0])
+    accent = material("akzent", accent_color) if accent_color else None
+    accent_faces = 0
     for o in meshes:
         if keep_texture:
             continue
         o.data.materials.clear()
         o.data.materials.append(body)
+        if accent is None:
+            continue
+        o.data.materials.append(accent)
+        thin = min(range(3), key=lambda i: size[i])
+        accent_faces += mark_accent_islands(o.data, Vector([1.0 if i == thin else 0.0 for i in range(3)]))
+    print("AKZENT", job_id, "flaechen", accent_faces)
     # Blickachse: die duennste Achse des Abzeichens zeigt zur Kamera (flache Rueckseite hinten).
     axis = min(range(3), key=lambda i: size[i])
     view = Vector((0, -1, 0))

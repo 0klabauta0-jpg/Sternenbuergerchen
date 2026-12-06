@@ -526,6 +526,24 @@ func _filter_checks() -> void:
 	view.call("set_map_filter", "reach", false)
 	await _frames(2)
 	_check(Array(canvas.call("get_filters")).is_empty(), "Alle Filter aus")
+	# Befehlsleiste Teil 3: Aus zeigt das gerenderte Icon (20 px), Ein weiter den Haken.
+	var render_icons := preload("res://scripts/ui/command_icon_set.gd")
+	var chip_notes: PackedStringArray = []
+	for pair in [["jobs", "auftraege"], ["trade", "handel"], ["reach", "erreichbar"]]:
+		var off_chip := view.find_child("MapFilter_" + String(pair[0]), true, false) as Button
+		if off_chip == null or off_chip.icon == null or off_chip.icon != render_icons.get_icon(String(pair[1])) or off_chip.get_theme_constant("icon_max_width") != 20:
+			chip_notes.append(String(pair[0]))
+	_check(chip_notes.is_empty(), "Filter-Chips Aus: gerenderte Icons Auftraege, Handel, Erreichbar in 20 px (falsch: %s)" % ", ".join(chip_notes))
+	# Bildbeleg (nur gerendert, SB_BILD_DIR gesetzt): Chipzeile Aus und mit Handel Ein.
+	var bild_dir := OS.get_environment("SB_BILD_DIR")
+	if not bild_dir.is_empty() and DisplayServer.get_name() != "headless":
+		await _frames(3)
+		root.get_texture().get_image().save_png(bild_dir.path_join("sternkarte_filter_aus.png"))
+		view.call("set_map_filter", "trade", true)
+		await _frames(3)
+		root.get_texture().get_image().save_png(bild_dir.path_join("sternkarte_filter_handel_ein.png"))
+		view.call("set_map_filter", "trade", false)
+		await _frames(2)
 	await _close()
 
 

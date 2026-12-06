@@ -85,7 +85,7 @@ func _run() -> void:
 		var stance := mission.get_node_or_null(STANCE + String(spec[0])) as Button
 		_check(stance != null and stance.tooltip_text.begins_with(String(spec[1]) + "\n") and stance.tooltip_text.replace("\n", " ").contains("Beim Nehmen"),"Haltung %s: Name und Wirkung (%s)" % [spec[1], stance.tooltip_text.replace("\n", " ⏎ ") if stance != null else "fehlt"])
 	var aggressive := mission.get_node_or_null(STANCE + "AggressiveButton") as Button
-	_check(aggressive != null and aggressive.text == "Aggressiv", "Haltung heißt „Aggressiv“")
+	_check(aggressive != null and String(aggressive.get_meta("mission_selected_fireteam_stance_player_label", "")) == "Aggressiv", "Haltung heißt „Aggressiv“ (seit Teil 3 Zeichen ohne Wort, Name als Metadatum)")
 	var board := mission.get_node_or_null(BASE + "FireteamPanel/A5TeamBoard") as Button
 	_check(board != null and board.tooltip_text.begins_with("Aufsitzen\n") and board.tooltip_text.contains("Stand: "), "Aufsitzen: Erklärung plus aktueller Stand (%s)" % (board.tooltip_text.replace("\n", " ⏎ ") if board != null else "fehlt"))
 

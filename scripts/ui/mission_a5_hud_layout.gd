@@ -45,6 +45,17 @@ const EVACUATION_SOURCE := STRATEGIC_SOURCES + "StrategicActionRow/MissionEvacua
 const STYLE := preload("res://scripts/ui/shell/ui_shell_style.gd")
 const SHELL_ICONS := preload("res://scripts/ui/shell/ui_shell_icons.gd")
 const SHELL_HUD := preload("res://scripts/ui/mission_shell_hud.gd")
+## Befehlsleiste Teil 3 (06.12.2026): gerenderte Icons der Kacheln, ohne Wort (der Name steht im Tooltip).
+## Fehlt die Datei, bleibt die Kachel beim Strichzeichen mit Wort.
+const COMMAND_ICONS := preload("res://scripts/ui/command_icon_set.gd")
+const RENDER_ICON_IDS := {"MoveButton": "bewegen", "TakeButton": "nehmen", "HoldButton": "halten", "FlankButton": "flanke", "GoCommandMatrixButton": "go", "TargetButton": "ziel", "ClearTargetButton": "leeren", "DeleteOrderButton": "loeschen", "SortCommandMatrixButton": "ordnen"}
+## Knopfreihen Feuer und Haltung: Strichzeichen ohne Wort, 16 px.
+const RULE_ICON_IDS := {"FireRuleHoldButton": "feuer_halten", "FireRuleReturnButton": "feuer_antwort", "FireRuleFreeButton": "feuer_frei", "FireRuleSuppressButton": "feuer_unterdruecken"}
+const STANCE_ICON_IDS := {"Cautious": "haltung_vorsichtig", "Normal": "haltung_normal", "Aggressive": "haltung_aggressiv"}
+const PARAM_ICON := 16
+## Gerendertes Kachel-Icon: 56 % der Kante (36 px in der 64er-Kachel), unten 6 px Rand, oben bleibt die Tastenkappe frei.
+const RENDER_ICON_SHARE := 0.56
+const RENDER_ICON_BOTTOM := 6.0
 const STROKE_ICON_IDS := {"MoveButton": "bewegen", "TakeButton": "nehmen", "HoldButton": "halten", "FlankButton": "flanke", "GoCommandMatrixButton": "plan", "TargetButton": "ziel", "ClearTargetButton": "leeren", "DeleteOrderButton": "loeschen", "SortCommandMatrixButton": "ordnen"}
 ## Kachel -> Eingabe-Aktion (project.godot). Ziel und Leeren haben keine Taste und darum keine Kappe.
 const KEY_ACTIONS := {"MoveButton": "tactical_issue_move", "TakeButton": "tactical_issue_take", "HoldButton": "tactical_issue_defend", "FlankButton": "tactical_issue_flank", "GoCommandMatrixButton": "tactical_execute_orders", "DeleteOrderButton": "tactical_delete_order", "SortCommandMatrixButton": "tactical_sort_fireteam"}
@@ -344,8 +355,12 @@ static func _present_primary_action(button: Button, state: Dictionary) -> void:
 		_style_tile(button, selected, name == "GoCommandMatrixButton", font_size)
 		button.self_modulate = Color.WHITE
 		_remember_button_style(button, selected)
-	if button.text != LABELS[name]:
-		button.text = LABELS[name]
+	# Teil 3: mit gerendertem Icon steht kein Wort in der Kachel; der Name bleibt als Metadatum und im Tooltip (Teil 1).
+	var render_icon: Texture2D = COMMAND_ICONS.get_icon(String(RENDER_ICON_IDS.get(name, "")))
+	var tile_text: String = "" if render_icon != null else String(LABELS[name])
+	if button.text != tile_text:
+		button.text = tile_text
+	button.set_meta("a5_player_label", LABELS[name])
 	# The native slot owns the final size even after a generic theme refresh.
 	# At 1280px the generic 64px minimum otherwise expands the 52px square.
 	var edge := float(button.get_meta("native_a5_action_edge", 52))
@@ -354,7 +369,10 @@ static func _present_primary_action(button: Button, state: Dictionary) -> void:
 		button.custom_minimum_size = native_size
 	if button.size != native_size:
 		button.size = native_size
-	if STROKE_ICON_IDS.has(name):
+	if render_icon != null:
+		if button.icon != render_icon:
+			button.icon = render_icon
+	elif STROKE_ICON_IDS.has(name):
 		# Einfarbige Strichzeichen (Assets/curated/ui_icons); vor dem ersten Import fällt es auf das alte Zeichen zurück.
 		var icon: Texture2D = SHELL_ICONS.get_icon(STROKE_ICON_IDS[name])
 		if icon == null and ICON_IDS.has(name):
@@ -374,9 +392,11 @@ static func _present_primary_action(button: Button, state: Dictionary) -> void:
 		button.add_theme_constant_override("icon_max_width", icon_width)
 	button.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	button.clip_text = false
-	if not go_tile:
-		_ensure_tile_icon(button, icon_width)
 	_ensure_key_cap(button)
+	if render_icon != null:
+		_ensure_tile_icon(button, roundi(edge * RENDER_ICON_SHARE), true)
+	elif not go_tile:
+		_ensure_tile_icon(button, icon_width)
 	if go_tile:
 		_style_plan_mode_switch(button)
 
@@ -389,9 +409,30 @@ static func _present_fire_rule(button: Button, state: Dictionary) -> void:
 		button.visible = should_show
 	var selected := String(button.get_meta("fire_rule", "")) == String(state.get("fire_rule", ""))
 	_style_parameter_button(button, selected)
-	if button.text != RULE_LABELS[String(button.name)]:
-		button.text = RULE_LABELS[String(button.name)]
-	button.icon = null
+	_present_parameter_icon(button, String(RULE_ICON_IDS[String(button.name)]), String(RULE_LABELS[String(button.name)]))
+
+
+## Teil 3: Knopf der Knopfreihe zeigt sein Strichzeichen (16 px) statt des Wortes; der Name steht im Tooltip und als Metadatum.
+## Fehlt das Zeichen, bleibt das Wort.
+static func _present_parameter_icon(button: Button, icon_id: String, label: String) -> void:
+	var icon: Texture2D = SHELL_ICONS.get_icon(icon_id)
+	var text: String = "" if icon != null else label
+	if button.text != text:
+		button.text = text
+	if button.icon != icon:
+		button.icon = icon
+	# Name fuer Leser und Pruefer: die erste Tooltip-Zeile (Teil 1, z. B. „Feuer frei“), sonst das Kurzwort.
+	var first_line := button.tooltip_text.get_slice("\n", 0).strip_edges()
+	button.set_meta("a5_player_label", first_line if not first_line.is_empty() else label)
+	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	button.expand_icon = false
+	if button.get_theme_constant("icon_max_width") != PARAM_ICON:
+		button.add_theme_constant_override("icon_max_width", PARAM_ICON)
+	var color: Color = UiTokens.TEXT_DISABLED if button.disabled else UiTokens.TEXT
+	if button.get_theme_color("icon_normal_color") != color:
+		for color_name in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_hover_pressed_color", "icon_focus_color"]:
+			button.add_theme_color_override(color_name, color)
+		button.add_theme_color_override("icon_disabled_color", UiTokens.TEXT_DISABLED)
 
 
 ## Friedlicher Stationsbesuch: Nehmen ist dort ausgeblendet, Feuerregeln ebenso.
@@ -458,13 +499,10 @@ static func _refresh_stance_buttons(stance: Control) -> void:
 	for name in ["Cautious", "Normal", "Aggressive"]:
 		var button := stance.get_node_or_null("MarginContainer/VBoxContainer/HBoxContainer/%sButton" % name) as Button
 		if button != null:
-			if button.text != labels[name]:
-				button.text = labels[name]
-			button.set_meta("mission_selected_fireteam_stance_player_label", button.text)
+			button.set_meta("mission_selected_fireteam_stance_player_label", labels[name])
 			_style_parameter_button(button, button.button_pressed)
-			# Kleines Zeichen (12 px), damit „Vorsichtig“ und „Aggressiv“ neben ihm ungekürzt passen.
-			if button.get_theme_constant("icon_max_width") != 12:
-				button.add_theme_constant_override("icon_max_width", 12)
+			# Teil 3: Haltungszeichen (Chevrons) statt Wort, 16 px wie die Feuerreihe.
+			_present_parameter_icon(button, String(STANCE_ICON_IDS[name]), String(labels[name]))
 			if button.get_theme_constant("h_separation") != 2:
 				button.add_theme_constant_override("h_separation", 2)
 			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1307,7 +1345,8 @@ static func _ensure_key_cap(button: Button) -> void:
 
 ## Zeichen der Kachel als eigenes Bild links oben (O10 Runde 2): so ist rechts daneben Platz für die Tastenkappe.
 ## Das Knopf-Zeichen bleibt gesetzt (Befehlsknopf unverändert), wird aber durchsichtig gezeichnet.
-static func _ensure_tile_icon(button: Button, icon_width: int) -> void:
+## Teil 3: gerendertes Icon (rendered) mittig unter der Tastenkappe, eigene Farben (modulate weiss, gesperrt TEXT_DISABLED).
+static func _ensure_tile_icon(button: Button, icon_width: int, rendered: bool = false) -> void:
 	var image := button.get_node_or_null("A5TileIcon") as TextureRect
 	if image == null:
 		image = TextureRect.new()
@@ -1319,10 +1358,20 @@ static func _ensure_tile_icon(button: Button, icon_width: int) -> void:
 	if image.texture != button.icon:
 		image.texture = button.icon
 	var place := Rect2(4, 4, icon_width, icon_width)
+	if rendered:
+		# Unter der Tastenkappe (oben rechts, rund 23 px hoch) bleibt ein Feld bis zum unteren Rand; das Icon steht darin mittig.
+		var edge := float(button.get_meta("native_a5_action_edge", 52))
+		var top := RENDER_ICON_BOTTOM
+		var cap := button.get_node_or_null("A5KeyCap") as Control
+		if cap != null and cap.visible:
+			top = cap.position.y + cap.size.y + 2.0
+		var side := minf(float(icon_width), edge - top - RENDER_ICON_BOTTOM)
+		place = Rect2(roundf((edge - side) * 0.5), roundf(top + (edge - RENDER_ICON_BOTTOM - top - side) * 0.5), side, side)
 	if image.position != place.position or image.size != place.size:
 		image.position = place.position
 		image.size = place.size
-	var color: Color = UiTokens.TEXT_DISABLED if button.disabled else UiTokens.TEXT
+	image.set_meta("a5_rendered_icon", rendered)
+	var color: Color = COMMAND_ICONS.tint(button.disabled) if rendered else (UiTokens.TEXT_DISABLED if button.disabled else UiTokens.TEXT)
 	if image.modulate != color:
 		image.modulate = color
 	var clear := Color(UiTokens.INK, 0.0)

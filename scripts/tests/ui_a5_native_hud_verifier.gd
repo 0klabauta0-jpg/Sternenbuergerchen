@@ -70,7 +70,10 @@ func _check_mission(window_size: Vector2i) -> void:
 			all_buttons.append(button)
 			_check(button.is_visible_in_tree(), prefix + button_name + " is visible")
 			_check(absf(rect.size.x - rect.size.y) <= 1.0 and absf(rect.size.x - 52.0) <= 1.0, prefix + button_name + " has a real compact 52x52 action body (actual=%s, minimum=%s)" % [rect.size, button.get_combined_minimum_size()])
-			_check(not button.text.strip_edges().is_empty(), prefix + button_name + " has an inside label")
+			# Befehlsleiste Teil 3: die Beschriftung ist Wort ODER gerendertes Icon in der Kachel, der Name steht dann im Tooltip.
+			var tile_icon := button.get_node_or_null("A5TileIcon") as TextureRect
+			var has_icon_label := tile_icon != null and tile_icon.texture != null and bool(tile_icon.get_meta("a5_rendered_icon", false)) and not button.tooltip_text.strip_edges().is_empty()
+			_check(not button.text.strip_edges().is_empty() or has_icon_label, prefix + button_name + " has an inside label")
 			_check(not button.get_signal_connection_list("pressed").is_empty(), prefix + button_name + " retains its existing action callback")
 			_check(band_rect.encloses(rect), prefix + button_name + " is not clipped outside the band")
 			_check(not button.tooltip_text.strip_edges().is_empty(), prefix + button_name + " retains an explanation or disabled reason")

@@ -32,6 +32,10 @@ const DRAWER_WIDTH := 360
 ## Paket O9: drei Kartenfilter (Kennung, Zeichen, Text). Daten: Auftraege (campaign.jobs), Handel (trade_offers.json),
 ## Erreichbar (space_travel.fuel_reachability: ganzer Hinweg gedeckt).
 const MAP_FILTERS: Array = [["jobs", "jobs", "Aufträge"], ["trade", "gut_waren", "Handel"], ["reach", "treibstoff", "Erreichbar"]]
+## Befehlsleiste Teil 3 (06.12.2026): gerenderte Icons der Filterchips (20 px, eigene Farben). Fehlt eine Datei, bleibt das Strichzeichen.
+const COMMAND_ICONS := preload("res://scripts/ui/command_icon_set.gd")
+const MAP_FILTER_RENDER := {"jobs": "auftraege", "trade": "handel", "reach": "erreichbar"}
+const FILTER_RENDER_ICON := 20
 const HELP_TEXT := "Systembaum: Welten, Karten und ihre Orte ansehen oder Ziel wählen.\nPlanet oder Orbitmarker anklicken: Kurs ansehen, dann Start (Enter).\nDoppelklick auf Welt, Karte oder Kartenschild: hineinzoomen, bei fernen Karten Kurs setzen.\nRechtsklick auf freie Fläche oder Esc: Kurs verwerfen.\nAlt halten: Treibstoff und Reichweite.\nFilter oben an der Karte: Aufträge, Handel, Erreichbar."
 ## Gueterzeichen je Ort, einmal aus den eingefrorenen Daten gelesen (nur lesen).
 static var _goods_cache: Dictionary = {}
@@ -826,6 +830,14 @@ func _build_filter_row(parent: HBoxContainer) -> void:
 		for color_name in ["font_pressed_color", "font_hover_pressed_color", "icon_pressed_color", "icon_hover_pressed_color"]:
 			button.add_theme_color_override(color_name, UiTokens.TEXT)
 		button.set_meta("icon_off", String(entry[1]))
+		var render_icon: Texture2D = COMMAND_ICONS.get_icon(String(MAP_FILTER_RENDER.get(id, "")))
+		if render_icon != null:
+			# Gerendert: Farbe bleibt, Aus leicht gedaempft; Ein zeigt weiter den Haken (O9) in voller Textfarbe.
+			button.icon = render_icon
+			button.set_meta("render_icon", true)
+			button.add_theme_constant_override("icon_max_width", FILTER_RENDER_ICON)
+			for color_name in ["icon_normal_color", "icon_hover_color"]:
+				button.add_theme_color_override(color_name, Color(1, 1, 1, 0.72))
 		button.tooltip_text = {"jobs": "Nur Orte mit Aufträgen zeigen", "trade": "Nur Orte mit Händlern zeigen", "reach": "Nur Orte zeigen, deren ganzer Hinweg mit dem Treibstoff gedeckt ist"}[id]
 		button.toggled.connect(func(pressed: bool) -> void: set_map_filter(id, pressed))
 		_filter_row.add_child(button)
@@ -849,7 +861,13 @@ func set_map_filter(id: String, enabled: bool) -> void:
 	_map_filters[id] = enabled
 	var chip := _filter_buttons[id] as Button
 	chip.set_pressed_no_signal(enabled)
-	chip.icon = SHELL_ICONS.get_icon("haken" if enabled else String(chip.get_meta("icon_off", "filter")))
+	# O9: Ein zeigt den Haken (Zustand nicht nur ueber Farbe); Aus das gerenderte Icon, sonst das Strichzeichen.
+	var off_icon: Texture2D = null
+	if bool(chip.get_meta("render_icon", false)):
+		off_icon = COMMAND_ICONS.get_icon(String(MAP_FILTER_RENDER.get(id, "")))
+	if off_icon == null:
+		off_icon = SHELL_ICONS.get_icon(String(chip.get_meta("icon_off", "filter")))
+	chip.icon = SHELL_ICONS.get_icon("haken") if enabled else off_icon
 	_canvas.call("set_filters", get_map_filters())
 	_update_reach_ring()
 	_update_filter_count()

@@ -40,5 +40,18 @@ def main(folder, names):
     print("BOGEN", f"{folder}/bogen.png")
 
 
+def export(folder, target, names):
+    # Spielfassung: 128 px mit Kontur (bei 36 px Anzeige rund 1 px), Name ohne Endung, z. B. bewegen.png.
+    for name in names:
+        icon = with_outline(Image.open(f"{folder}/{name}_256.png").convert("RGBA"))
+        icon.resize((128, 128), Image.LANCZOS).save(f"{target}/{name.split('=')[0]}.png")
+        print("EXPORT", name)
+
+
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2:])
+    # Bogen:  python -I tools/icon_satz_bogen.py <ordner> <namen...>
+    # Export: python -I tools/icon_satz_bogen.py --export <ordner> <zielordner> <namen...>
+    if sys.argv[1] == "--export":
+        export(sys.argv[2], sys.argv[3], sys.argv[4:])
+    else:
+        main(sys.argv[1], sys.argv[2:])
