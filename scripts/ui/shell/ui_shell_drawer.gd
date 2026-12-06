@@ -32,10 +32,12 @@ const KIND_FLOATING: String = "floating"
 const DEVICE_PAD_SIDE: int = 10
 const DEVICE_PAD_BOTTOM: int = 14
 const DEVICE_CLOSE: int = UiTokens.H_COMPACT
-## UI-Baukasten (UI_BAUKASTEN_2026_12_06): Streifenfenster mit diesen Kennungen tragen die Panzerplatte (Pilot: Werkstatt).
-## Weitere Fenster folgen erst nach Freigabe. Innenabstaende und Groessen bleiben gleich (UiKit uebernimmt die Content-Margins).
-const KIT_PILOT_IDS: PackedStringArray = ["workshop"]
-## Lämpchen im Kopf des Pilotfensters: Geraet an (gruen), Bereitschaft (ocker), dritte Leuchte aus. Reine Anzeige, kein Spielzustand.
+## UI-Baukasten (UI_BAUKASTEN_2026_12_06): Streifenfenster mit diesen Kennungen tragen die Panzerplatte.
+## Paket 1: alle Streifenfenster der Basis (Werkstatt, Bauen, RRR-Service, Flugdeck, Datenterminal, Aufbau & Einkauf).
+## "people" (Leute & Material) folgt, sobald die laufenden Aenderungen daran auf main sind; Sternkarte/Polisa in Paket 2.
+## Innenabstaende und Groessen bleiben gleich (UiKit uebernimmt die Content-Margins).
+const KIT_WINDOW_IDS: PackedStringArray = ["workshop", "build", "service", "mission", "data", "shop"]
+## Lämpchen im Kopf der Kit-Fenster: Geraet an (gruen), Bereitschaft (ocker), dritte Leuchte aus. Reine Anzeige, kein Spielzustand.
 const KIT_LAMPS: Array = ["gruen", "ocker", "aus"]
 
 ## false = Streifen liegt links (neben der Leiste), true = rechts.
@@ -349,9 +351,9 @@ func _take_content(content: Control) -> void:
 	_current_holder().add_child(content)
 
 
-## Kit an- oder ablegen: nur Streifenfenster mit Pilotkennung. Einmal beim Oeffnen, nicht pro Frame.
+## Kit an- oder ablegen: nur Streifenfenster mit Kit-Kennung. Einmal beim Oeffnen, nicht pro Frame.
 func _apply_kit() -> void:
-	var on: bool = _kind == KIND_STRIP and KIT_PILOT_IDS.has(_id)
+	var on: bool = _kind == KIND_STRIP and KIT_WINDOW_IDS.has(_id)
 	_panel.set_meta(UiKit.META_ROLE, "window")
 	_title_label.set_meta(UiKit.META_ROLE, "title")
 	UiKit.apply(_panel, on)

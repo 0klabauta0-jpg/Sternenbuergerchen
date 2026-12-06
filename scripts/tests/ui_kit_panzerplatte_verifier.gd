@@ -1,6 +1,6 @@
 extends SceneTree
-## UI_BAUKASTEN_2026_12_06: Panzerplatte-Theme laedt vollstaendig; die Werkstatt (Pilot) traegt das Kit, ohne dass sich
-## Groessen oder Lagen ihrer Bedienelemente aendern; andere Fenster bleiben im Bestandsstil; Lämpchen sind eigene Knoten.
+## UI_BAUKASTEN_2026_12_06: Panzerplatte-Theme laedt vollstaendig; Werkstatt und Bauen (Paket 1) tragen das Kit, ohne dass sich
+## Groessen oder Lagen ihrer Bedienelemente aendern; Leute & Material bleibt bis zu seinem Paket im Bestandsstil; Lämpchen sind eigene Knoten.
 ## Echter Kampagnenstand, kopflos; Werkstatt ueber den Leisteneintrag geoeffnet (wie werkstatt_bilder_verifier).
 var passed := 0
 var failed := 0
@@ -150,18 +150,41 @@ func _run() -> void:
 	kit.call("apply", panel, true)
 	await _frames(2)
 
-	# --- Andere Fenster bleiben im Bestandsstil ---
+	# --- Paket 1: Bauen traegt das Kit ebenfalls, Groessen bleiben gleich ---
 	(presenter.find_child("BaseAction_build", true, false) as Button).pressed.emit()
 	await _frames(8)
 	_check(String(drawer.call("current_id")) == "build", "Bauen ist offen")
-	_check(panel.get_theme_stylebox("panel") is StyleBoxFlat, "Bauen: Bestandsrahmen, keine Panzerplatte")
-	_check(panel.find_child("KitLampen", true, false) == null, "Bauen: keine Lämpchen")
+	_check(_texture_file(panel.get_theme_stylebox("panel")) == "fenster.svg", "Bauen: Panzerplatte")
+	_check(panel.find_child("KitLampen", true, false) != null, "Bauen: Lämpchen")
+	var build_nodes: Dictionary = {"Inhalt": drawer.get("_holder"), "Terminal": terminal, "Hauptaktion": footer, "Karten": services.get("_cards")}
+	for key: String in buttons:
+		if (buttons[key].card as Control).visible:
+			build_nodes["Karte " + key] = buttons[key].card
+	var build_kit: Dictionary = _measure(build_nodes)
+	kit.call("apply", panel, false)
+	await _frames(3)
+	var build_plain: Dictionary = _measure(build_nodes)
+	var build_moved: Array = []
+	for key: String in build_nodes:
+		if build_kit[key] != build_plain[key]:
+			build_moved.append("%s %s -> %s" % [key, build_plain[key], build_kit[key]])
+	_check(build_moved.is_empty(), "Bauen: Groessen und Lagen gleich mit und ohne Kit (abweichend: %s)" % [build_moved])
+	kit.call("apply", panel, true)
+	await _frames(2)
+
+	# --- Leute & Material bleibt bis zu seinem Paket im Bestandsstil (laufende Aenderungen einer anderen Sitzung) ---
+	screen.call("request_operation", "navigate", {"mode": "personnel"})
+	await _frames(8)
+	_check(String(drawer.call("current_id")) == "people", "Leute & Material ist offen")
+	_check(panel.get_theme_stylebox("panel") is StyleBoxFlat, "Leute & Material: Bestandsrahmen")
+	_check(panel.find_child("KitLampen", true, false) == null, "Leute & Material: keine Lämpchen")
 	var flat_cards := true
 	for key: String in buttons:
 		if not (buttons[key].card.get_theme_stylebox("panel") is StyleBoxFlat):
 			flat_cards = false
-	_check(flat_cards, "Bauen: Karten im Bestandsstil")
-	_check(not footer.get_theme_stylebox("normal") is StyleBoxTexture, "Bauen: Hauptaktion im Bestandsstil")
+	_check(flat_cards, "Zurueckgegebene Werkstattkarten wieder im Bestandsstil")
+	screen.call("request_operation", "navigate", {"mode": "base"})
+	await _frames(6)
 	(presenter.find_child("BaseAction_workshop", true, false) as Button).pressed.emit()
 	await _frames(8)
 	_check(_texture_file(panel.get_theme_stylebox("panel")) == "fenster.svg", "Zurueck in der Werkstatt: Panzerplatte wieder an")

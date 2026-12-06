@@ -434,7 +434,11 @@ func _test_services() -> void:
 	var edge_right: float = strip.get_global_rect().end.x - terminal.get_global_rect().end.x
 	check(absf(edge_left - float(UiTokens.SPACE_16)) <= 1.5 and absf(edge_right - float(UiTokens.SPACE_16)) <= 1.5, "Im Streifen: Terminal %d px vom Streifenrand, nicht bündig (links %.0f, rechts %.0f)" % [UiTokens.SPACE_16, edge_left, edge_right])
 	var frame_box: StyleBoxFlat = terminal.get_theme_stylebox("panel") as StyleBoxFlat
-	check(frame_box != null and frame_box.corner_radius_top_left == UiTokens.RADIUS, "Im Streifen: Ecken RADIUS (%d)" % UiTokens.RADIUS)
+	# UI_BAUKASTEN_2026_12_06 Paket 1: Im Kit-Fenster ist das Terminal der vertiefte Bildschirm der Panzerplatte (eckig).
+	if UiKit.is_active(terminal):
+		check(frame_box != null and frame_box.bg_color == UiKit.SCREEN, "Im Streifen (Panzerplatte): Terminal als vertiefter Bildschirm")
+	else:
+		check(frame_box != null and frame_box.corner_radius_top_left == UiTokens.RADIUS, "Im Streifen: Ecken RADIUS (%d)" % UiTokens.RADIUS)
 	check(terminal.get_global_rect().position.y - strip.get_global_rect().position.y <= 100.0, "Im Streifen: Terminal oben ausgerichtet (unter der Titelzeile des Streifens)")
 	drawer.call("close")
 	await _wait(0.3)

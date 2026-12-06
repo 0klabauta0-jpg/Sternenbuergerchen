@@ -279,11 +279,13 @@ static func _set_box(control: Control, item: String, kit: StyleBox) -> void:
 		return
 	orig[key] = current
 	var box: StyleBox = kit.duplicate()
-	if current != null:
-		box.content_margin_left = current.get_margin(SIDE_LEFT)
-		box.content_margin_top = current.get_margin(SIDE_TOP)
-		box.content_margin_right = current.get_margin(SIDE_RIGHT)
-		box.content_margin_bottom = current.get_margin(SIDE_BOTTOM)
+	# Innenabstaende vom Original: eigener Override, sonst der Stil aus dem geerbten Theme (OptionButton, SpinBox usw.).
+	var source: StyleBox = current if current != null else control.get_theme_stylebox(item)
+	if source != null:
+		box.content_margin_left = source.get_margin(SIDE_LEFT)
+		box.content_margin_top = source.get_margin(SIDE_TOP)
+		box.content_margin_right = source.get_margin(SIDE_RIGHT)
+		box.content_margin_bottom = source.get_margin(SIDE_BOTTOM)
 	control.add_theme_stylebox_override(item, box)
 	applied[key] = box
 	control.set_meta(META_ORIG, orig)

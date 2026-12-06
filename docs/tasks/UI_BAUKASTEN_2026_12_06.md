@@ -34,8 +34,14 @@ Es gibt Farben (`UiTokens`) und Stilhelfer (`TacticalUITheme`, `UiShellStyle`), 
 - Theme: `UiKit.build_theme()` (`scripts/ui/kit/ui_kit.gd`) ist die Quelle, `scripts/tools/build_ui_kit_theme.gd` speichert `panzerplatte_theme.tres`. Zugriff über `TacticalUITheme.get_kit_theme()`.
 - Bestandsfenster setzen Overrides, die ein Theme nicht überschreibt. `UiKit.apply(root, an)` tauscht sie einmalig gegen die Kit-Fassungen, merkt sich die Originale und übernimmt deren Innenabstände; `apply(root, false)` stellt sie wieder her. Rollen aus Meta (`window`, `title`, `screen`) oder Knotentyp und Originalstil (Karte gewählt/wählbar/gesperrt aus der Randbreite, Hauptaktion aus der Ockerfläche).
 - Lämpchen: eigene `Panel`-Knoten mit Variation `KitLampGruen/Ocker/Cyan/Aus` in einer Fassung `KitLampSlot`; `UiKit.set_lamp()` schaltet. Im Pilot reine Anzeige (Gerät an, Bereitschaft, aus), kein Spielzustand.
-- Pilot: `UiShellDrawer.KIT_PILOT_IDS = ["workshop"]`; beim Öffnen `_apply_kit()`, beim Zurückgeben des Inhalts wird abgelegt. Der Presenter ruft nach einem Kartenstilwechsel `UiKit.refresh_if_active(_cards)` (eine Zeile).
+- Pilot (auf main seit eb33b6688), Paket 1 erweitert: `UiShellDrawer.KIT_WINDOW_IDS`; beim Öffnen `_apply_kit()`, beim Zurückgeben des Inhalts wird abgelegt. Der Presenter ruft nach einem Kartenstilwechsel `UiKit.refresh_if_active(_cards)` (eine Zeile).
 - Zustandsbesitz unverändert: Kit liest nur vorhandene Stile, keine Commands, keine Rects, keine Sichtbarkeit.
+
+## Ausbau in Paketen (Nutzer 06.12.: „durchgängig … Sternkarte, überall“)
+Jedes Paket wird vor Beginn auf main neu aufgesetzt, liefert Vorher/Nachher-Bilder, hält Größen und Lagen gleich und wird einzeln pushbereit gemeldet.
+1. **Basis-Streifenfenster:** Werkstatt, Bauen, RRR-Service, Flugdeck, Datenterminal, Aufbau & Einkauf (`KIT_WINDOW_IDS`). Leute & Material (`people`) folgt, sobald die laufenden Änderungen der Personalfenster-Sitzung auf main sind.
+2. **Sternkarte und Polisa:** Sternkarten-Streifen (Hilfe, Treibstoff) und ihre Tafeln, Polisa-Screens, Dialoge.
+3. **Einsatz-HUD:** Truppkarten, Befehlskacheln, Knopfreihen Haltung/Feuer, Band unten. Entwurf geparkt auf dem lokalen Zweig `wip/ui-kit-hud-entwurf`: Die HUD-Stilquelle fragt `UiKitHud` (kein nachträglicher Tausch, weil die HUD-Stile Dirty-Metas prüfen). Offen dort: gewählte Knöpfe im Zustand pressed brauchen die Ockerplatte, die Bandkante muss kräftiger werden. Vor Paket 3 auf die Befehlsleisten-Änderungen in `mission_a5_hud_layout.gd` aufsetzen; Icon-Form „Silhouette“ (Nutzerwahl) mit der Befehlsleiste abstimmen.
 
 ## Betroffene Dateien
 `Assets/curated/ui_kit/panzerplatte/*` (SVG, `.import`, Theme, Quelle), `scripts/ui/kit/ui_kit.gd`, `scripts/tools/build_ui_kit_theme.gd`, `scripts/ui/tactical_ui_theme.gd` (Zugriff), `scripts/ui/shell/ui_shell_drawer.gd` (Pilothaken), `scripts/meta/singleplayer_services_presenter.gd` (eine Zeile), `scripts/tests/ui_kit_panzerplatte_verifier.gd`, `scripts/tests/ui_kit_vorher_nachher_capture_probe.gd` (Bildbeleg).
