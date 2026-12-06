@@ -13165,3 +13165,12 @@ Task `docs/tasks/HAUPTMENUE_LESBARKEIT_GEFECHT_FELD_2026_12_05.md`, Zweig `claud
   - Playtest in der exe.
   - Eine schon gebaute Befehlsleiste zeigt eine neue Taste erst beim nächsten Neuaufbau.
 - Task: `docs/tasks/TASTENBELEGUNG_2026_12_06.md`.
+
+## Export aus frischem Checkout: Import-Abhängigkeiten in git (06.12.2026)
+
+- Ein Export hatte 408 fehlende Abhängigkeiten. Ursache: GLBs mit `gltf/embedded_image_handling=1` lösen ihre Texturen beim Import neben das GLB heraus, und diese Bilder lagen nicht in git. Dazu hatten 145 getrackte Assets im Exportumfang keine `.import`, unter anderem `satellit_01.glb`, `felsen_20261129`, `polisa_raeume_20261201`, Schriften und `smart_mobile_icons`.
+- Variante A umgesetzt: 407 herausgelöste Texturen aus 54 Tripo-GLBs samt `.import` (64,4 MB) und die 145 `.import` sind jetzt in git. Sie sind byte-gleich mit einer frischen Extraktion, die Einstellungen sind unverändert (`compress/mode=0`), also gibt es keinen Bildunterschied. Variante B (eingebettet) ist verworfen, weil die Texturen dann `ImageTexture` ohne Mipmaps werden.
+- Neuer Prüfer `scripts/tests/tracked_import_dependencies_verifier.py` (Python, nur `git ls-files`): 6/0. Auf main fc8248231 war er rot (A 145, D 28).
+- Baulauf aus `git archive` mit eigenem Cache, ohne Junction: Import rc=0, Export rc=0, `pckdeps` 0 fehlend, 0 „Failed loading resource“, 0 `ERROR`.
+- Hinweis zum Fast-forward: Im Hauptcheckout liegen die neuen Dateien schon ungetrackt. Vor `merge --ff-only` müssen die byte-gleichen Kopien weg.
+- Task: `docs/tasks/EXPORT_FRISCHER_CHECKOUT_IMPORT_ABHAENGIGKEITEN_2026_12_06.md`.

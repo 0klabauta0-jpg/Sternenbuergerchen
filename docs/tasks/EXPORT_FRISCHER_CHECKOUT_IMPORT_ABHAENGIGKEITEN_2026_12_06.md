@@ -30,9 +30,8 @@ Variante B ändert sichtbar das Bild, Variante A nicht. Die Mehrkosten von A sin
 Lizenz: Alle aufgenommenen Bilder stammen aus eigenen Tripo-Modellen (Tripo-Ordner, `benit`, `felsen`, `polisa_raeume`, `paket01`, `frachtcontainer`, `versorgung_kit`, `satellit`, `wrack`), keine Sonniss-Dateien.
 
 ## Umfang
-- 406 herausgelöste Texturen samt `.import` aufgenommen, byte-gleich aus dem Hauptcheckout übernommen. Damit bleiben die UIDs gleich, die der Hauptcheckout schon im Cache hat. Abgleich gegen die frische Extraktion der Baukopie: siehe Prüfung.
+- 407 herausgelöste Texturen samt `.import` aufgenommen. 406 davon sind byte-gleich aus dem Hauptcheckout übernommen, damit bleiben die UIDs gleich, die der Hauptcheckout schon im Cache hat. Die eine Textur von `soldat_test_01` stammt aus der frischen Extraktion. Abgleich: siehe Prüfung.
 - 145 fehlende `.import` aufgenommen, ebenfalls aus dem Hauptcheckout (Quellen byte-gleich, Einstellungen wie lokal benutzt).
-- `soldat_test_01`: siehe Prüfung.
 - Neuer Prüfer `scripts/tests/tracked_import_dependencies_verifier.py` (Python, nur `git ls-files`, ohne Godot):
   - A: jede importierte Asset-Datei im Exportumfang hat eine getrackte `.import`.
   - B: zu jeder getrackten `.import` ist die Quelle getrackt.
@@ -51,15 +50,27 @@ Lizenz: Alle aufgenommenen Bilder stammen aus eigenen Tripo-Modellen (Tripo-Ordn
 Keine Laufzeitlogik geändert. Es kommen nur Assets, Importdateien und ein Prüfer dazu.
 
 ## Akzeptanzkriterien
-- [ ] `tracked_import_dependencies_verifier.py` grün.
-- [ ] Baukopie aus `git archive` dieses Zweigs mit eigenem Cache, ohne Junction: Import, Export, pckdeps mit 0 fehlenden Abhängigkeiten und 0 „Failed loading resource“.
+- [x] `tracked_import_dependencies_verifier.py` grün.
+- [x] Baukopie aus `git archive` dieses Zweigs mit eigenem Cache, ohne Junction: Import, Export, pckdeps mit 0 fehlenden Abhängigkeiten und 0 „Failed loading resource“.
 
 ## Betroffene Dateien
 - 957 Asset-/Importdateien (siehe Commit), `scripts/tests/tracked_import_dependencies_verifier.py`, diese Task-Datei, `docs/IMPLEMENTATION_STATUS.md` (angehängt).
 
 ## Lokale Prüfung
-(wird nach dem Baulauf ergänzt)
+- `python scripts/tests/tracked_import_dependencies_verifier.py` → 6/0 auf diesem Zweig. Auf main fc8248231 rot: A 145, D 28 Fälle.
+- Vorhersage der Texturnamen (Prüfung D) gegen die echte Extraktion: Die frische Importkopie von main hat genau 407 Texturen herausgelöst. Der Prüfer sagt genau diese 407 vorher (`soldat_test_01`: Godot kürzt die Endung im Bildnamen, `get_basename()`).
+- Abgleich der übernommenen Dateien mit der frischen Extraktion: 406/406 Bilder byte-gleich, alle 957 neuen `.import` mit gleichem `[params]`-Block. Die eine im Hauptcheckout fehlende Textur (`soldat_test_01`) stammt aus der Extraktion.
+- Messprojekt A gegen B: siehe Tabelle oben (6 GLBs, je ein frischer `--import`, Probe lädt alle Materialtexturen).
+- **Baulauf** aus `git archive a3fc02e98`, eigener leerer Cache, keine Junction, Filter wie `export_runtime_release.ps1` (`exclude_filter_patterns`/`include_filter_patterns`):
+  - `--import` rc=0, 514 s. Danach liegen außerhalb von `docs/` (146 Doku-Bilder, vom Export ausgeschlossen) und `*.uid` (per `.gitignore` ungetrackt) **keine** neuen Dateien im Baum. Der Checkout ist also vollständig.
+  - `--export-release "Windows Desktop"` rc=0, 188 s, `.pck` 1,07 GB, 28 266 Einträge, `heightmap_plateaus_3.f32` enthalten.
+  - `pckdeps.py`: **0 fehlende Abhängigkeiten** (0 Blöcke übersprungen).
+  - Import- und Exportlog: **0** „Failed loading resource“, 0 `ERROR`, 0 `SCRIPT ERROR`. Es gibt 21 Warnungen, nur „invalid UID … using text path“ (fehlende `.uid`) und ein übergroßes Doku-Bild.
+- Zum Vergleich main fc8248231 mit frischem Cache: Godot löst die Texturen beim ersten `--import` selbst heraus (536 s). Der Fehler entstand nur mit eingebundenem oder kopiertem Cache. Mit diesem Zweig hängt der Build nicht mehr davon ab, ob der Cache frisch ist.
 
 ## Risiken / offene Punkte
 - **Hauptcheckout beim Fast-forward:** Die neuen Dateien liegen dort schon ungetrackt. `git merge --ff-only` bricht deshalb mit „untracked working tree files would be overwritten“ ab. Inhalt ist byte-gleich. Vorgehen für den Dirigenten steht in der Übergabenotiz.
 - Andere Worktrees, die ungetrackte Kopien dieser Dateien haben, stoßen beim Aktualisieren auf dieselbe Meldung.
+- Neue Tripo-GLBs: Nach dem ersten Import müssen die herausgelösten Bilder samt `.import` mit committet werden. Der Prüfer meldet sie sonst unter D.
+- Offen, nicht Teil dieses Auftrags: `*.uid` ist per `.gitignore` ungetrackt. Szenen fallen deshalb auf den Textpfad zurück und Godot warnt. Das funktioniert, ist aber Rauschen im Log.
+- Offen: Die herausgelösten Texturen laufen verlustfrei, also unkomprimiert im VRAM (heutiger Stand). Eine Umstellung auf VRAM-Kompression wäre ein eigener Leistungsauftrag mit Bildvergleich.
