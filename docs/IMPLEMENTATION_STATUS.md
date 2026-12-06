@@ -12982,3 +12982,26 @@ Task `docs/tasks/HAUPTMENUE_LESBARKEIT_GEFECHT_FELD_2026_12_05.md`, Zweig `claud
   - Vorbestehend rot, auf `main` gleich: `character_identity_consistency_verifier` 149/3 (Profilsignatur) und `side_jobs_campaign_flow_verifier` 64/1 (`checkpoint_changed`)
 - Bildbeleg 1280×720 mit `portrait_unified_capture_probe.gd` für „Leute und Material“ und die Rekrutierung. Task: `docs/tasks/PORTRAETS_EINHEITLICH_2026_12_06.md`.
 - Anja Voss trägt den Rufnamen „RotWolf“ (Wahl des Nutzers) statt `ROOK`. `character_sheet_compact_verifier` 25/0.
+
+## Leute und Material: Eignung, alte Leiste, Hinweiskarte am Pfeil (06.12.2026)
+- Punkt 4: Die Eignungszeichen stehen neben „Hauptrolle“. Die Figurenvorschau beginnt unter dieser Zeile.
+- Punkt 5: Die Leiste „Menge / Ziel / Verschieben / Fach / Ausrüsten“ entfällt in der Heimatbasis. Rucksack anlegen und ablegen geht per Ziehen (`inventory_equip`, Fach `backpack`). Das Detailfenster behält seine Knöpfe.
+- Punkt 6: Die Hinweiskarte startet am Pfeil bzw. neben dem Leisteneintrag und lässt sich ziehen. Die abgelegte Lage gilt für die Sitzung, ein Doppelklick legt sie zurück. Die Ankerplätze aus Usability M1 B2 gelten nur noch ohne Ziel. R4: Der Rückfall verdeckt keine Knöpfe. R6: Der Pfeil zeigt richtig auf „Volltanken“ (im Bild geprüft), der Flussprüfer war veraltet.
+- Prüfer:
+  - `personnel_badges_storage_bar_verifier` 24/0 (vorher 7/10)
+  - `hint_card_at_arrow_verifier` 21/0 (vorher Abbruch: Funktionen fehlten)
+  - `campaign_hint_arrows_flow_verifier` 44/2 (vorher 41/4; rot sind nur Teil C mit `checkpoint_replace_failed`/„Kampagnenkarte vorhanden“, umgebungsbedingt und vorbestehend)
+  - `campaign_hint_arrow_component_verifier` 89/0
+  - `usability_m1_paket_a_verifier` 50/0
+  - `campaign_hint_arrows_toggle_verifier` 57/0
+  - `hint_arrow_no_flicker_verifier` 5/0
+  - `hint_corners_calm_verifier` 13/0
+  - `homebase_rail_toggle_verifier` 62/0
+  - `rail_second_click_closes_verifier` 17/0
+  - `personnel_preview_start_figures_verifier` 14/0
+  - vorbestehend rot und unverändert: `homebase_shell` 106/1, `people_material_o7` 199/1, `homebase_equipment_width_20261125` 132/4, `playtest_details_inventory` 24/1
+- Offen:
+  - `guided_campaign_c_probe` (R4-Beleg) läuft in dieser Umgebung nicht, weil die Skirmish-Fixture fehlt. R4 ist nur auf Layout-Ebene geprüft.
+  - Ein echter Mauszug am Rucksack ist nicht geprüft.
+  - Die Karte neben „Smart Mobile“ überdeckt bei offenem Leute-und-Material-Fenster ein Stück der Überschrift „Personal“.
+- Task: `docs/tasks/LEUTE_MATERIAL_EIGNUNG_ZEILE_HINWEIS_2026_12_06.md`.

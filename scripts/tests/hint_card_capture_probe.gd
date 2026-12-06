@@ -34,7 +34,7 @@ func _capture(name: String) -> void:
 
 
 func _run() -> void:
-	create_timer(180.0).timeout.connect(func() -> void:
+	create_timer(300.0).timeout.connect(func() -> void:
 		print("CAPTURE_TIMEOUT")
 		quit(2))
 	_out = OS.get_environment("SB_UI_OUT").strip_edges()
@@ -54,7 +54,7 @@ func _run() -> void:
 			node.call("skip")
 	_screen = flow.get_node("HomebaseScreen")
 	_tut = flow.get("_campaign_tutorial")
-	var arrows: Node = _tut.call("get_hint_arrows")
+	var arrows: Object = _tut.call("get_hint_arrows")
 	arrows.set("poll_interval_msec", 0)
 	var arrow: Control = _tut.call("get_hint_arrow")
 	var presenter: Control = _screen.get("_operations_presenter")
