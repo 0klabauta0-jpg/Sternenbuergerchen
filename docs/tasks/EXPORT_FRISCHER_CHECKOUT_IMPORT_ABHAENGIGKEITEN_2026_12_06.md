@@ -66,7 +66,8 @@ Keine Laufzeitlogik geändert. Es kommen nur Assets, Importdateien und ein Prüf
   - `--export-release "Windows Desktop"` rc=0, 188 s, `.pck` 1,07 GB, 28 266 Einträge, `heightmap_plateaus_3.f32` enthalten.
   - `pckdeps.py`: **0 fehlende Abhängigkeiten** (0 Blöcke übersprungen).
   - Import- und Exportlog: **0** „Failed loading resource“, 0 `ERROR`, 0 `SCRIPT ERROR`. Es gibt 21 Warnungen, nur „invalid UID … using text path“ (fehlende `.uid`) und ein übergroßes Doku-Bild.
-- Zum Vergleich main fc8248231 mit frischem Cache: Godot löst die Texturen beim ersten `--import` selbst heraus (536 s). Der Fehler entstand nur mit eingebundenem oder kopiertem Cache. Mit diesem Zweig hängt der Build nicht mehr davon ab, ob der Cache frisch ist.
+- Nach dem Rebase auf main 6f0156a61 (Zweigspitze 28f6fe0d5): `git archive` in dieselbe Baukopie entpackt, inkrementeller Import mit ihrem eigenen Cache, dann Export und pckdeps. Ergebnis: Import rc=0, Export rc=0, 0 fehlend, 0 „Failed loading resource“, 0 `ERROR`. Prüfer 6/0. Beim Rebase ging `orbit_map.svg.import` an die main-Fassung (andere UID).
+- Zum Vergleich main fc8248231 mit frischem Cache: Export rc=0, pckdeps 0 fehlend. Godot löst die Texturen beim ersten `--import` selbst heraus (536 s). Der Fehler entstand nur mit eingebundenem oder kopiertem Cache. Mit diesem Zweig hängt der Build nicht mehr davon ab, ob der Cache frisch ist.
 
 ## Risiken / offene Punkte
 - **Hauptcheckout beim Fast-forward:** Die neuen Dateien liegen dort schon ungetrackt. `git merge --ff-only` bricht deshalb mit „untracked working tree files would be overwritten“ ab. Inhalt ist byte-gleich. Vorgehen für den Dirigenten steht in der Übergabenotiz.
