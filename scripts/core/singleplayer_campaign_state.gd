@@ -633,7 +633,7 @@ func _progress_action(operation: String, payload: Dictionary, context: Dictionar
 			key = "crate_delivered"
 		"build_pad":
 			if not _progress.recruited_pilot or not bool(context.get("at_home",false)):
-				return _reject("pad_not_ready","Zuerst den Buccaneer-Piloten retten und zur Basis zurückkehren")
+				return _reject("pad_not_ready","Zuerst den Sturmvogel-Piloten retten und zur Basis zurückkehren")
 			key = "second_pad_built"
 	if bool(_progress[key]):
 		return {"ok":true,"changed":false}

@@ -301,7 +301,7 @@ func _case_8() -> void:
 	var texts: Array = []
 	for event in env.events:
 		if event.kind in ["hostile_down", "hostile_spotted"]: texts.append(event.text)
-	_check(texts.has("Piraten-Buccaneer abgeschossen.") and texts.has("Feindlicher Flieger gesichtet: Buccaneer."), tag + "Texte wortlich: " + str(texts))
+	_check(texts.has("Piraten-Sturmvogel abgeschossen.") and texts.has("Feindlicher Flieger gesichtet: Sturmvogel."), tag + "Texte wortlich: " + str(texts))
 	env.flow.free()
 
 
@@ -508,7 +508,7 @@ func _case_15() -> void:
 	var returned: Array = []
 	for event in env.events:
 		if event.kind == "hostile_returned": returned.append(event.text)
-	_check(returned == ["Feindlicher Flieger kehrt zurück: Buccaneer."] and _count(env, "hostile_spotted") == 0, tag + "Rueckkehr: hostile_returned einmal mit dem Wortlaut, kein hostile_spotted dazu: %s / %d" % [str(returned), _count(env, "hostile_spotted")])
+	_check(returned == ["Feindlicher Flieger kehrt zurück: Sturmvogel."] and _count(env, "hostile_spotted") == 0, tag + "Rueckkehr: hostile_returned einmal mit dem Wortlaut, kein hostile_spotted dazu: %s / %d" % [str(returned), _count(env, "hostile_spotted")])
 	env.flow.free()
 	var env2: Dictionary = _build(["ship"])
 	_tick(env2, 20.0)

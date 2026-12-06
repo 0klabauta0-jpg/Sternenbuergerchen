@@ -1901,10 +1901,10 @@ func _notification(what: int) -> void:
 func get_ui_snapshot() -> Dictionary:
 	return {"phase": String(Dictionary(_runtime.get("space_travel", {})).get("phase", "grounded")), "status": _status.text, "load_boundary": _boundary.text if _boundary.visible else "", "error": _error.text, "trade_reason": _lock_reason("trade_outpost"), "orbit_marker_count": _navigation.orbit_marker_count, "navigation_rebuilds": _navigation.rebuild_count}
 
-## Anzeigename eines Schiffs: Landefaehren (Typ dropship) sind die Entermesser; die Startkonfiguration nennt sie noch "Dropship N".
+## Anzeigename eines Schiffs: Landefaehren (Typ dropship) sind Pallasche; die Startkonfiguration nennt sie noch "Dropship N".
 static func craft_title(craft: Dictionary) -> String:
 	var dropship := String(craft.get("craft_type", "dropship")) == "dropship"
 	var shown := String(craft.get("display_name", ""))
 	if shown.is_empty(): shown = CANVAS.SHIP_FALLBACK_NAME if dropship else "Schiff"
-	if dropship and shown.begins_with("Dropship") and not shown.contains("Entermesser"): shown += " · Entermesser"  # A7: Rolle mit Nummer, dann Typ (wie frontier_ship_visuals)
+	if dropship and shown.begins_with("Dropship") and not shown.contains("Pallasch"): shown += " · Pallasch"  # A7: Rolle mit Nummer, dann Typ (wie frontier_ship_visuals)
 	return shown

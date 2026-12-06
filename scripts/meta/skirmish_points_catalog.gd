@@ -25,8 +25,8 @@ const WEAPONS := {
 	"sniper": {"label": "Scharfschützengewehr", "cost": 50},
 }
 const SHIPS := {
-	"cutlass": {"label": "Entermesser · Truppentransport", "name": "Entermesser", "type": "dropship", "cost": 340},
-	"buccaneer": {"label": "Buccaneer · Jäger", "name": "Buccaneer", "type": "fighter", "cost": 230},
+	"cutlass": {"label": "Pallasch · Truppentransport", "name": "Pallasch", "type": "dropship", "cost": 340},
+	"buccaneer": {"label": "Sturmvogel · Jäger", "name": "Sturmvogel", "type": "fighter", "cost": 230},
 }
 const BUILDINGS := {
 	"habitat": {"label": "Habitat · 2 Betten", "cost": 180, "limit": 1},
@@ -83,7 +83,7 @@ static func evaluate(draft: Dictionary) -> Dictionary:
 	if remaining < 0:
 		reason = "Das Punktebudget ist überschritten."
 	elif not draft.ships.has("cutlass"):
-		reason = "Für den Bodentrupp brauchst du ein Entermesser."
+		reason = "Für den Bodentrupp brauchst du einen Pallasch."
 	elif pilots != draft.ships.size():
 		reason = "Plane je Schiff genau einen Piloten ein."
 	elif draft.people.size() == pilots:

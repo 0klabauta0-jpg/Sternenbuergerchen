@@ -130,10 +130,10 @@ func _run() -> void:
 	canvas.call("pan_by", Vector2(-700.0, 0.0))
 	await _frames(2)
 	await _fly("Karte weggezogen", start, goal, free, "")
-	# Fall 4/5 (Playtest "Entermesser im Anflug versetzt"): echter Reise-Owner im lokalen Flugrahmen.
+	# Fall 4/5 (Playtest "Pallasch im Anflug versetzt"): echter Reise-Owner im lokalen Flugrahmen.
 	await _local_frame_case("Orbit Neralis (lokaler Orbitraum)", "orbit", "", free, "")
 	await _local_frame_case("Anflug Aschental", "approach", "satellite_crash", free, OS.get_environment("SB_ANFLUG_BILD"))
-	# Fall 6 (Playtest "Buccaneer ist so ein haessliches Dreieck"): Entermesser und zwei Buccaneer an der Heimatbasis.
+	# Fall 6 (Playtest "Buccaneer ist so ein haessliches Dreieck"): Pallasch und zwei Buccaneer an der Heimatbasis.
 	await _home_symbols_case(OS.get_environment("SB_HEIMAT_BILD"))
 	_finish()
 
@@ -161,10 +161,10 @@ func _home_symbols_case(image_path: String) -> void:
 	_check(canvas.call("ship_model_id", "buccaneer_1") == "buccaneer", "Heimatbasis: Buccaneer 1 hat den Typ buccaneer")
 	var top_buccaneer: Texture2D = canvas.call("ship_top_sprite", "buccaneer")
 	var top_cutlass: Texture2D = canvas.call("ship_top_sprite", "cutlass")
-	_check(top_buccaneer != null and top_cutlass != null and top_buccaneer != top_cutlass, "Buccaneer hat eine eigene Draufsicht (nicht die des Entermessers)")
+	_check(top_buccaneer != null and top_cutlass != null and top_buccaneer != top_cutlass, "Buccaneer hat eine eigene Draufsicht (nicht die des Pallaschs)")
 	for id in ["buccaneer_1", "buccaneer_2"]:
 		_check(canvas.call("ship_mark_symbol", id) == "buccaneer", "Heimatbasis: %s zeigt die Buccaneer-Draufsicht statt des Dreiecks" % id)
-	_check(canvas.call("ship_mark_symbol", "dropship_1") == "cutlass", "Heimatbasis: Entermesser zeigt seine Draufsicht")
+	_check(canvas.call("ship_mark_symbol", "dropship_1") == "cutlass", "Heimatbasis: Pallasch zeigt seine Draufsicht")
 
 
 ## Owner wie im Spiel nach dem Wechsel in den lokalen Orbit-/Anflugraum (simulation_root: coordinate_frame "local",

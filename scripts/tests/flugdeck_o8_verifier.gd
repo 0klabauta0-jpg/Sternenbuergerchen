@@ -68,7 +68,7 @@ func _layout(presenter: Node, tag: String) -> void:
 		return
 	var deck: Control = detail.find_child("SeatDeck", true, false) as Control
 	var outline: TextureRect = detail.find_child("ShipOutline", true, false) as TextureRect
-	check(deck != null and outline != null and outline.texture != null and outline.visible, "Umriss des Entermessers liegt im Deck " + tag)
+	check(deck != null and outline != null and outline.texture != null and outline.visible, "Umriss des Pallaschs liegt im Deck " + tag)
 	if deck == null or outline == null:
 		return
 	check(outline.mouse_filter == Control.MOUSE_FILTER_IGNORE and outline.get_index() == 0, "Umriss ist das unterste Kind des Decks und faengt keine Klicks " + tag)
@@ -362,7 +362,7 @@ func _standalone() -> void:
 	solo.call("update_craft", no_model, {})
 	check(not (solo.find_child("ShipOutline", true, false) as Control).visible and solo.find_children("TroopSlot_*", "", true, false).size() == 7, "Schiff ohne Umriss: Raster bleibt, Plaetze bleiben (7 ohne Turmschuetze-Modell)")
 	solo.call("update_craft", rich, {})
-	check((solo.find_child("ShipOutline", true, false) as Control).visible, "Umriss wieder da beim Entermesser")
+	check((solo.find_child("ShipOutline", true, false) as Control).visible, "Umriss wieder da beim Pallasch")
 
 	# Pulsieren: eine Person wird gezogen -> freie Plaetze (Pilot ist besetzt) pulsieren, besetzte nicht.
 	var source: Control = DRAG_SURFACE.new()

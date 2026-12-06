@@ -124,14 +124,14 @@ func _run_star_map() -> void:
 	var marks: Array = canvas.get_ship_marks()
 	var shown := String(marks[0].name) if not marks.is_empty() else "<keine Marke>"
 	_check(shown == "Dropship", "Sternkarte: Schiffsschild ohne Namen zeigt die Rolle, nicht die Kennung (%s)" % shown)
-	canvas.set_ship_names({"ship": "Dropship 1 · Entermesser"})
+	canvas.set_ship_names({"ship": "Dropship 1 · Pallasch"})
 	marks = canvas.get_ship_marks()
 	shown = String(marks[0].name) if not marks.is_empty() else "<keine Marke>"
-	_check(shown == "Dropship 1 · Entermesser", "Sternkarte: gesetzter Schiffsname bleibt (%s)" % shown)
+	_check(shown == "Dropship 1 · Pallasch", "Sternkarte: gesetzter Schiffsname bleibt (%s)" % shown)
 	canvas.queue_free()
 	var screen: GDScript = load("res://scripts/ui/star_map_screen.gd")
 	shown = screen.craft_title({"craft_id": "ship"})
-	_check(shown == "Dropship · Entermesser", "Sternkarte: Schiffstitel ohne Anzeigename ohne Kennung (%s)" % shown)
+	_check(shown == "Dropship · Pallasch", "Sternkarte: Schiffstitel ohne Anzeigename ohne Kennung (%s)" % shown)
 	shown = screen.craft_title({"craft_id": "ship", "craft_type": "freighter"})
 	_check(shown == "Schiff", "Sternkarte: anderer Typ ohne Anzeigename heißt Schiff (%s)" % shown)
 	_check(not _read("res://scripts/ui/star_map_screen.gd").contains("names.get(key, key)"), "Sternkarte: Flugzeile fällt nicht auf die Kennung zurück")

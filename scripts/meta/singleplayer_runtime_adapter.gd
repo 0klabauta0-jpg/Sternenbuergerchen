@@ -978,7 +978,7 @@ func request_operation(operation: String, payload: Dictionary = {}) -> Dictionar
 			var canceled: Dictionary = _simulation.cancel_campaign_space_entry(self, String(_space_encounter.get_snapshot().get("craft_id", "")))
 			if not canceled.get("ok", false): return canceled
 		if op == "engage" and _space_encounter != null and _space_encounter.get("_combat_owner") != null:
-			if String(data.get("target_id", "cutlass")) != "cutlass": return _reject("invalid_hostile_target", "Nur das feindliche Entermesser kann angegriffen werden")
+			if String(data.get("target_id", "cutlass")) != "cutlass": return _reject("invalid_hostile_target", "Nur der feindliche Pallasch kann angegriffen werden")
 			var ordered: Dictionary = _simulation.request_campaign_space_engage(String(_space_encounter.get_snapshot().get("craft_id", "")), {"runtime_authorized":true})
 			if not ordered.get("ok", false): return ordered
 		var result := _commit("campaign_space",op,data,request_id)
@@ -3246,7 +3246,7 @@ func _request_campaign_action(operation: String, payload: Dictionary, request_id
 		var profile: Dictionary = load("res://scripts/meta/campaign_start_configuration.gd").new()._initial_roster()[1 if pilot else 0].duplicate(true)
 		profile.merge({"unit_id":"campaign_rescue_pilot" if pilot else "campaign_outpost_recruit","display_name":"Mika Brandt" if pilot else "Robin Seidel","fireteam_id":"" if pilot else "ft1","armor":"light","armor_id":"light","weapon_1":"pistol","weapon_1_id":"pistol","weapon_2":"none","weapon_2_id":"none"},true)
 		var definition: Dictionary = _flow.call("_build_homebase_aircraft_definition","fighter",1) if pilot else {}
-		if pilot: definition.merge({"craft_id":"campaign_buccaneer_01","display_name":"Buccaneer","model_id":"buccaneer"},true)
+		if pilot: definition.merge({"craft_id":"campaign_buccaneer_01","display_name":"Sturmvogel","model_id":"buccaneer"},true)
 		var registered: Dictionary = _flow.call("register_campaign_recruit",profile,definition,"" if pilot else craft_id)
 		if not bool(registered.get("ok",false)): return registered
 		if _base_personnel != null and _base_personnel.has_method("mark_recruit_remote"):

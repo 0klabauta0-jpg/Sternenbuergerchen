@@ -6,6 +6,6 @@
     "outpost_recovery": {"lead": "Fliege zum Außenposten Kestrel auf dem Mond Vesper, besiege den Gegner und berge die C-Benit-Kiste.", "intro": true},
     "benit_delivery": {"lead": "Bring die C-Benit-Kiste nach Aschental (Mond Neralis) und gib sie beim Händler ab.", "intro": true},
     "outpost_chip_recovery": {"lead": "Fliege zum gesicherten Außenposten Windbruch auf dem Planeten Mare Nostrum und berge den Chip.", "intro": false},
-    "buccaneer_rescue": {"lead": "Fliege zum Notruf Fernwacht im Orbit des Planeten Mare Nostrum und rette die Buccaneer.", "intro": false}
+    "buccaneer_rescue": {"lead": "Fliege zum Notruf Fernwacht im Orbit des Planeten Mare Nostrum und rette den Sturmvogel.", "intro": false}
   }
 }

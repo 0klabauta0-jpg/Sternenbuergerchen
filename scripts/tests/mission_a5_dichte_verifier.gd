@@ -125,7 +125,7 @@ func _check_live(vp: Vector2i) -> void:
 	planning["mission_drop_craft_id"] = "a5_ui_lz_1"
 	planning["mission_drop_state"] = "waiting"
 	planning["mission_drop_cards"] = [
-		{"craft_id": "a5_ui_lz_1", "craft_type": "dropship", "display_name": "Entermesser", "state": "waiting", "eta_seconds": 0, "progress": 0, "passenger_count": 2, "embarked_unit_ids": ["unit_alpha"], "has_lz_position": true, "has_embarked_payload": true, "approach_angle": "NW"},
+		{"craft_id": "a5_ui_lz_1", "craft_type": "dropship", "display_name": "Pallasch", "state": "waiting", "eta_seconds": 0, "progress": 0, "passenger_count": 2, "embarked_unit_ids": ["unit_alpha"], "has_lz_position": true, "has_embarked_payload": true, "approach_angle": "NW"},
 		{"craft_id": "a5_ui_lz_2", "craft_type": "dropship", "display_name": "Zweites Schiff", "state": "to_mission", "eta_seconds": 30, "progress": 0, "passenger_count": 0, "embarked_unit_ids": [], "has_lz_position": false}]
 	controller.call("set_planning_state", planning)
 	for _i in range(16):

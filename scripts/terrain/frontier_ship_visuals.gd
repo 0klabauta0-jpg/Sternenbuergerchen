@@ -67,8 +67,8 @@ static func get_ui_display_name(craft: Dictionary, role: String = "") -> String:
 	if original.to_lower().begins_with("dropship "):
 		var suffix: String = original.substr(9).strip_edges()
 		if suffix.is_valid_int():
-			# Usability M1 (A7, Begriffswahl 05.12.2026): "Dropship" ist die Rolle mit Nummer, "Entermesser" die Typbezeichnung,
-			# kein Schiffsname. Anzeige ueberall: "Dropship 1 · Entermesser".
+			# Usability M1 (A7, Begriffswahl 05.12.2026): "Dropship" ist die Rolle mit Nummer, "Pallasch" die Typbezeichnung,
+			# kein Schiffsname. Anzeige ueberall: "Dropship 1 · Pallasch".
 			return "%s · %s" % [original, class_name_text]
 	# Keep player names verbatim. This is a class caption, never a rename.
 	return "%s · %s" % [class_name_text, original]

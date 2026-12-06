@@ -226,7 +226,7 @@
     "polisa_ship_cutlass": {
       "id": "polisa_ship_cutlass",
       "item_id": "ship:cutlass",
-      "name": "Entermesser",
+      "name": "Pallasch",
       "unit_price": 850,
       "stock": 2,
       "category": "ships",
@@ -240,7 +240,7 @@
     "polisa_ship_buccaneer": {
       "id": "polisa_ship_buccaneer",
       "item_id": "ship:buccaneer",
-      "name": "Buccaneer",
+      "name": "Sturmvogel",
       "unit_price": 650,
       "stock": 2,
       "category": "ships",

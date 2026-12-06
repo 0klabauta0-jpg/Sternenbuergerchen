@@ -293,7 +293,7 @@ func _make_ship_card(id: String, data: Dictionary) -> PanelContainer:
 	var compact: bool = bool(data.get("compact", false))
 	var full_name: String = String(data.get("name", id))
 	var shown_name: String = full_name
-	# Paket C: Im engen Chip passt "Dropship 1 · Entermesser" nicht neben den Zustand; Typ dann als Tooltip. Eigene Namen bleiben ganz.
+	# Paket C: Im engen Chip passt "Dropship 1 · Pallasch" nicht neben den Zustand; Typ dann als Tooltip. Eigene Namen bleiben ganz.
 	if compact and full_name.begins_with("Dropship ") and full_name.contains(" · "):
 		shown_name = full_name.get_slice(" · ", 0)
 		click.tooltip_text = full_name

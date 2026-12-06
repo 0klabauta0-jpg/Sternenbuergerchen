@@ -166,7 +166,7 @@ static func resolve_checkpoint_run_id(payload: Dictionary, fresh: bool) -> Dicti
 static func _migrate_known_main_starter(payload: Dictionary) -> bool:
 	# Exactly the historically authored Main starter, whose role already resolves
 	# to the Cutlass GLB. Never infer a model for other legacy ships.
-	var known := {"cargo_options":[], "craft_id":"dropship_1", "craft_type":"dropship", "display_name":"Entermesser 1", "summary":"Single-pilot shuttle for the FOB corridor.", "supports_cargo":false, "texture_path":"res://Assets/kenney_space-kit/Isometric/craft_speederB_SE.png"}
+	var known := {"cargo_options":[], "craft_id":"dropship_1", "craft_type":"dropship", "display_name":"Pallasch 1", "summary":"Single-pilot shuttle for the FOB corridor.", "supports_cargo":false, "texture_path":"res://Assets/kenney_space-kit/Isometric/craft_speederB_SE.png"}
 	var craft: Variant = payload.get("craft")
 	var fleet: Variant = payload.get("fleet")
 	if not craft is Dictionary or not fleet is Array or fleet.is_empty() or not fleet[0] is Dictionary: return false

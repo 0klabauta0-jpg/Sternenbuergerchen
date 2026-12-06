@@ -14,11 +14,11 @@ func run()->void:
  check(START._migrate_known_main_starter(payload),"real historical Dropship 1 accepted")
  check(payload.craft.definition.get("model_id")=="cutlass" and payload.fleet[0].definition.get("model_id")=="cutlass","both authoritative identities migrated")
  check(original.craft.definition.get("model_id","").is_empty(),"fixture input preserved")
- var renamed:=original.duplicate(true);renamed.craft.definition["display_name"]="Entermesser 1";renamed.fleet[0].definition["display_name"]="Entermesser 1"
+ var renamed:=original.duplicate(true);renamed.craft.definition["display_name"]="Pallasch 1";renamed.fleet[0].definition["display_name"]="Pallasch 1"
  check(START._migrate_known_main_starter(renamed),"renamed known starter remains accepted")
  var bad:=original.duplicate(true);bad.craft.definition["display_name"]="Foreign";bad.fleet[0].definition["display_name"]="Foreign";var before:=JSON.stringify(bad,"",true)
  check(not START._migrate_known_main_starter(bad) and JSON.stringify(bad,"",true)==before,"foreign name rejected without mutation")
- bad=original.duplicate(true);bad.fleet[0].definition["display_name"]="Entermesser 1";before=JSON.stringify(bad,"",true)
+ bad=original.duplicate(true);bad.fleet[0].definition["display_name"]="Pallasch 1";before=JSON.stringify(bad,"",true)
  check(not START._migrate_known_main_starter(bad) and JSON.stringify(bad,"",true)==before,"disagreeing definitions rejected without mutation")
  bad=original.duplicate(true);bad.craft.definition["craft_type"]="fighter";bad.fleet[0].definition["craft_type"]="fighter";before=JSON.stringify(bad,"",true)
  check(not START._migrate_known_main_starter(bad) and JSON.stringify(bad,"",true)==before,"other ship rejected without mutation")

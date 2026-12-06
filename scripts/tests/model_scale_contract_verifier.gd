@@ -309,7 +309,7 @@ func _check_metre_catalogs() -> void:
 			"Schiff %s: Feld %.4f (vorher 0,88), Heimatbasis %.4f, Altmass %.4f, kein Uebergangsfeld scale" % [ship_id, field, home, legacy])
 	var cutlass: Dictionary = SHIPS.get_ship("cutlass_01")
 	var length_m: float = float(Array(cutlass.get("bounds_size", [0, 0, 0]))[2]) * float(cutlass.get("metres_per_unit", 0.0))
-	_check(absf(length_m - 12.1) < 0.1, "Schiff Entermesser: Rumpf %.2f m (Soll 12,1)" % length_m)
+	_check(absf(length_m - 12.1) < 0.1, "Schiff Pallasch: Rumpf %.2f m (Soll 12,1)" % length_m)
 	# Aussenposten: Katalog allein = Altmass x FACTOR; ein Kartenwert (Altbestand) gewinnt.
 	for entry: Dictionary in _read_json("res://data/visual/outpost_structure_models.json").get("entries", []):
 		var want := float(OUTPOST_LEGACY_SCALE.get(String(entry.id), 0.0)) * 4.0

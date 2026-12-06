@@ -10,7 +10,7 @@
   "ships": {
     "cutlass_01": {
       "asset_id": "cutlass_01",
-      "display_name": "Entermesser",
+      "display_name": "Pallasch",
       "revision": "astra_refinement_03",
       "model_path": "res://Assets/curated/frontier_illustrated_20261101/ships_pass05_astra_ultra/refinement_03/cutlass_01.glb",
       "sha256": "21484195affa66a1bc503f34b20ae561312057e46e077250e8a772b6881e6daf",

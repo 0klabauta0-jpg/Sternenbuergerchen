@@ -17,9 +17,9 @@ const STEPS := {
 	"crate_loaded":["campaign.use","Mission 2: Bring die geborgene C-Benit-Kiste in Kestrel (Mond Vesper) ins Schiff."],
 	"delivery_completed":["campaign.trade","Mission 3: Fliege mit der C-Benit-Kiste nach Aschental (Mond Neralis) und gib sie beim Händler ab. Belohnung: Hand-Mining-Erlaubnis. " + INTRO_SENTENCE],
 	"outpost_chip_uploaded":["campaign.return","Mission 4: Fliege zum gesicherten Außenposten Windbruch auf dem Planeten Mare Nostrum, besiege zwei Gegner, berge den Chip und lade ihn in Polisa in der Verwaltung hoch. Belohnung: Sturmgewehr-Erlaubnis."],
-	"rescue_completed":["campaign.movement","Mission 5: Nimm den Notruf an und fliege nach Fernwacht in den Orbit des Planeten Mare Nostrum. Besiege das feindliche Entermesser und rette die neutrale Buccaneer."],
-	"pilot_recruited":["campaign.use","Nach dem Sieg den Buccaneer-Piloten retten. Er schließt sich mit seinem Schiff an; das Team wächst auf vier."],
-	"second_pad_built":["campaign.return","Zur Basis heimkehren: Kein freies Landepad für die Buccaneer. Unter Basis → Bauen das zweite Landepad für 100 Credits bauen."],
+	"rescue_completed":["campaign.movement","Mission 5: Nimm den Notruf an und fliege nach Fernwacht in den Orbit des Planeten Mare Nostrum. Besiege den feindlichen Pallasch und rette den neutralen Sturmvogel."],
+	"pilot_recruited":["campaign.use","Nach dem Sieg den Sturmvogel-Piloten retten. Er schließt sich mit seinem Schiff an; das Team wächst auf vier."],
+	"second_pad_built":["campaign.return","Zur Basis heimkehren: Kein freies Landepad für den Sturmvogel. Unter Basis → Bauen das zweite Landepad für 100 Credits bauen."],
 	"completed":["campaign.complete","Erstes Kampagnenkapitel abgeschlossen: vier Personen, zwei Schiffe und zwei Landepads. Orte bleiben besuchbar; sichere Basisstände können fortgesetzt werden."]
 }
 var _runtime: Node

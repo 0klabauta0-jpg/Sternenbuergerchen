@@ -60,7 +60,7 @@ func _sample(credits: int) -> Dictionary:
 			],
 		},
 		"emergency_tanker": {"orders": {"ship_a": {"state": "en_route", "eta_seconds": 124.2}}},
-		"crafts": [{"craft_id": "ship_a", "display_name": "Entermesser 1"}],
+		"crafts": [{"craft_id": "ship_a", "display_name": "Pallasch 1"}],
 	}
 
 
@@ -87,7 +87,7 @@ func _builders() -> void:
 	for entry: Variant in list:
 		rests.append(String(Dictionary(entry).rest))
 	_check("|".join(rests) == "in 1:30|in 2:05|in 1 Heimlandung|in 2 Heimlandungen", "Termine: erst Uhr-Fristen, dann Heimlandungen, kleinste zuerst (" + "|".join(rests) + ")")
-	_check(String(Dictionary(list[1]).text) == "Nottanker für Entermesser 1", "Termine: Tanker mit Schiffsname")
+	_check(String(Dictionary(list[1]).text) == "Nottanker für Pallasch 1", "Termine: Tanker mit Schiffsname")
 	var debt_list: Array = BUILDER.upcoming(_sample(-50))
 	_check(debt_list.any(func(e: Variant) -> bool: return String(Dictionary(e).text) == "Zinsen auf Schulden" and String(Dictionary(e).rest) == "alle 10 Minuten"), "Termine: im Minus läuft die Zinsuhr (Takt aus den Daten)")
 	_check(BUILDER.upcoming({}).is_empty(), "Termine: ohne Zustand leer")
@@ -212,7 +212,7 @@ func _header_flow(size: Vector2i) -> void:
 	await _click(viewport, time_chip.get_global_rect().get_center())
 	_check(String(header.call("popover_kind")) == "calendar" and calendar_signals[0] == 1, prefix + "Klick auf die Uhr öffnet die Terminleiste")
 	var calendar_text: String = String(header.call("popover_text"))
-	for token: String in ["Kommendes", "Erzlieferung wieder verfügbar", "in 1:30", "Nottanker für Entermesser 1", "in 2:05", "Kuriergang wieder verfügbar", "in 1 Heimlandung", "Wrackbergung: Angebot endet", "in 2 Heimlandungen"]:
+	for token: String in ["Kommendes", "Erzlieferung wieder verfügbar", "in 1:30", "Nottanker für Pallasch 1", "in 2:05", "Kuriergang wieder verfügbar", "in 1 Heimlandung", "Wrackbergung: Angebot endet", "in 2 Heimlandungen"]:
 		_check(calendar_text.contains(token), prefix + "Termine zeigen " + token)
 	var cal_rect: Rect2 = (header.call("popover") as Control).get_global_rect()
 	var cal_trigger: Rect2 = time_chip.get_global_rect()

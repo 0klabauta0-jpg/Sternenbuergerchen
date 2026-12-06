@@ -70,8 +70,8 @@
   },
   "buccaneer_rescue": {
     "id": "buccaneer_rescue",
-    "title": "Buccaneer im Weltraum retten",
-    "description": "Buccaneer im Weltraum retten. Bestätigten Fortschritt im Auftrag verfolgen.",
+    "title": "Sturmvogel im Weltraum retten",
+    "description": "Sturmvogel im Weltraum retten. Bestätigten Fortschritt im Auftrag verfolgen.",
     "location_id": "distress_orbit",
     "scenario_id": "buccaneer_rescue",
     "prerequisite_job_id": "outpost_chip_recovery",
@@ -101,6 +101,6 @@
     "reward": {
       "credits": 200
     },
-    "locked_hint": "Erst nach der Rettung der Buccaneer im Planetenorbit"
+    "locked_hint": "Erst nach der Rettung des Sturmvogels im Planetenorbit"
   }
 }

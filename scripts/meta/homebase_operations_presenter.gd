@@ -1297,7 +1297,7 @@ func _update_equipment_palette() -> void:
 func _build_flightdeck() -> void:
 	var content: VBoxContainer = _column("flight", "Flugdeck")
 	content.add_theme_constant_override("separation", 5)
-	# Untereinander statt nebeneinander: beide Auswahlfelder bekommen die volle Spaltenbreite ("Flugdeck 1", "Entermesser 1" lesbar).
+	# Untereinander statt nebeneinander: beide Auswahlfelder bekommen die volle Spaltenbreite ("Flugdeck 1", "Pallasch 1" lesbar).
 	# O8 Korrekturrunde 3: Flugdeck- und Schiffswahl nebeneinander in EINER Zeile.
 	var selection := HBoxContainer.new()
 	selection.name = "FlightdeckSelection"

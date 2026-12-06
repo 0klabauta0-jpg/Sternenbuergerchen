@@ -223,7 +223,7 @@ func _services() -> void:
 	var selects: Array = adapter.requests.filter(func(entry: Array) -> bool: return String(entry[0]) == "select_location_view_craft" and String(Dictionary(entry[1]).get("craft_id", "")) == CRAFT)
 	_check(selects.size() == 1, "A7: Versorgung wählt das einzige Schiff einmal vor (%d Befehle)" % selects.size())
 	var selector: OptionButton = services.find_child("ServiceCraftSelector", true, false)
-	_check(selector != null and selector.selected == 1 and selector.get_item_text(1) == "Dropship 1 · Entermesser", "A7: Auswahlfeld zeigt 'Dropship 1 · Entermesser' gewählt ('%s')" % (selector.get_item_text(selector.selected) if selector != null else "-"))
+	_check(selector != null and selector.selected == 1 and selector.get_item_text(1) == "Dropship 1 · Pallasch", "A7: Auswahlfeld zeigt 'Dropship 1 · Pallasch' gewählt ('%s')" % (selector.get_item_text(selector.selected) if selector != null else "-"))
 	# A2: Statuszeilen mit fester Hoehe; voller Tank sagt "Tank ist voll."
 	var lock_note: Label = services.find_child("TerminalLockNote", true, false)
 	var feedback: Label = services.find_child("ServiceFeedback", true, false)
@@ -245,7 +245,7 @@ func _polisa() -> void:
 	var station: Control = POLISA.new()
 	station.set("_adapter", adapter)
 	station.set("_snapshot", {"local_crafts": [{"craft_id": CRAFT, "name": "Dropship 1"}]})
-	_check(String(station.call("craft_display_name", CRAFT, "Dropship 1")) == "Dropship 1 · Entermesser", "A7: Polisa nennt das Schiff wie die Basis ('%s')" % station.call("craft_display_name", CRAFT, "Dropship 1"))
+	_check(String(station.call("craft_display_name", CRAFT, "Dropship 1")) == "Dropship 1 · Pallasch", "A7: Polisa nennt das Schiff wie die Basis ('%s')" % station.call("craft_display_name", CRAFT, "Dropship 1"))
 	station.call("_auto_select_single_craft", {"local_crafts": [{"craft_id": CRAFT, "name": "Dropship 1"}], "craft_id": ""})
 	await process_frame
 	await process_frame

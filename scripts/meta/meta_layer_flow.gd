@@ -4555,7 +4555,7 @@ func _gm02_reinforcement_craft(craft_id: String) -> bool:
 
 func _launch_gm02_reinforcements(craft_id: String) -> Dictionary:
 	var unavailable := {"ok": false, "reason": "reinforcement_unavailable",
-		"message": "Verstärkung braucht das zurückgekehrte Entermesser und eine abgesetzte Crew im laufenden Einsatz."}
+		"message": "Verstärkung braucht den zurückgekehrten Pallasch und eine abgesetzte Crew im laufenden Einsatz."}
 	if _aircraft_location_by_craft.get(craft_id) != "homebase" or not _find_pending_mission_craft_transfer(craft_id).is_empty() or not _pending_campaign_mission_result.is_empty():
 		return unavailable
 	if not get_surface_departure_retirement_guard(craft_id).ok:

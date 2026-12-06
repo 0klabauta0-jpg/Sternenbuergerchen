@@ -6,7 +6,7 @@ const SHIP_VISUALS = preload("res://scripts/terrain/frontier_ship_visuals.gd")
 const TEXTURE_SIZE := 256
 ## Sichtbare Kantenlaenge der Aufnahme in Modelleinheiten (Meter laut Katalog-Maessen); die Nase zeigt im Bild nach oben.
 const ORTHO_SIZE := 20.0
-## Ein Hexfeld entspricht der Laenge des laengeren der beiden kleinen Schiffe (Entermesser/Cutlass, 16 m).
+## Ein Hexfeld entspricht der Laenge des laengeren der beiden kleinen Schiffe (Pallasch/Cutlass, 16 m).
 const HEX_LENGTH_UNITS := 16.0
 const MODEL_ASSETS := {"cutlass": "cutlass_01", "buccaneer": "buccaneer_01"}
 signal sprite_ready(model_id: String)

@@ -763,7 +763,7 @@ func _case_12() -> void:
 	lone.free()
 
 
-## Luftrollen F(b): die Vorpruefung nennt jeden Grund einzeln und sperrt keine Schiffsart (Entermesser wie Buccaneer).
+## Luftrollen F(b): die Vorpruefung nennt jeden Grund einzeln und sperrt keine Schiffsart (Pallasch wie Buccaneer).
 func _case_19() -> void:
 	for model in ["cutlass", "buccaneer"]:
 		var tag := "[19 Vorpruefung %s] " % model

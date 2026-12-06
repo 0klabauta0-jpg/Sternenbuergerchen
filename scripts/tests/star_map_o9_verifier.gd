@@ -745,7 +745,7 @@ func _i_checks() -> void:
 	_check(all_places, "I2: alle zehn bekannten Orte stehen im Baum")
 	_check(items["map:fernwacht"].get_parent() == items["body:planet"] and items["body:planet"].get_text(0) == "Mare Nostrum", "Nachtrag: Relaisgrat und Fernwacht gehoeren zum Planeten Mare Nostrum, nicht zu Asterholm")
 	_check(items["location:polisa"].get_parent() == items["body:glut_2"] and items["body:glut_2"].get_text(0) == "Eldaron" and not items.has("map:polisa"), "Nachtrag: Eldaron > Polisa in einer Ebene, ohne Polisa > Polisa")
-	_check(SCREEN.craft_title({"display_name": "Dropship 1", "craft_type": "dropship"}) == "Dropship 1 · Entermesser" and SCREEN.craft_title({"display_name": "Falke"}) == "Falke", "Nachtrag/A7: Landefaehre heisst Dropship 1 · Entermesser (Anzeigename), andere Namen bleiben")
+	_check(SCREEN.craft_title({"display_name": "Dropship 1", "craft_type": "dropship"}) == "Dropship 1 · Pallasch" and SCREEN.craft_title({"display_name": "Falke"}) == "Falke", "Nachtrag/A7: Landefaehre heisst Dropship 1 · Pallasch (Anzeigename), andere Namen bleiben")
 	var label_names: Array = []
 	for pill: Dictionary in canvas.call("get_body_pills"): label_names.append(String(pill.text))
 	_check(label_names.has("Mare Nostrum") and label_names.has("Eldaron") and label_names.has("Neralis"), "Nachtrag: Planeten und Monde tragen eigene Pillen (%s)" % str(label_names))

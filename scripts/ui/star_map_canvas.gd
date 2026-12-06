@@ -950,7 +950,7 @@ func ship_sprite() -> Texture2D:
 	return _ship_sprite
 
 ## Schiffsmarke unterwegs als kleine Draufsicht des echten Modells (Blender-Render, tools/render_starmap_ship_topview.py), Nase oben.
-## Zuordnung Schiffstyp (model_id) -> Bild; weitere Typen hier eintragen. Unbekannter oder fehlender Typ: Entermesser.
+## Zuordnung Schiffstyp (model_id) -> Bild; weitere Typen hier eintragen. Unbekannter oder fehlender Typ: Pallasch (cutlass).
 const SHIP_TOP_SPRITES := {"cutlass": "res://art/starmap_ships_20261205/cutlass_01_draufsicht.png",
 	"buccaneer": "res://art/starmap_ships_20261205/buccaneer_01_draufsicht.png"}
 const SHIP_DEFAULT_MODEL := "cutlass"

@@ -24,7 +24,7 @@ func _seats(screen: Node, presenter: Node) -> void:
 	var crafts: Array = Array(screen.call("get_operations_snapshot").get("crafts", []))
 	var small := ""
 	var big := ""
-	# Startschiff wie im Kampagnenstart: Entermesser = Cutlass, 1 Pilot + 1 Turmschuetze (gesperrt) + 6 Passagierplaetze.
+	# Startschiff wie im Kampagnenstart: Pallasch = Cutlass, 1 Pilot + 1 Turmschuetze (gesperrt) + 6 Passagierplaetze.
 	var starter: Dictionary = _snapshot_craft(screen, "dropship_1")
 	if not starter.is_empty():
 		screen.request_operation("craft", {"craft_id": "dropship_1"})

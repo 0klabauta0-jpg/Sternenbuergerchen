@@ -812,7 +812,7 @@ func shell_apply_state(state: String) -> void:
 	_shell_place_people(inset)
 	if detail:
 		_shell_side.call("set_step", "Kampagne · Schritt 1 von 7", "Mondbasis vorbereiten", [{"text": "Als Nächstes: Satellitenauftrag annehmen", "done": false, "plain": true}])
-		_shell_side.call("set_ships", [{"id": "e1", "name": "Entermesser 1", "state": "am Boden", "seats_compact": "0 von 8"}], true)
+		_shell_side.call("set_ships", [{"id": "e1", "name": "Pallasch 1", "state": "am Boden", "seats_compact": "0 von 8"}], true)
 		_shell_side.call("set_radio_lines", [{"time": "23:13", "text": "Anja: Bereit. Sag an."}])
 		if _shell_device == null or not is_instance_valid(_shell_device):
 			_shell_device = _shell_device_content()
@@ -824,7 +824,7 @@ func shell_apply_state(state: String) -> void:
 		_shell_side.call("set_step", "Kampagne · Schritt 1 von 7", "Mondbasis vorbereiten", [
 			{"text": "Zwei Personen ausrüsten", "done": true}, {"text": "Satellitenauftrag im Smart Mobile annehmen", "done": false},
 			{"text": "Pilot und Trupp an Bord, abheben", "done": false}])
-		_shell_side.call("set_ships", [{"id": "e1", "name": "Entermesser 1", "state": "am Boden", "fuel": 60, "fuel_max": 100, "seats_text": "0 von 8 belegt, kein Pilot"}])
+		_shell_side.call("set_ships", [{"id": "e1", "name": "Pallasch 1", "state": "am Boden", "fuel": 60, "fuel_max": 100, "seats_text": "0 von 8 belegt, kein Pilot"}])
 		_shell_side.call("set_radio_lines", [{"time": "23:01", "text": "Tomas: Bin im Lager. Fasst bitte nichts an."}, {"time": "23:02", "text": "Basis: Stand gespeichert."}])
 		if bool(_shell_drawer.call("is_open")):
 			_shell_drawer.call("close")

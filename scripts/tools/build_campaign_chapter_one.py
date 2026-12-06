@@ -190,7 +190,7 @@ def main():
         ("outpost_recovery","Ersten Außenposten sichern","trade_outpost",[("recover_crate","recover_crate","C-Benit-Transportkiste sichern"),("return_to_ship","ship_return","Fracht zum Schiff zurückbringen")],1),
         ("benit_delivery","C-Benit zum Satelliten-Handelsposten liefern","satellite_crash_site",[("deliver_benit","trade_service","Transportkiste am Handelsposten abgeben"),("return_to_ship","ship_return","Nach der Lieferung zum Schiff zurückkehren")],0),
         ("outpost_chip_recovery","Chip aus gesichertem Außenposten bergen","fortified_outpost",[("secure_outpost_chip","outpost_chip","Außenposten-Chip sichern"),("return_to_ship","ship_return","Mit dem Chip zum Schiff zurückkehren")],2),
-        ("buccaneer_rescue","Buccaneer im Weltraum retten","distress_orbit",[("enemy_cutlass_destroyed","cutlass_contact","Feindliches Entermesser besiegen"),("rescue_buccaneer","buccaneer_contact","Neutrale Buccaneer retten")],0)]
+        ("buccaneer_rescue","Sturmvogel im Weltraum retten","distress_orbit",[("enemy_cutlass_destroyed","cutlass_contact","Feindlichen Pallasch besiegen"),("rescue_buccaneer","buccaneer_contact","Neutralen Sturmvogel retten")],0)]
     locations_by_job=["satellite_crash","trade_outpost","satellite_crash","fortified_outpost","distress_orbit"]
     credits=[150,100,100,250,300]
     blueprint=["light_armor","","mining_tool","assault_rifle",""]

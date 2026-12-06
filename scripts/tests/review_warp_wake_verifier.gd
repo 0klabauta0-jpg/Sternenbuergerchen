@@ -96,9 +96,9 @@ func run() -> void:
 	check(repeat_texture is CanvasTexture and repeat_texture.texture_repeat == CanvasItem.TEXTURE_REPEAT_ENABLED, "Schweiftextur wiederholt sich fuer den UV-Fluss")
 	# Schiffsmarke: Draufsicht je Typ
 	var cutlass: Texture2D = canvas.call("ship_top_sprite", "cutlass")
-	check(cutlass != null and cutlass.get_height() > cutlass.get_width(), "Entermesser-Draufsicht ladbar, hochkant (Nase oben)")
+	check(cutlass != null and cutlass.get_height() > cutlass.get_width(), "Pallasch-Draufsicht ladbar, hochkant (Nase oben)")
 	canvas.call("set_ship_models", {"ship": "cutlass", "other": "unbekannt"})
-	check(canvas.call("ship_model_id", "ship") == "cutlass" and canvas.call("ship_model_id", "other") == CANVAS.SHIP_DEFAULT_MODEL and canvas.call("ship_model_id", "ohne") == CANVAS.SHIP_DEFAULT_MODEL, "Typ -> Bild: bekannter Typ, unbekannter und fehlender Typ fallen auf das Entermesser")
+	check(canvas.call("ship_model_id", "ship") == "cutlass" and canvas.call("ship_model_id", "other") == CANVAS.SHIP_DEFAULT_MODEL and canvas.call("ship_model_id", "ohne") == CANVAS.SHIP_DEFAULT_MODEL, "Typ -> Bild: bekannter Typ, unbekannter und fehlender Typ fallen auf das Pallasch")
 	canvas.free()
 	print("=== RESULTS: %d passed, %d failed ===" % [passes, failures])
 	quit(1 if failures else 0)

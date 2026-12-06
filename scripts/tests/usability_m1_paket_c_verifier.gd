@@ -163,14 +163,14 @@ func _chip_checks() -> void:
 	root.add_child(side)
 	await process_frame
 	for compact: bool in [true, false]:
-		side.call("set_ships", [{"id": "d1", "name": "Dropship 1 · Entermesser", "state": "am Boden", "seats_compact": "3 / 8"}], compact)
+		side.call("set_ships", [{"id": "d1", "name": "Dropship 1 · Pallasch", "state": "am Boden", "seats_compact": "3 / 8"}], compact)
 		for i in 4: await process_frame
 		var label := (side.call("ship_card", "d1") as Control).find_child("Name", true, false) as Label
 		var needed: float = label.get_theme_font("font").get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size")).x
 		_check(label.size.x + 1.0 >= needed, "C5 Schiffskarte zeigt den Namen ungekürzt (%s)" % ("kompakt" if compact else "groß"), "%s: %.0f von %.0f" % [label.text, label.size.x, needed])
 		if compact:
 			var tip: String = (side.call("ship_button", "d1") as Button).tooltip_text
-			_check(label.text == "Dropship 1" and tip == "Dropship 1 · Entermesser", "C5 enger Chip nennt den Typ im Tooltip", tip)
+			_check(label.text == "Dropship 1" and tip == "Dropship 1 · Pallasch", "C5 enger Chip nennt den Typ im Tooltip", tip)
 	side.queue_free()
 
 

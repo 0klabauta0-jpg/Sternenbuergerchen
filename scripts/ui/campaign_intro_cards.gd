@@ -45,7 +45,7 @@ static func build_cards(people: Array) -> Array:
 		{"id": "commander", "title": "Du bist Commander",
 			"body": "Du führst eine kleine freie Einsatzgruppe. Du nimmst Aufträge an, rüstest deine Leute aus und gibst im Einsatz die Befehle. Du versuchst zu wachsen, größer zu werden, bessere Aufträge anzunehmen und dir einen Namen im Universum zu erarbeiten."},
 		{"id": "world", "title": "Eure Heimatbasis",
-			"body": "Eure Basis liegt auf einem Mond am Rand des besiedelten Raums. Von hier startet euer Dropship, ein Entermesser, zu jedem Auftrag. Polisa, eine freie Raumstation im Orbit von Eldaron, kauft Daten und Waren.\nDie Welt läuft weiter, solange du nicht pausierst."},
+			"body": "Eure Basis liegt auf einem Mond am Rand des besiedelten Raums. Von hier startet euer Dropship, ein Pallasch, zu jedem Auftrag. Polisa, eine freie Raumstation im Orbit von Eldaron, kauft Daten und Waren.\nDie Welt läuft weiter, solange du nicht pausierst."},
 		{"id": "people", "title": "Deine Leute", "people": people.slice(0, 2),
 			"body": "%s führt deinen Trupp am Boden. Sie hat früher die Sicherheit eines Docks geleitet und hält ihre Leute zusammen.\n%s fliegt das Dropship und bringt alle wieder nach Hause.\nMit jedem Einsatz sammeln die beiden Erfahrung. Später kommen neue Leute dazu." % [leader_name, pilot_name]},
 		{"id": "first_job", "title": "Euer erster Auftrag",

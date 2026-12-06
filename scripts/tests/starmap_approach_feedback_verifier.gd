@@ -51,7 +51,7 @@ func _build_state(phase: String, orbit_id: String, automatic: bool) -> Dictionar
 	var position: Vector2 = GRID.normalized(GRID.cell_from_record(marker))
 	var locations := {"satellite_crash": {"name": "Aschental"}, "trade_outpost": {"name": "Kestrel"}}
 	var availability := {"satellite_crash": {"ok": true}, "trade_outpost": {"ok": true}}
-	return {"mode": "campaign", "crafts": [{"craft_id": "ship", "display_name": "Entermesser 1"}], "space_wings": {"wings": {}},
+	return {"mode": "campaign", "crafts": [{"craft_id": "ship", "display_name": "Pallasch 1"}], "space_wings": {"wings": {}},
 		"campaign": {"selected_location_id": "satellite_crash", "selected_job_id": "", "locations": locations, "location_availability": availability, "jobs": {}},
 		"space_travel": {"phase": phase, "craft_id": "ship", "orbit_id": orbit_id, "orbit_marker_id": "orbit_1", "position": [position.x, position.y],
 			"system_version": 2, "bodies": definition.bodies, "orbits": definition.orbits, "location_orbits": definition.location_orbits,
@@ -117,13 +117,13 @@ func _run() -> void:
 	quantum.space_travel.target_orbit_marker_id = "orbit_1"
 	await _open(quantum)
 	var label := _flight_label()
-	_check(label != null and label.is_visible_in_tree() and label.text.contains("Entermesser 1") and label.text.contains("→"), "(b) Warp-Sprung: Statuszeile nennt das Schiff und das Ziel (%s)" % (label.text.replace("\n", " | ") if label != null else "fehlt"))
+	_check(label != null and label.is_visible_in_tree() and label.text.contains("Pallasch 1") and label.text.contains("→"), "(b) Warp-Sprung: Statuszeile nennt das Schiff und das Ziel (%s)" % (label.text.replace("\n", " | ") if label != null else "fehlt"))
 	state.space_travel.phase = "orbit"
 	state.space_travel.target_orbit_id = ""
 	state.space_travel.orbit_transit = {"status": "flying", "direction": "inbound", "location_id": "satellite_crash"}
 	view.call("refresh")
 	await _frames(2)
-	_check(label.is_visible_in_tree() and label.text.contains("Entermesser 1") and label.text.contains("Aschental"), "(b) Durchflug zum Planeten: Zeile nennt Schiff und Ort (%s)" % label.text.replace("\n", " | "))
+	_check(label.is_visible_in_tree() and label.text.contains("Pallasch 1") and label.text.contains("Aschental"), "(b) Durchflug zum Planeten: Zeile nennt Schiff und Ort (%s)" % label.text.replace("\n", " | "))
 	state.space_travel.erase("orbit_transit")
 	view.call("refresh")
 	await _frames(2)
@@ -133,7 +133,7 @@ func _run() -> void:
 	# --- (c) Schiffsmarke mit Namen an der Schiffsposition / neben dem Ortssymbol
 	await _open(quantum)
 	var marks: Array = canvas.call("get_ship_marks")
-	_check(marks.size() == 1 and String(marks[0].name) == "Entermesser 1" and String(marks[0].craft_id) == "ship", "(c) unterwegs: genau eine Schiffsmarke mit Namen (%s)" % str(marks))
+	_check(marks.size() == 1 and String(marks[0].name) == "Pallasch 1" and String(marks[0].craft_id) == "ship", "(c) unterwegs: genau eine Schiffsmarke mit Namen (%s)" % str(marks))
 	if marks.size() == 1:
 		var mark_rect: Rect2 = marks[0].rect
 		_check(mark_rect.has_area() and Rect2(Vector2.ZERO, canvas.size).intersects(mark_rect), "(c) Marke liegt auf der Karte (%s in %s)" % [str(mark_rect), str(canvas.size)])

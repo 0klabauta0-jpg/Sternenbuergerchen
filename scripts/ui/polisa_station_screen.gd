@@ -397,7 +397,7 @@ func get_page() -> String:
 	return _page
 
 
-## Usability M1 (A7): derselbe Schiffsname wie im Versorgungsterminal (frontier_ship_visuals, z. B. "Dropship 1 · Entermesser").
+## Usability M1 (A7): derselbe Schiffsname wie im Versorgungsterminal (frontier_ship_visuals, z. B. "Dropship 1 · Pallasch").
 func craft_display_name(craft_id: String, fallback: String) -> String:
 	var local_ids: Array = Array(_snapshot.get("local_crafts", [])).map(func(craft: Dictionary) -> String: return String(craft.get("craft_id", "")))
 	var signature := JSON.stringify(local_ids)

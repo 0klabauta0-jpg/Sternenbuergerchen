@@ -75,7 +75,7 @@ func _run() -> void:
 	base.set_transport_snapshot(snapshot)
 	var displayed: Dictionary=base.get("_craft_visuals")[craft_id]
 	check((displayed.node as Node3D).position.y>0.1,"real pad model follows lifted display-only departure curve")
-	check((displayed.node as Node3D).find_child("ReadOnlyFlightVisual",true,false)!=null,"real Entermesser pad model has mounted exhaust helper")
+	check((displayed.node as Node3D).find_child("ReadOnlyFlightVisual",true,false)!=null,"real Pallasch pad model has mounted exhaust helper")
 	base.call("_advance_pad_flight_effects",.1)
 	check(runtime.get("_supply").export_state()==fuel_before,"visual maneuver and exhaust do not mutate fuel or gameplay state")
 	flow.set("_pending_mission_craft_transfers",old_transfers)

@@ -175,7 +175,7 @@ func _run() -> void:
 			var psz: Array = pad_entry.get("size", [0.0, 0.0])
 			var pad_size := Vector2(float(psz[0]), float(psz[1]))
 			var fits := (pad_size.x >= hull.x and pad_size.y >= hull.y) or (pad_size.x >= hull.y and pad_size.y >= hull.x)
-			_check(fits and pad_size.x <= hull.y + 1.2 and pad_size.y <= hull.y + 1.2, "Pad %.1f x %.1f nimmt den Schiffsgrundriss %.2f x %.2f (Entermesser, Katalog) auf, ist aber nur wenig groesser: %s" % [pad_size.x, pad_size.y, hull.x, hull.y, id])
+			_check(fits and pad_size.x <= hull.y + 1.2 and pad_size.y <= hull.y + 1.2, "Pad %.1f x %.1f nimmt den Schiffsgrundriss %.2f x %.2f (Pallasch, Katalog) auf, ist aber nur wenig groesser: %s" % [pad_size.x, pad_size.y, hull.x, hull.y, id])
 			# nichts davon ueberdeckt Marker (Terminal, Zielpunkte, Startpunkte, Kiste) oder einander
 			var covered := 0
 			for mid in map.get_marker_ids():
