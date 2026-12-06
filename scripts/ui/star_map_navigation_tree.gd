@@ -59,10 +59,14 @@ func refresh(campaign: Dictionary, travel: Dictionary) -> void:
 		topology.append([id, bodies[id].get("parent_id", ""), DISPLAY.body_name(id, bodies[id])])
 	var visible_locations := {}
 	var location_names := {}
-	for id: String in locations: location_names[id] = DISPLAY.location_name(id, locations[id])
-	# I2: Karten (Welten) aus world_maps.json; Orte ohne Eintrag (eigene Kataloge) haengen wie frueher direkt am Koerper.
-	var entries: Array = WORLD_MAPS.entries_for(locations.keys(), location_names)
+	# Verborgene Orte (location_availability.hidden, z. B. der Notruf vor der Annahme) stehen nicht im Baum.
+	var listed: Array = []
 	for id: String in locations:
+		if not bool(Dictionary(available.get(id, {})).get("hidden", false)): listed.append(id)
+	for id: String in listed: location_names[id] = DISPLAY.location_name(id, locations[id])
+	# I2: Karten (Welten) aus world_maps.json; Orte ohne Eintrag (eigene Kataloge) haengen wie frueher direkt am Koerper.
+	var entries: Array = WORLD_MAPS.entries_for(listed, location_names)
+	for id: String in listed:
 		var orbit_id := String(Dictionary(travel.get("location_orbits", {})).get(id, ""))
 		var body_id := String(Dictionary(Dictionary(travel.get("orbits", {})).get(orbit_id, {})).get("body_id", ""))
 		for key: String in bodies:

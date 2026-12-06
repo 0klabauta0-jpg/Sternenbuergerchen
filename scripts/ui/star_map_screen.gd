@@ -1001,10 +1001,11 @@ func _chip_style(button: Button) -> void:
 func _focus_body(body_id: String) -> void:
 	_canvas.call("focus_body", body_id)
 
-func _sync_locations(locations: Dictionary) -> void:
+## Ziele der Sternkarte: alle Orte ausser der Heimat und ausser verborgenen (location_availability.hidden, z. B. der Notruf vor der Annahme).
+func _sync_locations(locations: Dictionary, availability: Dictionary = {}) -> void:
 	_destination_ids.clear()
 	for id: String in locations:
-		if id != "homebase": _destination_ids.append(id)
+		if id != "homebase" and not bool(Dictionary(availability.get(id, {})).get("hidden", false)): _destination_ids.append(id)
 
 func refresh(snapshot: Dictionary = {}) -> void:
 	if not _built:
@@ -1073,7 +1074,7 @@ func refresh(snapshot: Dictionary = {}) -> void:
 	var campaign: Dictionary = _runtime.get("campaign", {})
 	_update_fuel_help()
 	var locations: Dictionary = campaign.get("locations", {})
-	_sync_locations(locations)
+	_sync_locations(locations, Dictionary(campaign.get("location_availability", {})))
 	_navigation.refresh(campaign, travel)
 	var selected: String = String(campaign.get("selected_location_id", ""))
 	var location_orbits: Dictionary = travel.get("location_orbits", {})
@@ -1590,7 +1591,8 @@ func _course_fuel(travel: Dictionary, orbit_id: String) -> Dictionary:
 	var location_id := ""
 	var ids: Array = []
 	for id in location_orbits:
-		if String(location_orbits[id]) == orbit_id: ids.append(String(id))
+		var hidden := bool(Dictionary(Dictionary(Dictionary(_runtime.get("campaign", {})).get("location_availability", {})).get(id, {})).get("hidden", false))
+		if String(location_orbits[id]) == orbit_id and not hidden: ids.append(String(id))
 	ids.sort()
 	if String(location_orbits.get(selected, "")) == orbit_id:
 		location_id = selected

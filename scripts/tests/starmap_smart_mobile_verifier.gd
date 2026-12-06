@@ -176,7 +176,8 @@ func run() -> void:
 	check(items.has("body:glut_2") and items.has("body:polisa") and items["body:polisa"] == items["body:glut_2"] and items["location:polisa"].get_parent() == items["body:glut_2"] and items["location:polisa"].get_text(0) == "Polisa" and not items.has("map:polisa"), "Eldaron and its real station Polisa stand on one tree level")
 	# I2 (30.11.2026): Baum kaskadiert Koerper > Karte (Welt) > Ort; die Karte haengt am Koerper ihres Einstiegsortes.
 	check(items["body:glut_1a"].get_parent() == items["body:planet"] and items["map:aschental"].get_parent() == items["body:glut_1a"] and items["location:satellite_crash"].get_parent() == items["map:aschental"], "actual moon, map and location hierarchy matches route owners")
-	check(items.has("location:fortified_outpost") and items.has("location:distress_orbit") and items["location:distress_orbit"].get_metadata(0).can_select_destination and not board.get("_card_buttons").has("outpost_chip_recovery"), "all places are inspectable while future mission offers and routes remain unavailable")
+	# Nutzerwunsch 06.12.2026: der Notruf-Ort (Karte Fernwacht) steht erst nach Annahme seines Auftrags im Baum.
+	check(items.has("location:fortified_outpost") and not items.has("location:distress_orbit") and not items.has("map:fernwacht") and items["location:fortified_outpost"].get_metadata(0).can_select_destination and not board.get("_card_buttons").has("outpost_chip_recovery"), "visible places are inspectable, the unaccepted distress place is hidden and future mission offers remain unavailable")
 	check(items["body:glut_1a"].get_text(0) == "Neralis" and items["map:aschental"].get_text(0) == "Aschental" and items["location:satellite_crash"].get_text(0) == "Satellit" and items["body:glut_2"].get_text(0) == "Eldaron", "stable ID names agree in actual tree (Karte Aschental, Ort Satellit)")
 	check(items["map:aschental"].get_tooltip_text(0).begins_with("Aschental ·") and items["location:satellite_crash"].get_tooltip_text(0).begins_with("Satellit ·"), "actual map and place tooltips use the same projected names")
 	var expected_marker_count := 0
@@ -194,7 +195,7 @@ func run() -> void:
 	fuel_projection.space_travel.fuel_reachability = {"satellite_crash":{"ok":true},"trade_outpost":{"ok":false,"message":"Zu wenig Treibstoff"},"fortified_outpost":{"ok":true},"distress_orbit":{"ok":true}}
 	view.refresh(fuel_projection)
 	var fuel_text: String = view.get("_fuel_help").text
-	check(fuel_text.contains("Aschental") and fuel_text.contains("Kestrel · Zu wenig Treibstoff") and fuel_text.contains("Windbruch") and fuel_text.contains("Fernwacht"), "fuel display retains real visible locations (Windbruch is now an open camp; Fernwacht is free to visit without a job since 25.11.) and exact supply outcome")
+	check(fuel_text.contains("Aschental") and fuel_text.contains("Kestrel · Zu wenig Treibstoff") and fuel_text.contains("Windbruch") and not fuel_text.contains("Fernwacht"), "fuel display retains real visible locations (Windbruch is an open camp; Fernwacht stays hidden until its job is accepted, 06.12.) and exact supply outcome")
 	# Spielerwunsch 24.11.: der Ort fortified_outpost heisst im Spiel Windbruch; der alte Name steht in keinem Anzeigenamen mehr.
 	var windbruch_names_ok: bool = String(DISPLAY.location_name("fortified_outpost")) == "Windbruch"
 	for location_id: String in DISPLAY.LOCATION_NAMES:
@@ -215,12 +216,12 @@ func run() -> void:
 		print("TREE_INSPECTION available=", calls.slice(inspection_count))
 		check(calls.size() == inspection_count + 1 and calls.back() == {"operation":"inspect_location", "payload":{"location_id":"satellite_crash"}}, "available location inspection also bypasses route selection " + str(dimensions))
 		inspection_count = calls.size()
-		check(await tree_inspect_button(tree,items["location:distress_orbit"]), "unavailable mission location still has a reachable inspection button " + str(dimensions))
+		check(await tree_inspect_button(tree,items["location:fortified_outpost"]), "open camp location has a reachable inspection button " + str(dimensions))
 		print("TREE_INSPECTION unavailable=", calls.slice(inspection_count), " selected=", tree.get_selected().get_metadata(0) if tree.get_selected() != null else {})
-		check(calls.size() == inspection_count + 1 and calls.back() == {"operation":"inspect_location", "payload":{"location_id":"distress_orbit"}}, "unknown location view never selects a route or mission " + str(dimensions))
-		await tree_click(tree,items["location:distress_orbit"])
-		# Freigabe 25.11.2026: Fernwacht ist ohne Auftrag anfliegbar; ein Klick waehlt es als Ziel (frueher nur Fokus ohne Befehl).
-		check(calls.size() == inspection_count + 2 and calls.back().operation == "select_destination" and tree.get_selected() == items["location:distress_orbit"], "free orbit row selects its destination, no mission command " + str(dimensions))
+		check(calls.size() == inspection_count + 1 and calls.back() == {"operation":"inspect_location", "payload":{"location_id":"fortified_outpost"}}, "location view never selects a route or mission " + str(dimensions))
+		await tree_click(tree,items["location:fortified_outpost"])
+		# Seit 06.12.2026 ist der Notruf-Ort ohne Auftrag verborgen; die freie Zeile ist hier das offene Lager Windbruch.
+		check(calls.size() == inspection_count + 2 and calls.back().operation == "select_destination" and tree.get_selected() == items["location:fortified_outpost"], "free camp row selects its destination, no mission command " + str(dimensions))
 		before_inspection = [owner.export_state(), travel.get_snapshot()]
 		tree.grab_focus(); await key(KEY_ENTER); await key(KEY_ENTER,false)
 		check(calls.size() == inspection_count + 3 and calls.back().operation == "inspect_location" and before_inspection == [owner.export_state(), travel.get_snapshot()], "Enter inspects and all view actions preserve actual campaign and travel owners " + str(dimensions))

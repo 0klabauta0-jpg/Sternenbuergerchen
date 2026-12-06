@@ -19,6 +19,9 @@ const ADDITIVE_JOB_IDS: Array = ["wreck_crater_salvage", "stranded_refuel", "fla
 ## Eine Quelle: orbit_location_priority.gd; auch singleplayer_supply_state.gd zeigt auf dieselbe Liste.
 const ORBIT_LOCATION_PRIORITY: GDScript = preload("res://scripts/core/orbit_location_priority.gd")
 const ADDITIVE_LOCATION_IDS: Array = ORBIT_LOCATION_PRIORITY.ADDITIVE_LOCATION_IDS  # eine Quelle: orbit_location_priority.gd
+## Kampagne: Orte, die erst mit angenommenem Auftrag existieren (validate_location_visit meldet sonst hidden=true). Der Notruf ist ein
+## reiner Orbit-Ort ohne eigenen Besuch; vorher steht er weder auf der Sternkarte noch im Systembaum (Nutzerwunsch 06.12.2026).
+const HIDDEN_UNTIL_ACCEPTED_LOCATION_IDS: Array = ["distress_orbit"]
 
 ## Nebenauftraege (N1, 28.11.2026): eigene Datei, Eintraege tragen "side": true. Laufen durch dieselbe Pipeline wie Kampagnenauftraege.
 const SIDE_JOBS_PATH := "res://data/singleplayer/side_jobs.json"
@@ -350,14 +353,14 @@ func validate_location_visit(location_id: String, retry_allowed: bool = false) -
 	if location_id == "homebase" or bool(_locations[location_id].get("free_visit", false)) or (not _enforce_sequence and not ADDITIVE_LOCATION_IDS.has(location_id)): return {"ok":true}  # additive Orte ohne Auftrag auch im freien Spiel nicht (kein spielbares Szenario im Gefecht)
 	# Windbruch-Garnison: der freie Kampf-Ort ist immer anfliegbar (ohne angenommenen Auftrag laeuft das Lager, mit Auftrag dessen Szenario).
 	if not open_garrison_scenario_id(location_id).is_empty(): return {"ok":true}
-	# Freigabe 25.11.2026: der Notruf-Ort (reiner Orbit) ist ohne angenommenen Auftrag frei anfliegbar (Umsehen auf der Orbit-Karte, keine Begegnung).
-	# Der Auftrag selbst wird dadurch nicht frueher annehmbar (get_job_availability bleibt unveraendert).
+	# Nutzerwunsch 06.12.2026 (ersetzt die Freigabe vom 25.11.): Orte wie der Notruf gibt es fuer den Spieler erst, wenn ihr Auftrag
+	# angenommen ist (angenommen, aktiv oder hochzuladen). Vorher sind sie verborgen: hidden=true heisst fuer jede Anzeige "nicht listen".
+	if HIDDEN_UNTIL_ACCEPTED_LOCATION_IDS.has(location_id):
+		if has_open_job_at(location_id): return {"ok":true}
+		var hidden := _reject("job_not_accepted", "Erst den Auftrag annehmen")
+		hidden["hidden"] = true
+		return hidden
 	var availability := get_job_availability(retry_allowed)
-	if location_id == "distress_orbit":
-		var any_locked := false
-		for id: String in _jobs:
-			if String(_jobs[id].location_id) == location_id and bool(availability[id].shown_as_locked): any_locked = true
-		if not any_locked: return {"ok":true}
 	for id: String in _jobs:
 		# Nebenauftraege schalten keinen Ort frei (ihr Vorgaenger ist immer ein Kampagnenauftrag, der den Ort schon oeffnet).
 		if bool(_jobs[id].get("side", false)): continue

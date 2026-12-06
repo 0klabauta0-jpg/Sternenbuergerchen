@@ -225,14 +225,14 @@ func _case_gated_location() -> void:
 	var plain: RefCounted = _owner(old_jobs, 0)
 	_check(bool(_cmd(plain, "accept_job", {"job_id":"satellite_recovery"}).get("ok", false)), "Fixture: satellite_recovery angenommen (ohne Pruefeintrag)")
 	var without: Dictionary = plain.validate_location_visit("distress_orbit", true)
-	# Freigabe 25.11.2026: ohne gesperrt gelisteten Auftrag ist distress_orbit ohne Auftrag anfliegbar (keine Begegnung); der Auftrag wird dadurch nicht frueher annehmbar.
-	_check(bool(without.get("ok", false)), "Fall 7: ohne Pruefeintrag ist distress_orbit ohne Auftrag anfliegbar (%s)" % str(without))
+	# Nutzerwunsch 06.12.2026 (ersetzt die Freigabe vom 25.11.): distress_orbit ist ohne angenommenen Auftrag verborgen.
+	_check(not bool(without.get("ok", true)) and bool(without.get("hidden", false)), "Fall 7: ohne Pruefeintrag ist distress_orbit ohne angenommenen Auftrag verborgen (%s)" % str(without))
 	var owner: RefCounted = _owner(gated_jobs, 0)
 	_check(bool(_cmd(owner, "accept_job", {"job_id":"satellite_recovery"}).get("ok", false)), "Fixture: satellite_recovery angenommen (mit Pruefeintrag)")
 	var entry: Dictionary = owner.get_job_availability(true)[GATE_ID]
 	_check(bool(entry.visible) and bool(entry.shown_as_locked), "Fall 7: Pruefeintrag an distress_orbit ist sichtbar und gesperrt (%s)" % str(entry))
 	var with_entry: Dictionary = owner.validate_location_visit("distress_orbit", true)
-	_check(not bool(with_entry.get("ok", true)) and String(with_entry.get("reason", "")) == "tutorial_locked", "Fall 7: der gesperrt gelistete Auftrag oeffnet den Ort nicht (%s)" % str(with_entry))
+	_check(not bool(with_entry.get("ok", true)) and bool(with_entry.get("hidden", false)), "Fall 7: der gesperrt gelistete Auftrag oeffnet den Ort nicht (%s)" % str(with_entry))
 
 func _case_normalize() -> void:
 	var locations := {"satellite_crash":{}}

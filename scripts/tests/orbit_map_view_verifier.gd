@@ -1,5 +1,5 @@
 extends SceneTree
-## Kopflos: Orbit-Karte (Vorgabe Handflug, Hintergrund, Schiffsgroessen, freier Orbit-Besuch am Notruf-Ort).
+## Kopflos: Orbit-Karte (Vorgabe Handflug, Hintergrund, Schiffsgroessen; Notruf-Ort ohne angenommenen Auftrag verborgen).
 const CANVAS = preload("res://scripts/ui/orbit_area_canvas.gd")
 const SPRITES = preload("res://scripts/ui/orbit_ship_sprites.gd")
 const CAMPAIGN = preload("res://scripts/core/singleplayer_campaign_state.gd")
@@ -36,7 +36,7 @@ func _initialize() -> void:
 	check(is_equal_approx(SPRITES.length_units("cutlass"), SPRITES.HEX_LENGTH_UNITS) and SPRITES.length_units("buccaneer") < SPRITES.HEX_LENGTH_UNITS, "Ein Feld = Laenge der Cutlass (16), Buccaneer kuerzer")
 	var campaign := CAMPAIGN.new()
 	campaign.configure()
-	check(bool(campaign.validate_location_visit("distress_orbit").get("ok", false)), "distress_orbit ohne Auftrag anfliegbar")
+	check(not bool(campaign.validate_location_visit("distress_orbit").get("ok", true)) and bool(campaign.validate_location_visit("distress_orbit").get("hidden", false)), "distress_orbit ohne angenommenen Auftrag verborgen (Nutzerwunsch 06.12.)")
 	check(not bool(campaign.get_job_availability()["buccaneer_rescue"].can_accept), "Rettungsauftrag bleibt vor seiner Zeit nicht annehmbar")
 	check(not campaign.has_open_job_at("distress_orbit"), "Ohne angenommenen Auftrag keine Begegnung (has_open_job_at=false)")
 	print("ORBIT_MAP_VIEW passed=%d failed=%d" % [passed, failed])

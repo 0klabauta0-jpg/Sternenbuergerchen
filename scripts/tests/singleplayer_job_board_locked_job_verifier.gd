@@ -73,10 +73,12 @@ func _anflug_fixture() -> void:
 	var avail: Dictionary = owner.get_job_availability(true)
 	_check(bool(avail.benit_delivery.visible) and bool(avail.benit_delivery.shown_as_locked) and not bool(avail.buccaneer_rescue.visible), "Fixture: benit_delivery gesperrt gelistet, Auftrag 5 am selben Ort unsichtbar")
 	var visit: Dictionary = owner.validate_location_visit("distress_orbit", true)
-	_check(not bool(visit.get("ok", true)) and String(visit.get("reason", "")) == "tutorial_locked", "Fixture: der Ort nur mit gesperrtem Auftrag ist nicht anfliegbar (beobachtet %s)" % str(visit))
+	# Seit 06.12.2026 ist distress_orbit ohne angenommenen Auftrag verborgen (hidden); gesperrt bleibt er so oder so.
+	_check(not bool(visit.get("ok", true)) and bool(visit.get("hidden", false)), "Fixture: der Ort nur mit gesperrtem Auftrag ist nicht anfliegbar (beobachtet %s)" % str(visit))
 	_check(not bool(_command("accept_job", {"job_id":"benit_delivery"}).get("ok", true)), "Fixture: Annehmen bleibt abgelehnt")
 	_check(bool(_command("claim_recruit", {"kind":"outpost"}, {"runtime_authorized":true}).get("ok", false)) and bool(_command("load_crate", {}, {"runtime_authorized":true}).get("ok", false)), "Fixture: Person aufgenommen und Kiste geladen")
-	_check(bool(owner.validate_location_visit("distress_orbit", true).get("ok", false)), "Fixture: nach der Vorbereitung ist der Ort anfliegbar (Gegenfall)")
+	_check(not bool(owner.validate_location_visit("distress_orbit", true).get("ok", true)), "Fixture: nach der Vorbereitung bleibt der Notruf-Ort bis zur Annahme verborgen")
+	_check(bool(_command("accept_job", {"job_id":"benit_delivery"}).get("ok", false)) and bool(owner.validate_location_visit("distress_orbit", true).get("ok", false)), "Fixture: nach der Annahme ist der Ort anfliegbar (Gegenfall)")
 
 ## W2: Der Hinweis der echten Sternkarte am gewaehlten Ort. Der Bildschirm wird ohne Isolations-Waechter
 ## instanziert (er schreibt nichts nach user://); Ausgabe ist das Label _job_guidance.
