@@ -1,12 +1,12 @@
 {
   "early": {
     "title": "Early Game — Pionierbasis",
-    "description": "8 Personen, Cutlass und zwei Buccaneer. Sturmgewehre, mittlere und schwere Rüstung. Vollständige Schlafplätze und offene Ortswahl.",
+    "description": "8 Personen, ein Entermesser und zwei Buccaneer. Sturmgewehre, mittlere und schwere Rüstung. Vollständige Schlafplätze und offene Ortswahl.",
     "roster_size": 8,
     "credits": 3000,
     "infrastructure": {"beds": 8, "pads": 3, "services": ["personnel", "equipment", "trade", "refuel"], "reserved_assets": []},
     "crafts": [
-      {"name": "Cutlass", "model_id": "cutlass", "type": "dropship", "placeholder": false},
+      {"name": "Entermesser", "model_id": "cutlass", "type": "dropship", "placeholder": false},
       {"name": "Buccaneer 1", "model_id": "buccaneer", "type": "fighter", "placeholder": false},
       {"name": "Buccaneer 2", "model_id": "buccaneer", "type": "fighter", "placeholder": false}
     ]

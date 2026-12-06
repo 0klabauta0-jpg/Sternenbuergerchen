@@ -24,7 +24,7 @@ func configure(runtime: Node) -> void:
 		var packed=load(path)
 		if packed is PackedScene: ship.add_child(packed.instantiate())
 		_visuals.append(ship)
-	_attack=_button(box,"Feindliche Cutlass angreifen","campaign_space_engage")
+	_attack=_button(box,"Feindliches Entermesser angreifen","campaign_space_engage")
 	_rescue=_button(box,"Buccaneer bergen / Pilot kontaktieren","campaign_space_rescue")
 	_retreat=_button(box,"Gefecht abbrechen","campaign_space_retreat")
 	refresh()
@@ -54,7 +54,7 @@ func refresh() -> void:
 		_status.tooltip_text = ""
 		_attack.disabled = true; _rescue.disabled = true; _retreat.disabled = false
 		return
-	_status.text="Cutlass · FEINDLICH · Hülle %d\nBuccaneer · NEUTRAL · Hülle %d\nEigenes Schiff · Hülle %d\n%s" % [int(state.cutlass_hull),int(state.buccaneer_hull),int(state.player_hull),"Feind zerstört. Pilot kontaktieren." if state.phase=="rescue_ready" else "Feuergefecht läuft." if state.engaging else "Die Buccaneer braucht Hilfe!"]
+	_status.text="Entermesser · FEINDLICH · Hülle %d\nBuccaneer · NEUTRAL · Hülle %d\nEigenes Schiff · Hülle %d\n%s" % [int(state.cutlass_hull),int(state.buccaneer_hull),int(state.player_hull),"Feind zerstört. Pilot kontaktieren." if state.phase=="rescue_ready" else "Feuergefecht läuft." if state.engaging else "Die Buccaneer braucht Hilfe!"]
 	_attack.disabled=state.phase!="combat" or bool(state.engaging)
 	_rescue.disabled=state.phase!="rescue_ready"
 	_retreat.disabled=false

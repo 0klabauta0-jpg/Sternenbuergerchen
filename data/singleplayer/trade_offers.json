@@ -226,7 +226,7 @@
     "polisa_ship_cutlass": {
       "id": "polisa_ship_cutlass",
       "item_id": "ship:cutlass",
-      "name": "Entermesser / Cutlass",
+      "name": "Entermesser",
       "unit_price": 850,
       "stock": 2,
       "category": "ships",

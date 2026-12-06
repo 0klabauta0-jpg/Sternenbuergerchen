@@ -978,7 +978,7 @@ func request_operation(operation: String, payload: Dictionary = {}) -> Dictionar
 			var canceled: Dictionary = _simulation.cancel_campaign_space_entry(self, String(_space_encounter.get_snapshot().get("craft_id", "")))
 			if not canceled.get("ok", false): return canceled
 		if op == "engage" and _space_encounter != null and _space_encounter.get("_combat_owner") != null:
-			if String(data.get("target_id", "cutlass")) != "cutlass": return _reject("invalid_hostile_target", "Nur die feindliche Cutlass kann angegriffen werden")
+			if String(data.get("target_id", "cutlass")) != "cutlass": return _reject("invalid_hostile_target", "Nur das feindliche Entermesser kann angegriffen werden")
 			var ordered: Dictionary = _simulation.request_campaign_space_engage(String(_space_encounter.get_snapshot().get("craft_id", "")), {"runtime_authorized":true})
 			if not ordered.get("ok", false): return ordered
 		var result := _commit("campaign_space",op,data,request_id)

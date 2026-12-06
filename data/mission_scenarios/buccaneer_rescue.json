@@ -24,7 +24,7 @@
     "objectives": [
       {
         "target_id": "cutlass_contact",
-        "text": "Feindliche Cutlass besiegen"
+        "text": "Feindliches Entermesser besiegen"
       },
       {
         "target_id": "buccaneer_contact",
@@ -60,7 +60,7 @@
         "required_order": "take",
         "radius_world": 96.0,
         "required_team": "team_alpha",
-        "display_name": "Feindliche Cutlass besiegen",
+        "display_name": "Feindliches Entermesser besiegen",
         "interaction_id": "cutlass_contact",
         "marker_id": "cutlass_contact"
       },

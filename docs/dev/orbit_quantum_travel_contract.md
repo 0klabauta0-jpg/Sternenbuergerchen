@@ -62,6 +62,13 @@ Cursor liegen (ausser eine erreichte Zoomgrenze veraendert den Faktor nicht).
 Zeichnung, klickbare Himmelskoerper und Schiffsposition nutzen einen gemeinsamen
 Transform. Kamerabewegung sendet keine Reise- oder Gameplaycommands.
 
+Im Warp-Sprung bleibt das eigene fliegende Schiff (gewaehltes Schiff, sonst das
+Schiff der aktiven Reise) in der freien Kartenflaeche, nie unter Systemliste,
+Leiste, Kopfzeile oder Detailband (Playtest 06.12.2026). Verlaesst seine Marke
+die freie Flaeche (mit Rand), gleitet die Kamera mit gleichem Zoom auf das
+Schiff. Waehrend der Spieler zieht oder die Kamera schon gleitet, wird nicht
+nachgefuehrt; im Orbit und am Boden schaut der Spieler frei herum.
+
 `Glut` und `Glut I` sind vorlaeufige deutsche Namen. Die drei Datenplaetze
 unter `planet_orbit.encounter_slots` sind sichtbare Zukunftsmarkierungen,
 keine anfliegbaren Orte und keine neuen Quantum-Ziele. Raumkaempfe und

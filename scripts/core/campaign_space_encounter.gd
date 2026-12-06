@@ -31,7 +31,7 @@ func start_encounter(craft_id: String, prepare_combat: bool = false) -> Dictiona
 		return {"ok":false,"reason":"encounter_already_started"}
 	_combat_owner = null
 	_combat_ids.clear()
-	_state={"phase":"combat","craft_id":craft_id,"player_hull":240.0,"cutlass_hull":180.0,"buccaneer_hull":150.0,"engaging":false,"seconds":0.0,"resolved":false,"revision":1,"enemy":"Cutlass","neutral":"Buccaneer"}
+	_state={"phase":"combat","craft_id":craft_id,"player_hull":240.0,"cutlass_hull":180.0,"buccaneer_hull":150.0,"engaging":false,"seconds":0.0,"resolved":false,"revision":1,"enemy":"Entermesser","neutral":"Buccaneer"}
 	if prepare_combat: _state.phase = "entering"
 	return {"ok":true}
 func get_snapshot() -> Dictionary:

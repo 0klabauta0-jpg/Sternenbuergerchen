@@ -9771,8 +9771,12 @@ func _air_hostile_spawn(source: Node, combat: RefCounted, entry: Dictionary) -> 
 		if bool(source.call("admit_air_hostile", spec, "atmosphere:" + _air_support_location_id, cell, {"runtime_authorized":true}).get("ok", false)): return true
 	return false
 
+## Anzeigename eines feindlichen Fliegers im Funk. Die Kennung bleibt "cutlass", angezeigt wird "Entermesser" (Nutzer 06.12.2026).
+const AIR_HOSTILE_DISPLAY_NAMES := {"cutlass": "Entermesser"}
+
 func _air_hostile_model_name(id: String) -> String:
-	return String(Dictionary(_air_hostile_state.get(id, {})).get("model_id", "")).capitalize()
+	var model := String(Dictionary(_air_hostile_state.get(id, {})).get("model_id", ""))
+	return String(AIR_HOSTILE_DISPLAY_NAMES.get(model, model.capitalize()))
 
 func _air_hostile_down(source: Node, combat: RefCounted, id: String) -> void:
 	var own: Array = _air_hostile_own_ships(combat)

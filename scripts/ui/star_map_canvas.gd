@@ -164,6 +164,7 @@ func set_travel_snapshot(travel: Dictionary) -> void:
 	_world.update_ships(travel)
 	if _bubbles_wanted(): set_process(true)
 	_layout_buttons()
+	_keep_flying_ship_in_view()
 
 
 const ENLARGED_BODY_SCALES := {"planet":1.35, "glut_1a":1.8, "glut_1b":1.8, "moon":1.8, "blankenstein":1.35, "dyros":1.8, "vada":1.8, "tarin":1.8}
@@ -999,6 +1000,33 @@ func _sync_ship_display() -> void:
 			_ship_display[id] = target
 		elif not Vector2(_ship_display[id]).is_equal_approx(target):
 			set_process(true)
+
+## Playtest 06.12.2026 ("Cutlass fliegt links hinter der Liste vom Boerner-System"): War die Karte z. B. auf die Heimatbasis
+## gezoomt oder zur Seite gezogen, flog das eigene Schiff im Warp-Sprung unter die Systemliste und aus dem Bild. Jetzt gilt:
+## Verlaesst die Marke des fliegenden Schiffs die freie Kartenflaeche (mit Rand), gleitet die Kamera mit gleichem Zoom so, dass
+## das Schiff wieder in der Mitte der freien Flaeche steht. Nur Anzeige (Kamera); waehrend der Spieler zieht oder die Kamera
+## schon gleitet, wird nicht nachgefuehrt. Gilt nur im Warp-Sprung: im Orbit darf der Spieler frei herumschauen.
+const SHIP_FOLLOW_MARGIN := 24.0
+
+func _followed_ship_id() -> String:
+	var routes: Dictionary = _travel.get("routes", {String(_travel.get("craft_id", "")): _travel})
+	if not _selected_ship_id.is_empty() and routes.has(_selected_ship_id) and String(Dictionary(routes[_selected_ship_id]).get("phase", "")) == "quantum":
+		return _selected_ship_id
+	return String(_travel.get("craft_id", "")) if String(_travel.get("phase", "")) == "quantum" else ""
+
+func _keep_flying_ship_in_view() -> void:
+	if _world == null or _drag_button != 0 or is_camera_gliding() or not _view().has_area(): return
+	var craft_id := _followed_ship_id()
+	if craft_id.is_empty(): return
+	var room := _view().grow(-(SHIP_MARK_HALF + SHIP_FOLLOW_MARGIN))
+	if not room.has_area(): return
+	for base: Dictionary in _ship_mark_centers():
+		if String(base.craft_id) != craft_id or bool(base.at_site): continue
+		if room.has_point(Vector2(base.center)): return
+		var targets := _route_targets()
+		if not targets.has(craft_id): return
+		_glide_camera(_camera_zoom, ship_display_point(craft_id, targets[craft_id]))
+		return
 
 ## Angezeigte Kartenposition eines Schiffs (folgt der gemeldeten Position); ohne Eintrag die gemeldete Position selbst.
 func ship_display_point(craft_id: String, reported: Vector2) -> Vector2:
@@ -2223,6 +2251,7 @@ func _process(delta: float) -> void:
 			continue
 		_ship_display[id] = now.lerp(target, weight)
 		moving = true
+	if moving: _keep_flying_ship_in_view()
 	queue_redraw()
 	if _warp_afterglow == 0.0 and not moving and not (_bubbles_wanted() and not UiMotion.is_reduced()):
 		set_process(false)
