@@ -20,6 +20,7 @@ const MAP_SCRIPT: GDScript = preload("res://scripts/terrain/terrain_map_data.gd"
 const VIEW_SCRIPT: GDScript = preload("res://scripts/terrain/terrain_map_3d_view.gd")
 const PERSONNEL_IDENTITY = preload("res://scripts/terrain/personnel_visual_identity.gd")
 const FIGURE_BUILDER = preload("res://scripts/terrain/personnel_figure_builder.gd")
+const SLEEPER_POSE = preload("res://scripts/meta/homebase_sleeper_pose.gd")
 const COMMANDER_ARMOR_ID := "medium"
 const TERRAIN_SCRIPT: GDScript = preload("res://scripts/terrain/terrain_registry.gd")
 const UNITS_SCRIPT: GDScript = preload("res://scripts/registries/unit_registry.gd")
@@ -738,27 +739,21 @@ func _update_personnel_visuals() -> void:
 		(entry.marker as Node3D).visible = model.visible
 		var plane: Vector3 = _view.call("_world_to_3d_position", actor.position, 0.0)
 		var position_3d: Vector3 = plane + Vector3.UP * (_standing_y(plane) + _pad_deck_lift_at(plane))
-		var sleeping_rotation: float = model.rotation.y
-		var field_bunk := false
+		var sleep_pose: Dictionary = {}
 		if status == "sleeping":
 			for bed: Dictionary in _layout.get("beds", []):
 				if String(bed.id) == String(person.get("bed_id", "")) and bed.has("sleep_plane"):
-					position_3d = _plane_position(bed.sleep_plane) + Vector3.UP * float(bed.get("sleep_y", 0.4))
-					sleeping_rotation = float(bed.get("rotation_y", 0.0))
-					field_bunk = String(bed.get("visual_kind", "")) == "field_bunk"
-					if field_bunk: position_3d += Vector3(0, 0, BASE_NAV.BUNK_SLEEP_PIVOT).rotated(Vector3.UP, sleeping_rotation)
-					elif String(bed.get("visual_kind", "")) == "modular_bed":
-						# The authored sleeper's pivot is at the bed's foot end, not its
-						# geometric centre. Preserve the original habitat's 0.36 m offset.
-						position_3d += Vector3(0, 0, 0.36).rotated(Vector3.UP, float(int(bed.get("room_rotation", 0))) * PI * 0.5)
+					sleep_pose = SLEEPER_POSE.pose(bed)
+					position_3d = sleep_pose.position
 		var previous: Vector2 = entry.previous
 		var moving: bool = previous.is_finite() and actor.position.distance_squared_to(previous) > 0.00001
 		var displacement: Vector3 = position_3d - model.position
 		model.position = position_3d
-		model.rotation.x = -PI * 0.5 if status == "sleeping" and field_bunk else 0.0
-		model.rotation.z = PI * 0.5 if status == "sleeping" and not field_bunk else 0.0
-		if status == "sleeping":
-			model.rotation.y = sleeping_rotation
+		if not sleep_pose.is_empty():
+			model.rotation = sleep_pose.rotation
+		else:
+			model.rotation.x = 0.0
+			model.rotation.z = 0.0
 		if moving and status != "sleeping":
 			model.rotation.y = atan2(displacement.x, displacement.z)
 			if id == _selected_person_id and not _manual_camera and not _pad_preview:
