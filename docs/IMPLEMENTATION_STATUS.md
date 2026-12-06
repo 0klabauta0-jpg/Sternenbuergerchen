@@ -13092,3 +13092,9 @@ Task `docs/tasks/HAUPTMENUE_LESBARKEIT_GEFECHT_FELD_2026_12_05.md`, Zweig `claud
   - Rauchsäule über dem Satellitenwrack (Preset `column`, GPU +0,008/+0,019 ms, ein Draw Call).
 - Prüfer: `satellite_direct_polisa_verifier` 58/0 (vorher 27/6), `map_marker_proximity_labels_verifier` 17/0 (vorher 5/9), `guided_campaign_c_probe` 48/0, `usability_m1_paket_a_verifier` 57/0, `wreck_smoke_verifier` 37/0, `wreck_smoke_column_cost_probe` 9/0, `task_1046` 12/0. `task_160`/`170`/`505` und `playtest_20261109_singleplayer_loop_smoke` (85/1, vorher 34/1) nur vorbestehende Fehler.
 - Task: `docs/tasks/PLAYTEST_P13_P14_SATELLIT_POLISA_MARKER_2026_12_06.md`.
+
+### Nachträge P13/P14 (06.12.2026)
+- `satellit_01.glb.import` sowie `smart_mobile_icons/inspect.svg.import` und `orbit_map.svg.import` im Repo: In frischen Checkouts lädt der Satellit wieder (samt Säule).
+- `wreck_smoke`: Billboard-Material hält die Teilchengröße (`billboard_keep_scale`, Schalter `keep_scale`, Standard an). Bisher war jedes Teilchen etwa 1 Einheit groß; `grey` deshalb auf 0,7→1,6 angepasst.
+- Zielanzeige der Eroberungsmodi auf Deutsch: „Ziel: <Besitzer>“ / „Einnahme N % · umkämpft“ oder „· geht an <Team>“, Countdown „Zeit“ statt „OBJ … CAP %“/„TIME“.
+- Prüfer nach Rebase auf `eb33b6688`: `satellite_direct_polisa_verifier` 58/0 (Fenster), `guided_campaign_c_probe` 48/0, `map_marker_proximity_labels_verifier` 19/0, `usability_m1_paket_a_verifier` 57/0, `wreck_smoke_verifier` 39/0, `task_1046` 12/0, `task_374` 36/0. `task_160` 14/8, `task_170` 59/3, `task_505` und `playtest_20261109_singleplayer_loop_smoke` 85/1 nur vorbestehende Fehler.
