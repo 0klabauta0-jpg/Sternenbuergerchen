@@ -190,6 +190,8 @@ const LANDSCAPE_RING_SCRIPT = preload("res://scripts/terrain/landscape_ring.gd")
 const LANDSCAPE_KULISSE_SCRIPT = preload("res://scripts/terrain/landscape_kulisse.gd")
 const LANDSCAPE_VIEW_GROUP := "terrain_map_3d_views"
 const REGIONAL_FOG_SHADER = preload("res://shaders/terrain/regional_fog_overlay.gdshader")
+## Task NEBEL_DECAL_2026_12_06: Nebel „bekanntes Gelände“ auf Hexkarten als Decal mit Sichtmaske statt MultiMesh.
+const FOW_KNOWN_TERRAIN_DECAL_SCRIPT = preload("res://scripts/terrain/fow_known_terrain_decal.gd")
 const RAMP_TEXTURE_SE: Texture2D = preload("res://Assets/kenney_space-kit/Isometric/terrain_rampLarge_SE.png")
 const RAMP_TEXTURE_SW: Texture2D = preload("res://Assets/kenney_space-kit/Isometric/terrain_rampLarge_SW.png")
 const RAMP_TEXTURE_NE: Texture2D = preload("res://Assets/kenney_space-kit/Isometric/terrain_rampLarge_NE.png")
@@ -1352,6 +1354,12 @@ var _fow_overlay_full_rebuild_pending: bool = false
 ## Punkt 1 (06.12.2026): bisheriges fertiges Nebel-Overlay, sichtbar bis der stufenweise Neuaufbau fertig ist.
 var _fow_overlay_retained_instance: Node = null
 var _fow_overlay_retained_count: int = 0
+## Task NEBEL_DECAL_2026_12_06: Projektion von oben, eine Maske je Karte; beim Zoomen/Schwenken unverändert.
+var _fow_known_decal = FOW_KNOWN_TERRAIN_DECAL_SCRIPT.new()
+## Nur für Messprobe und Bildvergleich (A/B in derselben Mission): false nimmt wieder den alten MultiMesh-Weg.
+var fow_known_decal_enabled: bool = true
+var _fow_known_decal_y_min: float = 0.0
+var _fow_known_decal_y_max: float = 0.0
 var _fow_overlay_safety_cover: MeshInstance3D = null
 var _fow_overlay_cached_blackout_y: float = 0.0
 var _fow_overlay_safety_min: Vector3 = Vector3.ZERO
@@ -1616,6 +1624,7 @@ func _process(delta: float) -> void:
 	if profile_enabled:
 		scope_started_usec = Time.get_ticks_usec()
 	_process_pending_fow_overlay_full_rebuild()
+	_flush_fow_known_decal_mask()
 	if profile_enabled:
 		scopes_usec["pending_fow_usec"] = Time.get_ticks_usec() - scope_started_usec
 		scope_started_usec = Time.get_ticks_usec()
@@ -4514,6 +4523,7 @@ func get_render_snapshot() -> Dictionary:
 		"fow_overlay_dirty_chunk_rebuild_count": _fow_overlay_dirty_chunk_rebuild_count,
 		"fow_overlay_delta_apply_count": _fow_overlay_delta_apply_count,
 		"fow_overlay_visibility_revision": _fow_overlay_visibility_revision,
+		"fow_known_decal": get_fow_known_decal_snapshot(),
 		"fow_contact_visibility_refresh_count": _fow_contact_visibility_refresh_count,
 		"fow_order_rebuild_skip_count": _fow_order_rebuild_skip_count,
 		"fow_density_rebuild_skip_count": _fow_density_rebuild_skip_count,
@@ -4850,7 +4860,7 @@ func _build_render_transparency_budget(render_budget_totals: Dictionary) -> Dict
 		"friendly_aim_visual_count": _friendly_aim_visual_count,
 		"surface_tint_count": _surface_tint_count,
 		"fog_of_war_overlay_count": _fow_overlay_tile_count,
-		"transparent_overlay_count": label_count + sprite_count + transparent_material_count + _feedback_bubble_visual_count + _weapon_fire_vfx_visual_count + _friendly_aim_visual_count + _surface_tint_count + _fow_known_dim_tile_count + _fow_explored_tile_count,
+		"transparent_overlay_count": label_count + sprite_count + transparent_material_count + _feedback_bubble_visual_count + _weapon_fire_vfx_visual_count + _friendly_aim_visual_count + _surface_tint_count + (0 if _is_fow_known_decal_mode() else _fow_known_dim_tile_count) + _fow_explored_tile_count,
 		"budget_policy": "observe_and_keep_small_before_optimizing",
 	}
 
@@ -9964,6 +9974,10 @@ func _refresh_drop_visual_visibility_for_fow_delta() -> void:
 ## stehen; sonst verschwand die Abdunklung bei jedem Zoomschritt für knapp eine Sekunde. Moduswechsel, Teamwechsel und neue Karte
 ## rufen ohne Schalter auf und verwerfen es sofort.
 func _rebuild_fog_of_war_visuals(keep_previous_until_ready: bool = false) -> void:
+	if _is_fow_known_decal_mode():
+		_rebuild_fow_known_terrain_decal()
+		return
+	_fow_known_decal.hide()
 	var keep: Node = null
 	if keep_previous_until_ready and _fow_root != null and _is_fog_of_war_visual_filter_active():
 		if is_instance_valid(_fow_overlay_retained_instance):
@@ -10018,12 +10032,94 @@ func _release_fow_overlay_retained_instance() -> void:
 	_fow_overlay_retained_instance = null
 
 
+## Task NEBEL_DECAL_2026_12_06: Auf Hexkarten zeichnet „bekanntes Gelände“ ein Decal von oben statt Platten je Feld.
+## Unexplored-Blackout und Quadratkarten bleiben beim MultiMesh.
+func _is_fow_known_decal_mode() -> bool:
+	return fow_known_decal_enabled and _fog_of_war_mode == FOG_OF_WAR_MODE_CONTRACT_SCRIPT.MODE_KNOWN_TERRAIN and _uses_hex_grid() and _terrain_map_data != null
+
+
+## Ersetzt den MultiMesh-Aufbau im Modus „bekanntes Gelände“. Die Maske deckt die ganze Karte ab: ein Wechsel der geladenen
+## Kartenstücke (Zoom, Schwenk) findet denselben Schlüssel und baut nichts neu. Sichtänderungen setzen nur das Dirty-Flag.
+func _rebuild_fow_known_terrain_decal() -> void:
+	_release_fow_overlay_retained_instance()
+	if _fow_root != null:
+		for child in _fow_root.get_children():
+			if child != _fow_known_decal.decal:
+				child.free()
+	_clear_fow_overlay_runtime_cache(true)
+	_fow_overlay_tile_count = 0
+	_fow_visible_tile_count = 0
+	_fow_known_dim_tile_count = 0
+	_fow_explored_tile_count = 0
+	_fow_unknown_tile_count = 0
+	_fow_tile_total_count = _map_total_tile_count
+	if _fow_root == null or _terrain_map_data == null:
+		return
+	var key := "%d|%s|%d" % [_terrain_map_data.get_instance_id(), str(_map_axial_bounds), _map_total_tile_count]
+	if key != _fow_known_decal.context_key or _fow_known_decal.image == null:
+		var tiles: Array = Array(_terrain_map_data.call("get_tiles"))
+		_fow_known_decal.configure(key, tiles, _map_axial_bounds)
+		_update_fow_known_decal_y_range(tiles)
+		_fow_overlay_full_rebuild_count += 1
+	var color: Color = Color(0.35, 0.22, 0.12, 0.08) if is_instance_valid(_authored_visual_layout_root) else FOW_KNOWN_DIM_COLOR
+	_fow_known_decal.ensure_node(_fow_root, _get_3d_cell_size(), _fow_known_decal_y_min, _fow_known_decal_y_max, color)
+	_fow_known_decal.dirty = true
+	_fow_visible_tile_count = _fow_visible_tile_grids.size()
+	_fow_known_dim_tile_count = maxi(_fow_known_decal.tile_count - _fow_visible_tile_count, 0)
+	_fow_overlay_tile_count = _fow_known_dim_tile_count
+	_fow_overlay_visibility_revision = int(_fog_of_war_state.get("visibility_revision", 0))
+	_fow_overlay_rebuild_count += 1
+	_request_viewport_redraw()
+
+
+## Senkrechter Bereich der Projektion: unter der tiefsten Standhöhe bis über die höchste Fels-/Objektspitze. Die Landschaft darf
+## auf geformten Feldern von der Standhöhe abweichen; der Zuschlag deckt das ab. Fliegendes (Landeschiffe im Anflug) bleibt darüber.
+func _update_fow_known_decal_y_range(tiles: Array) -> void:
+	var step: float = _get_3d_height_step()
+	var low: float = INF
+	var high: float = -INF
+	for tile_data in tiles:
+		if tile_data == null:
+			continue
+		var stand_y: float = TERRAIN_TILE_DATA_SCRIPT.stand_height(tile_data) * step
+		low = minf(low, stand_y)
+		high = maxf(high, stand_y + maxf(float(tile_data.object_height), 0.0) * OBJECT_HEIGHT_STEP)
+	if low == INF:
+		low = 0.0
+		high = 0.0
+	high = maxf(high, _authored_visual_top_y)
+	_fow_known_decal_y_min = low - 4.0 * step - 1.0
+	_fow_known_decal_y_max = high + 4.0 * step + 1.5
+
+
+## Höchstens einmal je Bild: nur geänderte Felder in die Maske schreiben (Dirty-Flag aus _rebuild_fow_known_terrain_decal).
+func _flush_fow_known_decal_mask() -> void:
+	if not _fow_known_decal.dirty:
+		return
+	if not _is_fow_known_decal_mode():
+		_fow_known_decal.dirty = false
+		return
+	if _fow_known_decal.apply_visible(_fow_visible_tile_grids) > 0:
+		_request_viewport_redraw()
+
+
+## Für Prüfer und Messprobe: Zustand der Nebel-Projektion.
+func get_fow_known_decal_snapshot() -> Dictionary:
+	var snapshot: Dictionary = _fow_known_decal.snapshot()
+	snapshot["mode_active"] = _is_fow_known_decal_mode()
+	snapshot["y_min"] = _fow_known_decal_y_min
+	snapshot["y_max"] = _fow_known_decal_y_max
+	return snapshot
+
+
 ## Für Prüfer: Zustand des stufenweisen Nebel-Neuaufbaus (Punkt 1, Kartenansicht 06.12.2026).
 func get_fow_overlay_rebuild_snapshot() -> Dictionary:
 	return {"pending": _fow_overlay_full_rebuild_pending, "cursor": _fow_overlay_pending_cursor,
 		"pending_total": _fow_overlay_pending_tile_ids.size(), "retained": is_instance_valid(_fow_overlay_retained_instance),
 		"retained_count": _fow_overlay_retained_count,
-		"overlay_visible": is_instance_valid(_fow_overlay_multimesh_instance) and _fow_overlay_multimesh_instance.visible,
+		"overlay_visible": (is_instance_valid(_fow_overlay_multimesh_instance) and _fow_overlay_multimesh_instance.visible)
+			or (_is_fow_known_decal_mode() and is_instance_valid(_fow_known_decal.decal) and _fow_known_decal.decal.visible),
+		"decal": _is_fow_known_decal_mode(),
 		"mode": _fog_of_war_mode, "full_rebuild_count": _fow_overlay_full_rebuild_count}
 
 

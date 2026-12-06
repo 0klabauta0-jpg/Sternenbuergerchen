@@ -288,6 +288,9 @@ func _timing_phase(view: Node, sub: SubViewport, variant: String, phase: String,
 
 func _apply_shadow_variant(view: Node, variant: String) -> void:
 	_timing_fixed_distance = -1.0
+	# Nebel-Decal (Task NEBEL_DECAL_2026_12_06): alt = MultiMesh-Weg, decal = Projektion; Schatten wie im Spiel.
+	if variant in ["alt", "decal"] and "fow_known_decal_enabled" in view:
+		_set_fow_path(view, variant == "decal")
 	if _timing_light == null:
 		return
 	match variant:
@@ -348,6 +351,7 @@ func _timing_run(view: Node) -> void:
 		view.call("_update_camera_transform")
 		_apply_shadow_variant(view, variant)
 		await create_timer(2.0).timeout
+		await _wait_fow_settled(view)
 		await _timing_phase(view, sub, variant, "ruhe", 2.0, noop)
 		await _timing_phase(view, sub, variant, "zoom_heraus", 2.5, wheel_out)
 		await _timing_phase(view, sub, variant, "nach_heraus", 1.5, noop)
@@ -423,6 +427,15 @@ func _nebel_run(view: Node) -> void:
 	while bool(view.call("get_fow_overlay_rebuild_snapshot").pending) and waited < 600:
 		await create_timer(0.1).timeout
 		waited += 1
+	var best_id := _nebel_pick_spot(view)
+	if best_id.is_empty():
+		return
+	await _nebel_shots_at(view, best_id)
+
+
+## Felsstelle nahe der Startansicht: zuerst größtes abgeschnittenes Relief, sonst nächstes nicht begehbares bekanntes Feld.
+## Liest die Feldzustände des MultiMesh-Wegs (bei Decal-Vergleich vorher auf den alten Weg schalten).
+func _nebel_pick_spot(view: Node) -> String:
 	var tiles: Dictionary = view.get("_fow_overlay_tile_by_id")
 	var known := _nebel_known_ids(view)
 	print("NEBEL known=%d tiles=%d" % [known.size(), tiles.size()])
@@ -455,8 +468,12 @@ func _nebel_run(view: Node) -> void:
 				best_d = d
 				best_id = String(tile_id)
 		print("NEBEL Felsfeld ", best_id, " Abstand ", best_d)
-	if best_id.is_empty():
-		return
+	return best_id
+
+
+func _nebel_shots_at(view: Node, best_id: String) -> void:
+	var tiles: Dictionary = view.get("_fow_overlay_tile_by_id")
+	var known := _nebel_known_ids(view)
 	view.set("_camera_size", 22.0)
 	view.set("_focus_grid_position", Vector2(tiles[best_id].grid_position))
 	view.call("_update_camera_transform")
@@ -545,6 +562,99 @@ func _nebel_run(view: Node) -> void:
 	instance.visible = true
 	view.call("_request_viewport_redraw", true, 1500)
 	await create_timer(0.5).timeout
+
+
+## ---- Nebel als Decal (SB_ZOOM_NEBEL=2, Task NEBEL_DECAL_2026_12_06): alt (MultiMesh) gegen decal in derselben Mission.
+## Gleiche Felsstelle, gleiche Kamera: Bilder nebel_alt / nebel_decal. Danach je Variante Zoom heraus und hinein mit
+## Bildmitten-Helligkeit je Bild (Sprung zwischen Nachbarbildern) und Bildern zu festen Zeiten.
+func _set_fow_path(view: Node, decal: bool) -> void:
+	view.set("fow_known_decal_enabled", decal)
+	view.call("_rebuild_fog_of_war_visuals")
+	view.call("_request_viewport_redraw", true, 3000)
+
+
+func _wait_fow_settled(view: Node) -> void:
+	var waited := 0
+	while bool(view.call("get_fow_overlay_rebuild_snapshot").pending) and waited < 600:
+		await process_frame
+		waited += 1
+	await create_timer(0.5).timeout
+
+
+func _centre_lum() -> float:
+	var image := root.get_texture().get_image()
+	if image == null:
+		return -1.0
+	var size := image.get_size()
+	var sum := 0.0
+	var count := 0
+	for y in range(int(size.y * 0.3), int(size.y * 0.7), 12):
+		for x in range(int(size.x * 0.3), int(size.x * 0.7), 12):
+			var c := image.get_pixel(x, y)
+			sum += c.r * 0.299 + c.g * 0.587 + c.b * 0.114
+			count += 1
+	return sum / maxf(float(count), 1.0)
+
+
+func _nebel_zoom_series(view: Node, variant: String, steps: int, zoom_in: bool, with_shots: bool) -> void:
+	var lums: Array = []
+	var hidden := 0
+	var shot_marks := [0, 150, 400, 900]
+	var next_shot := 0
+	var label := "%s_%s" % [variant, "hinein" if zoom_in else "heraus"]
+	_wheel_once(steps, zoom_in)
+	var start := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - start < 1800:
+		await RenderingServer.frame_post_draw
+		var snap: Dictionary = view.call("get_fow_overlay_rebuild_snapshot")
+		# Alter Weg: das gehaltene fertige Overlay zählt als sichtbar (Fix der Einsatzkarte).
+		if not bool(snap.get("overlay_visible", false)) and not bool(snap.get("retained", false)):
+			hidden += 1
+		var elapsed := Time.get_ticks_msec() - start
+		if with_shots:
+			if next_shot < shot_marks.size() and elapsed >= int(shot_marks[next_shot]):
+				await _shot("nebel_zoom_%s_t%04d" % [label, int(shot_marks[next_shot])])
+				next_shot += 1
+		else:
+			lums.append(_centre_lum())
+	if with_shots:
+		return
+	var jump := 0.0
+	for i in range(1, lums.size()):
+		jump = maxf(jump, absf(float(lums[i]) - float(lums[i - 1])))
+	print("NEBEL_ZOOM ", JSON.stringify({"variant": variant, "dir": "hinein" if zoom_in else "heraus", "frames": lums.size(),
+		"overlay_hidden_frames": hidden, "lum_min": snappedf(lums.min(), 0.001), "lum_max": snappedf(lums.max(), 0.001),
+		"lum_first": snappedf(float(lums[0]), 0.001), "lum_last": snappedf(float(lums[-1]), 0.001), "max_frame_jump": snappedf(jump, 0.001),
+		"size": snappedf(float(view.call("get_camera_size")), 0.1)}))
+
+
+func _nebel_decal_run(view: Node) -> void:
+	_set_fow_path(view, false)
+	await _wait_fow_settled(view)
+	var best_id := _nebel_pick_spot(view)
+	if best_id.is_empty():
+		print("NEBEL_DECAL keine Felsstelle")
+		return
+	var tiles: Dictionary = view.get("_fow_overlay_tile_by_id")
+	var focus := Vector2(tiles[best_id].grid_position)
+	print("NEBEL_DECAL Stelle ", best_id, " Fokus ", focus)
+	for variant in ["alt", "decal"]:
+		_set_fow_path(view, variant == "decal")
+		view.set("_camera_size", 22.0)
+		view.set("_focus_grid_position", focus)
+		view.call("_update_camera_transform")
+		view.call("_request_viewport_redraw", true, 3000)
+		await _wait_fow_settled(view)
+		await create_timer(2.5).timeout
+		await _shot("nebel_" + variant)
+		print("NEBEL_DECAL ", variant, " ", JSON.stringify(view.call("get_fow_known_decal_snapshot")))
+		# Zoom heraus und hinein von der gleichen Stelle (Kameragröße 22 → 3 Rasten heraus → 3 hinein).
+		for with_shots in [false, true]:
+			await _nebel_zoom_series(view, variant, 3, false, with_shots)
+			await create_timer(0.6).timeout
+			await _nebel_zoom_series(view, variant, 3, true, with_shots)
+			await create_timer(0.6).timeout
+	_set_fow_path(view, true)
 
 
 ## ---- Eingrenzung der Ruhespitzen (SB_ZOOM_BISECT=1): je 4 s ein Knoten ohne _process, Spitzen > 50 ms zählen.
@@ -665,6 +775,10 @@ func _run() -> void:
 	print("ZOOM_FPS_RUHE frames=%d in %d ms, fps=%.1f process_ms=%.1f" % [Engine.get_frames_drawn() - fps_start, Time.get_ticks_msec() - fps_t, Engine.get_frames_per_second(), Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0])
 	if OS.get_environment("SB_ZOOM_BISECT") == "1":
 		await _bisect_run(mission)
+		await _end()
+		return
+	if OS.get_environment("SB_ZOOM_NEBEL") == "2":
+		await _nebel_decal_run(view)
 		await _end()
 		return
 	if OS.get_environment("SB_ZOOM_NEBEL") == "1":

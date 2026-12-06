@@ -138,6 +138,21 @@ func _test_fow(view: Node, map) -> Dictionary:
 		for batch in range(8):
 			if not bool(view.get("_fow_overlay_full_rebuild_pending")): break
 			view.call("_process_pending_fow_overlay_full_rebuild")
+		if phase == "known":
+			# Task NEBEL_DECAL_2026_12_06: known_terrain projiziert von oben; Straßendecke und Pad liegen im Projektionskasten.
+			view.call("_flush_fow_known_decal_mask")
+			var decal_helper = view.get("_fow_known_decal")
+			var decal: Decal = decal_helper.decal if is_instance_valid(decal_helper.decal) else null
+			var deck_top: float = -INF
+			if deck != null:
+				deck_top = deck.get_aabb().end.y
+			_check(decal != null and decal.visible and view.get("_fow_overlay_multimesh") == null, "known terrain projects one decal instead of the regional FoW mesh")
+			var masked := true
+			for grid: Vector2i in cases:
+				masked = masked and absf(float(decal_helper.mask_alpha_at(grid)) - 1.0) < 0.01
+			_check(masked, "known terrain mask dims every raised fixture cell")
+			_check(decal != null and decal.position.y + decal.size.y * 0.5 > deck_top and decal.position.y - decal.size.y * 0.5 < 0.0, "known terrain decal box spans ground to above the raised deck")
+			continue
 		var multi := view.get("_fow_overlay_multimesh") as MultiMesh
 		var instance := view.get("_fow_overlay_multimesh_instance") as MultiMeshInstance3D
 		var material: ShaderMaterial = instance.material_override as ShaderMaterial if instance != null else null

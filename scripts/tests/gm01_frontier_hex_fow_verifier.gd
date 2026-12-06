@@ -53,7 +53,8 @@ func run() -> void:
 	snapshot = view.get_render_snapshot()
 	check(not is_instance_valid(view.get("_fow_overlay_safety_cover")) and int(snapshot.get("fow_unknown_tile_count", 0)) == data.get_tiles().size(), "Completed unknown-cell masks protect every saved cell and replace the temporary cover")
 	check(data.get_tiles().size() == 9408, "Continuous-snapshot regression uses all 9408 actual saved GM01 cells")
-	await _test_continuous_snapshots(view, "known_terrain", "team_alpha")
+	# Task NEBEL_DECAL_2026_12_06: known_terrain zeichnet auf Hexkarten ein Decal mit Sichtmaske statt des MultiMesh.
+	await _test_known_terrain_decal(view, "team_alpha")
 	await _test_continuous_snapshots(view, "unexplored_blackout", "team_alpha")
 	await _test_continuous_snapshots(view, "unexplored_blackout", "team_beta")
 	var west := Vector2i(-16, 40)
@@ -96,6 +97,66 @@ func _streaming_snapshot(mode: String, team_id: String, ids: PackedStringArray, 
 		},
 		# These are complete snapshots, deliberately without producer delta hints.
 	}
+
+
+func _test_known_terrain_decal(view, team_id: String) -> void:
+	var label := "known_terrain/%s decal snapshots" % team_id
+	var ids := PackedStringArray(view.get("_fow_overlay_render_tile_ids"))
+	check(ids.size() == 9408, label + ": resident tile list covers the actual map")
+	if ids.size() < 4:
+		return
+	var state := _streaming_snapshot("known_terrain", team_id, ids, 0, 3)
+	view.set_fog_of_war_state(state)
+	var helper = view.get("_fow_known_decal")
+	check(is_instance_valid(helper.decal) and helper.decal.visible and view.get("_fow_overlay_multimesh") == null and not bool(view.get("_fow_overlay_full_rebuild_pending")), label + ": mode switch shows the decal at once, without MultiMesh or batched build")
+	check(int(helper.tile_count) == 9408, label + ": decal mask holds one texel per saved GM01 cell")
+	var decal_id: int = helper.decal.get_instance_id()
+	var texture_id: int = helper.texture.get_instance_id()
+	var builds: int = int(helper.build_count)
+	view.set_contact_entries([
+		{"unit_id": "contact_a", "approximate_position": Vector2.ZERO},
+		{"unit_id": "contact_b", "approximate_position": Vector2.ZERO},
+	])
+	var phase := 0
+	var stable := true
+	var masks_match := true
+	var contacts_match := true
+	var contact_only_quiet := true
+	for iteration in range(24):
+		var revision := 10 + iteration * 7
+		var contact_only := iteration % 4 == 3
+		var writes_before: int = int(helper.write_count)
+		var changed_before: int = int(helper.last_changed_texels)
+		if contact_only:
+			state = state.duplicate(true)
+			state["visibility_revision"] = revision
+			state["current_visibility"] = _streaming_snapshot("known_terrain", team_id, ids, phase, revision)["current_visibility"]
+		else:
+			phase += 1
+			state = _streaming_snapshot("known_terrain", team_id, ids, phase, revision)
+		view.set_fog_of_war_state(state)
+		await process_frame
+		stable = stable and is_instance_valid(helper.decal) and helper.decal.get_instance_id() == decal_id and helper.texture.get_instance_id() == texture_id and int(helper.build_count) == builds
+		if contact_only:
+			contact_only_quiet = contact_only_quiet and (int(helper.write_count) == writes_before or int(helper.last_changed_texels) == 0)
+		var visible: Array = state["terrain_knowledge"]["visible_tile_ids"]
+		for index in [0, 1, ids.size() - 2, ids.size() - 1]:
+			var tile = view.get("_fow_overlay_tile_by_id")[ids[index]]
+			var expected := 0.0 if visible.has(ids[index]) else 1.0
+			masks_match = masks_match and absf(float(helper.mask_alpha_at(Vector2i(tile.grid_position))) - expected) < 0.01
+		var entries: Array = view.call("_get_contact_visual_entries")
+		var target_id := String(state["current_visibility"]["visible_target_ids"][0])
+		contacts_match = contacts_match and entries.size() == 1 and String(entries[0].get("unit_id", "")) == target_id
+		contacts_match = contacts_match and not bool(view.call("_fow_is_target_currently_visible", "hidden_enemy"))
+	check(stable, label + ": continual snapshots keep the same decal, texture and mask build")
+	check(masks_match, label + ": mask follows every complete snapshot, including skipped revisions")
+	check(contact_only_quiet, label + ": contact-only updates write no mask texels")
+	check(contacts_match, label + ": contact/event filter stays current alongside the decal")
+	var snapshot: Dictionary = view.get_render_snapshot()
+	var visible_count: int = Array(state["terrain_knowledge"]["visible_tile_ids"]).size()
+	check(int(snapshot.get("fow_visible_tile_count", -1)) == visible_count and int(snapshot.get("fow_known_dim_tile_count", -1)) == ids.size() - visible_count and int(snapshot.get("fow_tile_total_count", -1)) == ids.size(), label + ": aggregate counters equal the final snapshot")
+	check(int(snapshot.get("fow_overlay_visibility_revision", -1)) == int(state["visibility_revision"]), label + ": final mask revision equals the latest producer revision")
+	print("FOW_DECAL_SNAPSHOT ", JSON.stringify(view.call("get_fow_known_decal_snapshot")))
 
 
 func _test_continuous_snapshots(view, mode: String, team_id: String) -> void:

@@ -153,8 +153,9 @@ func _run() -> void:
 		var exterior_world: Vector2 = AUTHORING.grid_to_world(OUTSIDE[side])
 		var exterior_screen: Vector2 = view.call("world_to_screen_position", exterior_world)
 		_check(view.call("screen_to_grid_position", exterior_screen) == null, side + " outside surface is not silently clamped to a playable Hex")
-		var known_states: Dictionary = view.get("_fow_overlay_tile_states_by_id")
-		_check(String(known_states.get(tile.tile_id, "missing")) == "known", side + " real edge receives the same known-terrain mask")
+		# Task NEBEL_DECAL_2026_12_06: known_terrain liegt auf Hexkarten als Decal-Maske (ein Texel je Feld).
+		var decal_helper = view.get("_fow_known_decal")
+		_check(absf(float(decal_helper.mask_alpha_at(grid)) - 1.0) < 0.01, side + " real edge receives the same known-terrain mask")
 	_check(int(view.get("_visual_streaming_refresh_count")) == refresh_before, "Camera travel to all edges causes no full authored map/grid/FoW rebuild")
 	_check(bool(view.call("_fow_is_target_currently_visible", "visible_enemy")) and not bool(view.call("_fow_is_target_currently_visible", "hidden_enemy")), "Full ground coverage preserves the independent dynamic enemy visibility gate")
 	var blackout: Dictionary = known.duplicate(true)

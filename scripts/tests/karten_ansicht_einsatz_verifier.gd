@@ -83,12 +83,14 @@ func _drain_fow(view: Node, frames: int) -> void:
 		view.call("_process_pending_fow_overlay_full_rebuild")
 
 
+## Seit Task NEBEL_DECAL_2026_12_06 zeichnet „bekanntes Gelände“ auf Hexkarten ein Decal (eigener Prüfer
+## nebel_decal_verifier). Das Halten des alten Overlays gilt weiter für den MultiMesh-Weg, hier im Modus unexplored_blackout.
 func _case_fow(view: Node) -> void:
-	view.call("set_fog_of_war_state", {"mode": "known_terrain", "team_id": "team_alpha", "visibility_revision": 1,
+	view.call("set_fog_of_war_state", {"mode": "unexplored_blackout", "team_id": "team_alpha", "visibility_revision": 1,
 		"terrain_knowledge": {"visible_tile_ids": [], "explored_tile_ids": []}})
 	_drain_fow(view, 200)
 	var snap: Dictionary = view.call("get_fow_overlay_rebuild_snapshot")
-	_check(snap.mode == "known_terrain" and not snap.pending and snap.overlay_visible, "1: Nebel-Overlay (known_terrain) fertig und sichtbar")
+	_check(snap.mode == "unexplored_blackout" and not snap.pending and snap.overlay_visible, "1: Nebel-Overlay (MultiMesh-Weg) fertig und sichtbar")
 	var before := view.get("_fow_overlay_multimesh_instance") as Node
 	# Wie _publish_regional_chunks beim Zoomen: Neuaufbau mit Weitergabe des fertigen Overlays.
 	view.call("_rebuild_fog_of_war_visuals", true)
