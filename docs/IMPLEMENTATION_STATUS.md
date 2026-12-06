@@ -1,5 +1,9 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-06 – UI-Baukasten „Panzerplatte“: neu gebaute Knoten sofort im Kit
+
+Was ein Fensterbesitzer nach dem Öffnen neu baut (Personenzeilen, Karten, Ortsknöpfe), erscheint jetzt sofort in der Panzerplatte statt bis zum nächsten Öffnen im Bestandsstil. `UiKit.watch` hört auf `SceneTree.node_added` und kleidet den Fenster-Root einmal gesammelt nach, ohne Abfrage pro Frame. Das gilt für alle Kit-Streifenfenster und die Sternkarte. Prüfer: `ui_kit_nachbau_verifier` 11/0 (neu). Er öffnet Leute & Material, lässt den Besitzer zwei Personenzeilen neu bauen und prüft deren Knöpfe. Dazu kommen ein Nachbau in der Werkstatt und die Gegenprobe ohne Kit. Ohne `watch` werden 5 Prüfungen rot. Nachbarn: `ui_kit_panzerplatte` 24/0, `ui_kit_sternkarte` 19/0, `star_map_o9` 222/0, `werkstatt_bilder` 118/0, `ui_shell` 242/0, `terminal_panel` 214/0, `hint_card_at_arrow` 21/0, `personnel_badges_storage_bar` 24/0. `homebase_shell` steht bei 107/0, meldet aber beim Beenden 4 Engine-Lecks; das tut es auch mit abgeschaltetem Kit. [Task](tasks/UI_BAUKASTEN_2026_12_06.md).
+
 ## 2026-12-06 – Einsatz: Sekundenspitzen weg (Schiffsanzeige baut nur bei Änderung neu)
 
 - **Ursache:** Die Spitzen von 80–110 ms etwa einmal je Sekunde kamen von der schweren HUD-Aufgabe `world_status`.

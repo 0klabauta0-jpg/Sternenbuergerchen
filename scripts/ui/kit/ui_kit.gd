@@ -19,6 +19,8 @@ const META_ACTIVE: StringName = &"ui_kit_active"
 const META_ROLE: StringName = &"ui_kit_role"
 const META_ORIG: StringName = &"ui_kit_orig"
 const META_APPLIED: StringName = &"ui_kit_applied"
+const META_WATCH: StringName = &"ui_kit_watch"
+const META_PENDING: StringName = &"ui_kit_pending"
 const LAMPS_NAME: String = "KitLampen"
 ## Hoechstens so viele Ahnen prueft refresh_if_active (kein Baumscan).
 const MAX_ANCESTORS: int = 16
@@ -213,6 +215,46 @@ static func _walk(root: Control, enabled: bool) -> void:
 static func refresh_if_active(node: Control) -> void:
 	if is_active(node):
 		_walk(node, true)
+
+
+## Neu gebaute Knoten unter root ebenfalls umkleiden: SceneTree.node_added meldet jeden neuen Knoten; liegt er unter root und
+## traegt root das Kit, wird root einmal gesammelt (deferred, also hoechstens einmal pro Frame) nachgekleidet. Kein Abfragen pro Frame.
+## Theme-Vererbung reicht hier nicht, weil die Besitzer eigene Stil-Overrides setzen, die jedes Theme schlagen.
+static func watch(root: Control) -> void:
+	if root == null or not root.is_inside_tree() or root.has_meta(META_WATCH):
+		return
+	var host_ref: WeakRef = weakref(root)
+	var callback := func(node: Node) -> void:
+		var host := host_ref.get_ref() as Control
+		# Spielweit gemeldet: alles ausserhalb von root sofort verwerfen.
+		if host == null or not (node is Control) or bool(host.get_meta(META_PENDING, false)) or not host.is_ancestor_of(node):
+			return
+		if not is_active(host):
+			return
+		host.set_meta(META_PENDING, true)
+		_rewalk.call_deferred(host_ref)
+	root.get_tree().node_added.connect(callback)
+	root.set_meta(META_WATCH, callback)
+
+
+## Nachkleiden beenden (Kit abgelegt oder root verlaesst den Baum).
+static func unwatch(root: Control) -> void:
+	if root == null or not root.has_meta(META_WATCH):
+		return
+	var callback: Callable = root.get_meta(META_WATCH)
+	var tree: SceneTree = root.get_tree() if root.is_inside_tree() else Engine.get_main_loop() as SceneTree
+	if tree != null and tree.node_added.is_connected(callback):
+		tree.node_added.disconnect(callback)
+	root.remove_meta(META_WATCH)
+
+
+static func _rewalk(host_ref: WeakRef) -> void:
+	var host := host_ref.get_ref() as Control
+	if host == null:
+		return
+	host.remove_meta(META_PENDING)
+	if is_active(host):
+		_walk(host, true)
 
 
 static func is_active(node: Node) -> bool:

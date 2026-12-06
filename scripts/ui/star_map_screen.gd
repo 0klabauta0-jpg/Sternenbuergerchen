@@ -130,9 +130,8 @@ var _shell_header: Control
 var _shell_rail: Control
 var _shell_area: Control
 var _shell_drawer: Control
-## UI-Baukasten im Rahmen an (Kartenspalten und Knoepfe in der Panzerplatte); Nachkleiden gesammelt, nicht pro Frame.
+## UI-Baukasten im Rahmen an (Kartenspalten und Knoepfe in der Panzerplatte); Nachkleiden ueber UiKit.watch, nicht pro Frame.
 const KIT_ENABLED: bool = true
-var _kit_pending: bool = false
 var _help_label: Label
 var _stats_signature := ""
 var _wing_forced_open := false
@@ -474,23 +473,12 @@ func _setup_kit() -> void:
 	_orbit_left.set_meta(UiKit.META_ROLE, "column")
 	_details.set_meta(UiKit.META_ROLE, "column")
 	_apply_kit()
-	if is_inside_tree() and not get_tree().node_added.is_connected(_on_kit_node_added):
-		get_tree().node_added.connect(_on_kit_node_added)
 
-## Kit an allen Wurzeln (erneut) anlegen; bereits umgekleidete Knoten bleiben unberuehrt.
+## Kit an allen Wurzeln (erneut) anlegen; bereits umgekleidete Knoten bleiben unberuehrt. Neu gebaute Knoten kleidet UiKit.watch nach.
 func _apply_kit() -> void:
-	_kit_pending = false
 	for root: Control in _kit_roots():
 		UiKit.apply(root, true)
-
-func _on_kit_node_added(node: Node) -> void:
-	# Spielweit gemeldet: alles ausserhalb der Sternkarte sofort verwerfen (kein Rollen-Lauf, keine Liste).
-	if _kit_pending or not (node is Control) or not is_ancestor_of(node): return
-	for root: Control in _kit_roots():
-		if UiKit.is_active(root) and root.is_ancestor_of(node):
-			_kit_pending = true
-			_apply_kit.call_deferred()
-			return
+		UiKit.watch(root)
 
 func _add_detail_column(column_name: String) -> VBoxContainer:
 	var column := VBoxContainer.new()

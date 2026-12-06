@@ -360,8 +360,11 @@ func _apply_kit() -> void:
 	var head: HBoxContainer = _close_button.get_parent() as HBoxContainer
 	if on:
 		UiKit.add_lamps(head, _close_button, KIT_LAMPS)
+		# Vom Besitzer neu gebaute Inhaltsknoten (Karten, Zeilen, Raster) gleich im Kit zeigen, nicht erst beim naechsten Oeffnen.
+		UiKit.watch(_panel)
 	else:
 		UiKit.remove_lamps(head)
+		UiKit.unwatch(_panel)
 
 
 func _release_content() -> void:
