@@ -52,7 +52,14 @@ func _check_scene(size: Vector2i) -> void:
 		_check(selector.item_count == 4, prefix + "all four existing rules remain available")
 		for rule in RULES:
 			_check(_rule_index(selector, rule) >= 0, prefix + rule + " maps to its original rule value")
-		_check(Rect2(HUD.LAYOUT.get_mission_hud_layout(Vector2i(scene.get_viewport().get_visible_rect().size)).team_parameters).grow(1).encloses(selector.get_global_rect()) and (scene.get_node("TacticalUI/BottomDock") as Control).get_global_rect().grow(1).encloses(selector.get_global_rect()), prefix + "selector remains inside its team group")
+		# Befehlsleiste Teil 2 (06.12.2026): Die Auswahlliste ist unsichtbar; die vier Feuerknöpfe sind die Darstellung.
+		var params_rect := Rect2(HUD.LAYOUT.get_mission_hud_layout(Vector2i(scene.get_viewport().get_visible_rect().size)).team_parameters).grow(1)
+		var dock_rect := (scene.get_node("TacticalUI/BottomDock") as Control).get_global_rect().grow(1)
+		var rules_inside := not selector.is_visible_in_tree()
+		for rule_name in ["FireRuleHoldButton", "FireRuleReturnButton", "FireRuleFreeButton", "FireRuleSuppressButton"]:
+			var rule_button := scene.get_node_or_null("TacticalUI/BottomDock/BottomMargin/BottomRow/CommandPanel/CommandMargin/CommandScroll/CommandVBox/CommandGrid/" + rule_name) as Control
+			rules_inside = rules_inside and rule_button != null and rule_button.is_visible_in_tree() and params_rect.encloses(rule_button.get_global_rect()) and dock_rect.encloses(rule_button.get_global_rect())
+		_check(rules_inside, prefix + "fire rule buttons remain inside their team group")
 		var heading := team.get_node("A5FireRuleHeading") as Label
 		_check(heading.is_visible_in_tree() and heading.get_visible_line_count() >= 1 and heading.get_theme_font_size("font_size") >= 12, prefix + "fire-rule heading has an actually drawable readable line")
 		_check(not heading.get_global_rect().intersects(selector.get_global_rect()), prefix + "rule heading stays above the selector without overlap")

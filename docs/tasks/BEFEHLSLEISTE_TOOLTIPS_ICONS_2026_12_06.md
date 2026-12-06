@@ -37,7 +37,19 @@ Playtest-Wunsch des Nutzers. Drei Teile, je ein Commit.
 
 ## Teil 2 · Knöpfe statt Auswahl
 
-Feuerregel als Knopfreihe statt `OptionButton`. Die vier vorhandenen Originalknöpfe (`FireRule*Button`, Callback `_on_fire_rule_button_pressed`) werden sichtbar angeordnet; die aktive Regel kommt aus dem bestätigten Zustand (`state.fire_rule`). Haltungen bleiben die vorhandenen drei Knöpfe, gleich hoch und gleich gestaltet. Keine eigene UI-Wahrheit.
+**Problem.** Die Feuerregel war eine Auswahlliste (`A5FireRuleSelector`), die Haltung drei Knöpfe in einem eigenen Rahmen. Beide sahen verschieden aus; die aktive Feuerregel sah man nur als Text in der Liste.
+
+**Änderung.** Zwei gleich gebaute Zeilen im Truppfeld: Kopfwort „Haltung“ bzw. „Feuer“, rechts die Knöpfe auf derselben Breite, 28 px hoch, gleiche Schrift, aktive Wahl mit Auswahlrahmen (`THEME.style_command_button(…, "selected")`).
+- Feuer: Die vier vorhandenen Originalknöpfe `FireRule*Button` sind selbst die Reihe (Callback `_on_fire_rule_button_pressed` → `set_selected_fireteams_fire_rule`). Hervorgehoben ist `state.fire_rule`, also der bestätigte Wert.
+- Haltung: Die drei vorhandenen Knöpfe ohne Rahmen; gewählt ist, was der Controller als bestätigte Haltung setzt (`button_pressed`).
+- Die Auswahlliste bleibt als unsichtbarer Kompatibilitätsknoten. Der Controller nimmt ihre Sichtbarkeit nur noch, solange sie sichtbar ist; sonst gilt die Sichtbarkeit der Knöpfe selbst (sonst stünde „Hier nicht verfügbar“ im Tooltip).
+- Beim friedlichen Stationsbesuch bleiben die Feuerknöpfe wie bisher die Liste ausgeblendet.
+
+**Zustandsbesitz.** Unverändert. Die UI liest `state.fire_rule` und `button_pressed`; Klicks laufen über die bisherigen Befehlswege.
+
+**Akzeptanz.** Vier Feuer- und drei Haltungsknöpfe sichtbar, gleich hoch, bündig; genau ein Knopf je Reihe hervorgehoben; nach Klick wandert die Hervorhebung erst über den bestätigten Zustand; keine Auswahlliste sichtbar; bedienbarer Feuerknopf ohne Sperrgrund im Tooltip.
+
+**Prüfung.** `scripts/tests/befehlsleiste_knopfreihen_verifier.gd` (1920×1080 und 1280×720). Bildbeleg `teil2_vergleich.png` im Notizordner.
 
 ## Teil 3 · Icon-Satz
 

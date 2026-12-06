@@ -17161,7 +17161,8 @@ func _build_hierarchy_button_snapshot(action_id: String, button_path: NodePath) 
 	snapshot["action_id"] = action_id
 	if action_id.begins_with("fire_rule_"):
 		var selector := get_node_or_null("%s/A5FireRuleSelector" % FIRETEAM_PANEL_PATH) as OptionButton
-		if selector != null:
+		# Befehlsleiste Teil 2: Ist die Auswahlliste ausgeblendet, sind die Originalknöpfe selbst die Darstellung.
+		if selector != null and selector.visible:
 			# Availability belongs to the presented option; original nodes retain
 			# their command gate and callback. Raw node visibility stays explicit.
 			snapshot["source_node_visible"] = snapshot.get("visible", false)

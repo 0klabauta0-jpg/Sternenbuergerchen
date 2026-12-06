@@ -68,24 +68,40 @@ func _e4_controls() -> void:
 		var button := Button.new()
 		button.name = name
 		grid.add_child(button)
+	# Befehlsleiste Teil 2 (06.12.2026): Feuerregel als Knopfreihe aus den Originalknöpfen.
+	var rule_buttons: Array[Button] = []
+	for name in ["FireRuleHoldButton", "FireRuleReturnButton", "FireRuleFreeButton", "FireRuleSuppressButton"]:
+		var rule_button := Button.new()
+		rule_button.name = name
+		rule_buttons.append(rule_button)
 	var team: Node = _make_path(host, "TacticalUI/BottomDock/BottomMargin/BottomRow/FireteamPanel")
 	for name in ["A5FireRuleSelector", "A5FireRuleHeading"]:
 		var control: Control = OptionButton.new() if name == "A5FireRuleSelector" else Label.new()
 		control.name = name
 		team.add_child(control)
+	var rule_host := Node.new()
+	host.add_child(rule_host)
+	for rule_button in rule_buttons:
+		grid.add_child(rule_button)
 	HUD._apply_station_mode(controller, true)
+	for rule_button in rule_buttons:
+		grid.remove_child(rule_button)
+		rule_host.add_child(rule_button)
 	var hidden := PackedStringArray()
 	var shown := PackedStringArray()
 	for child in grid.get_children():
 		(hidden if not (child as Control).visible else shown).append(String(child.name))
 	_check(Array(hidden) == ["HoldButton", "FlankButton", "TakeButton", "TargetButton", "ClearTargetButton"], "E4: Kampfbefehle sind auf der Station ausgeblendet (%s)" % ", ".join(hidden))
 	_check(Array(shown) == ["MoveButton", "GoCommandMatrixButton", "DeleteOrderButton"], "E4: Bewegen, Ausführen, Löschen bleiben (%s)" % ", ".join(shown))
-	_check(not (team.get_node("A5FireRuleSelector") as Control).visible and not (team.get_node("A5FireRuleHeading") as Control).visible, "E4: Feuerregel ist auf der Station ausgeblendet")
+	_check(not (team.get_node("A5FireRuleSelector") as Control).visible and not (team.get_node("A5FireRuleHeading") as Control).visible and rule_buttons.all(func(b: Button) -> bool: return not b.visible), "E4: Feuerregel (Kopfwort und Knopfreihe) ist auf der Station ausgeblendet")
 	var take := grid.get_node("TakeButton") as Button
 	HUD._present_primary_action(take, {})
 	_check(not take.visible, "E4: die Auffrischung zeigt den ausgeblendeten Befehl nicht wieder")
+	for rule_button in rule_buttons:
+		rule_host.remove_child(rule_button)
+		grid.add_child(rule_button)
 	HUD._apply_station_mode(controller, false)
-	_check(take.visible and (team.get_node("A5FireRuleSelector") as Control).visible, "E4: im Kampfeinsatz ist alles wieder da")
+	_check(take.visible and (team.get_node("A5FireRuleHeading") as Control).visible and rule_buttons.all(func(b: Button) -> bool: return b.visible), "E4: im Kampfeinsatz ist alles wieder da")
 	host.queue_free()
 
 

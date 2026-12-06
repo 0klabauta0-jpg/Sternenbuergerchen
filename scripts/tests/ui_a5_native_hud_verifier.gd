@@ -1,5 +1,6 @@
 extends SceneTree
 
+const HUD_LAYOUT_CONTRACT := preload("res://scripts/meta/drop_light_layout_contract.gd")
 const MISSION_SCENE := preload("res://scenes/tests/mission_reactivity_test.tscn")
 const GRID_PATH := "TacticalUI/BottomDock/BottomMargin/BottomRow/CommandPanel/CommandMargin/CommandScroll/CommandVBox/CommandGrid"
 const TEAM_PATH := "TacticalUI/BottomDock/BottomMargin/BottomRow/FireteamPanel"
@@ -94,11 +95,12 @@ func _check_mission(window_size: Vector2i) -> void:
 	_check(mission_control != null and event_log != null and not mission_control.get_global_rect().intersects(event_log.get_global_rect()), prefix + "mission controls and protocol remain separate")
 	for button_name in FIRE_RULES:
 		var button := grid.get_node_or_null(NodePath(button_name)) as Button
-		var selector := team.get_node_or_null("A5FireRuleSelector") as OptionButton
-		_check(button != null and selector != null and selector.is_visible_in_tree() and selector.item_count == 4, prefix + button_name + " stays reachable through the four-rule selector")
+		# Befehlsleiste Teil 2 (06.12.2026): Die vier Originalknöpfe sind selbst die sichtbare Feuerregel-Reihe.
+		var params_rect := Rect2(HUD_LAYOUT_CONTRACT.get_mission_hud_layout(Vector2i(viewport_rect.size)).team_parameters).grow(1.0)
+		_check(button != null and button.is_visible_in_tree() and not button.get_signal_connection_list("pressed").is_empty(), prefix + button_name + " is a visible rule button with its original callback")
 		if button != null:
-			_check(team.get_global_rect().encloses(button.get_global_rect()), prefix + button_name + " belongs to selected-team parameters")
-			_check(selector != null and selector.z_index > team.z_index, prefix + "rule selector draws above the later team-panel background")
+			_check(params_rect.encloses(button.get_global_rect()), prefix + button_name + " belongs to selected-team parameters")
+			_check(button.z_index > team.z_index, prefix + "rule button draws above the later team-panel background")
 			_check(not button.get_signal_connection_list("pressed").is_empty(), prefix + button_name + " retains its callback")
 	var identity := team.get_node_or_null("A5TeamIdentity") as Control
 	var character_overlay := scene.get_node_or_null("TacticalUI/CharacterOverlay") as Control

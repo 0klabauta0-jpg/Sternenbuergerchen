@@ -87,7 +87,8 @@ func _check_live(vp: Vector2i) -> void:
 	var target := mission.get_node("TacticalUI/A5TargetOrderPanel") as Control
 	_near((mission.get_node(TEAM) as Control).get_global_rect(), layout.selected_fireteam, "%s: FireteamPanel == selected_fireteam" % tag)
 	var params := Rect2(layout.team_parameters).grow(1.0)
-	for node_path in [STANCE, TEAM + "/A5FireRuleSelector", TEAM + "/A5TeamBoard", TEAM + "/A5BoardStatus", TEAM + "/A5TeamSummary"]:
+	# Befehlsleiste Teil 2 (06.12.2026): Feuerregel als vier Knöpfe statt Auswahlliste.
+	for node_path in [STANCE, BASE + "CommandPanel/CommandMargin/CommandScroll/CommandVBox/CommandGrid/FireRuleHoldButton", BASE + "CommandPanel/CommandMargin/CommandScroll/CommandVBox/CommandGrid/FireRuleReturnButton", BASE + "CommandPanel/CommandMargin/CommandScroll/CommandVBox/CommandGrid/FireRuleFreeButton", BASE + "CommandPanel/CommandMargin/CommandScroll/CommandVBox/CommandGrid/FireRuleSuppressButton", TEAM + "/A5TeamBoard", TEAM + "/A5BoardStatus", TEAM + "/A5TeamSummary"]:
 		var node := mission.get_node_or_null(node_path) as Control
 		_expect(node != null, "%s: %s vorhanden" % [tag, node_path.get_file()])
 		if node == null:
@@ -97,10 +98,10 @@ func _check_live(vp: Vector2i) -> void:
 		_expect(dock.get_global_rect().grow(1.0).encloses(rect), "%s: %s liegt im BottomDock" % [tag, node_path.get_file()])
 		_expect(not rect.intersects(target.get_global_rect()), "%s: %s schneidet A5TargetOrderPanel nicht" % [tag, node_path.get_file()])
 	var stance_rect: Rect2 = (mission.get_node(STANCE) as Control).get_global_rect()
-	var selector_rect: Rect2 = (mission.get_node(TEAM + "/A5FireRuleSelector") as Control).get_global_rect()
+	var selector_rect: Rect2 = (mission.get_node(BASE + "CommandPanel/CommandMargin/CommandScroll/CommandVBox/CommandGrid/FireRuleHoldButton") as Control).get_global_rect().merge((mission.get_node(BASE + "CommandPanel/CommandMargin/CommandScroll/CommandVBox/CommandGrid/FireRuleSuppressButton") as Control).get_global_rect())
 	var heading_rect: Rect2 = (mission.get_node(TEAM + "/A5FireRuleHeading") as Control).get_global_rect()
 	_expect(not stance_rect.intersects(selector_rect) and not stance_rect.intersects(heading_rect), "%s: Haltungsrahmen %s schneidet Feuerregel-Zeile nicht (%s, %s)" % [tag, str(stance_rect), str(heading_rect), str(selector_rect)])
-	_expect(dock.get_global_rect().grow(1.0).encloses(selector_rect), "%s: A5FireRuleSelector liegt im BottomDock" % tag)
+	_expect(dock.get_global_rect().grow(1.0).encloses(selector_rect), "%s: Feuerregel-Knopfreihe liegt im BottomDock" % tag)
 	var portraits := mission.get_node(TEAM + "/A5TeamPortraits") as Control
 	_expect(portraits.get_child_count() > 0, "%s: Portraits vorhanden" % tag)
 	for child in portraits.get_children():

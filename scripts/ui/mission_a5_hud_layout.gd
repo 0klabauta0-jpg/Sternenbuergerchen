@@ -16,7 +16,17 @@ const INFO := BASE + "FireteamPanel/FireteamMargin/FireteamVBox/FireteamBodyRow/
 const FIRST: PackedStringArray = ["MoveButton", "HoldButton", "FlankButton", "TakeButton", "GoCommandMatrixButton"]
 const SECOND: PackedStringArray = ["TargetButton", "ClearTargetButton", "DeleteOrderButton", "SortCommandMatrixButton"]
 const RULES: PackedStringArray = ["FireRuleHoldButton", "FireRuleReturnButton", "FireRuleFreeButton", "FireRuleSuppressButton"]
-const RULE_LABELS := {"FireRuleHoldButton": "FH", "FireRuleReturnButton": "AF", "FireRuleFreeButton": "FF", "FireRuleSuppressButton": "UN"}
+const RULE_LABELS := {"FireRuleHoldButton": "Halten", "FireRuleReturnButton": "Antwort", "FireRuleFreeButton": "Frei", "FireRuleSuppressButton": "Unterdr."}
+## Befehlsleiste Teil 2 (06.12.2026): Haltung und Feuerregel als zwei gleich gebaute Knopfreihen im Truppfeld.
+## Kopfwort links (PARAM_LABEL_WIDTH), rechts die Knöpfe auf PARAM_ROW_WIDTH; Zeilen bei inset + PARAM_ROW_Y.
+const PARAM_LABEL_WIDTH := 68.0
+const PARAM_ROW_X := 76.0
+const PARAM_ROW_WIDTH := 280.0
+## Mindestschrift 14 (O10).
+const PARAM_FONT := 14
+const PARAM_ROW_GAP := 4.0
+const PARAM_ROW_HEIGHT := 28.0
+const PARAM_ROW_Y := [32.0, 72.0]
 const LABELS := {"MoveButton": "Bewegen", "TakeButton": "Nehmen", "HoldButton": "Halten", "FlankButton": "Flanke", "GoCommandMatrixButton": "GO", "TargetButton": "Ziel", "ClearTargetButton": "Leeren", "DeleteOrderButton": "Löschen", "SortCommandMatrixButton": "Ordnen"}
 const ICON_IDS := {"MoveButton": "move", "TakeButton": "take", "HoldButton": "defend", "FlankButton": "flank", "TargetButton": "order_target", "ClearTargetButton": "order_clear", "DeleteOrderButton": "order_delete", "SortCommandMatrixButton": "order_sort", "GoCommandMatrixButton": "order_go"}
 const CHARACTER_OVERLAY_Z := 64
@@ -153,7 +163,7 @@ static func configure(controller: Node, state: Dictionary = {}) -> void:
 		elif RULES.has(name):
 			var index := RULES.find(name)
 			_present_fire_rule(button, state)
-			_place(button, Rect2(Vector2(team.position + Vector2i(8 + index * 58, 94)), Vector2(52, 28)))
+			_place(button, _parameter_button_rect(layout, 1, index, RULES.size()))
 		elif bool(button.get_meta("drop_light_command_placeholder", false)):
 			var active_context := not button.disabled and not button.text.strip_edges().is_empty() and not button.get_signal_connection_list("pressed").is_empty()
 			button.visible = active_context
@@ -172,8 +182,8 @@ static func configure(controller: Node, state: Dictionary = {}) -> void:
 	var stance_panel := controller.get_node_or_null(INFO + "/TacticalStancePanel") as Control
 	if stance_panel != null:
 		stance_panel.clip_contents = false
-		var params_rect: Rect2i = layout.team_parameters
-		_place(stance_panel, Rect2(Vector2(params_rect.position) + Vector2(8, float(layout.action_inset + 30)), Vector2(336, 48)))
+		var stance_row := _parameter_button_rect(layout, 0, 0, 1)
+		_place(stance_panel, stance_row)
 		_refresh_stance_buttons(stance_panel)
 	var info_scroll := controller.get_node_or_null(BASE + "FireteamPanel/FireteamMargin/FireteamVBox/FireteamBodyRow/FireteamInfoScroll") as ScrollContainer
 	if info_scroll != null:
@@ -371,18 +381,49 @@ static func _present_primary_action(button: Button, state: Dictionary) -> void:
 
 
 static func _present_fire_rule(button: Button, state: Dictionary) -> void:
-	# Original nodes retain callback, gate, metadata and confirmed toggle state.
-	# The compact selector is their player-facing presentation.
-	if button.visible:
-		button.visible = false
+	# Teil 2: Die Originalknöpfe (Callback, Sperre, Metadaten) sind selbst die Knopfreihe.
+	# Hervorgehoben ist die bestätigte Regel aus dem Zustand (state.fire_rule), nicht ein eigener UI-Wert.
+	var should_show := not _is_station_peaceful(button)
+	if button.visible != should_show:
+		button.visible = should_show
 	var selected := String(button.get_meta("fire_rule", "")) == String(state.get("fire_rule", ""))
-	if _button_style_dirty(button, selected, 13):
-		THEME.style_command_button(button, "selected" if selected else "neutral")
-		button.self_modulate = Color.WHITE
-		button.add_theme_font_size_override("font_size", 13)
-		_remember_button_style(button, selected)
-	button.text = RULE_LABELS[String(button.name)]
+	_style_parameter_button(button, selected)
+	if button.text != RULE_LABELS[String(button.name)]:
+		button.text = RULE_LABELS[String(button.name)]
 	button.icon = null
+
+
+## Friedlicher Stationsbesuch: Nehmen ist dort ausgeblendet, Feuerregeln ebenso.
+static func _is_station_peaceful(rule_button: Button) -> bool:
+	var take := rule_button.get_parent().get_node_or_null("TakeButton") if rule_button.get_parent() != null else null
+	return take != null and bool(take.get_meta("a5_station_hidden", false))
+
+
+## Gleiches Aussehen für Haltungs- und Feuerknöpfe: aktive Wahl mit Auswahlrahmen, sonst neutral.
+static func _style_parameter_button(button: Button, selected: bool) -> void:
+	if _button_style_dirty(button, selected, PARAM_FONT):
+		THEME.style_command_button(button, "selected" if selected else "neutral")
+		# Schmale Innenränder, damit „Vorsichtig“ und „Antwort“ ungekürzt in die Reihe passen.
+		for state_name in ["normal", "hover", "pressed", "disabled", "focus", "hover_pressed"]:
+			var box := button.get_theme_stylebox(state_name)
+			if box != null:
+				var narrow := box.duplicate() as StyleBox
+				narrow.content_margin_left = 4
+				narrow.content_margin_right = 4
+				button.add_theme_stylebox_override(state_name, narrow)
+		button.self_modulate = Color.WHITE
+		button.add_theme_font_size_override("font_size", PARAM_FONT)
+		_remember_button_style(button, selected)
+	button.set_meta("a5_parameter_selected", selected)
+	button.clip_text = true
+	button.alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+
+static func _parameter_button_rect(layout: Dictionary, row: int, index: int, count: int) -> Rect2:
+	var params := Rect2(layout.team_parameters)
+	var width := (PARAM_ROW_WIDTH - PARAM_ROW_GAP * float(count - 1)) / float(count)
+	var y := float(layout.action_inset) + float(PARAM_ROW_Y[row])
+	return Rect2(params.position + Vector2(PARAM_ROW_X + float(index) * (width + PARAM_ROW_GAP), y), Vector2(width, PARAM_ROW_HEIGHT))
 
 
 static func _present_context_button(button: Button) -> void:
@@ -396,32 +437,37 @@ static func _present_context_button(button: Button) -> void:
 
 
 static func _refresh_stance_buttons(stance: Control) -> void:
-	# The legacy frame plus inner margin otherwise requires 56px even with the
-	# summary hidden. Keep one 8px frame inset around the 28px button row.
+	# Teil 2 (06.12.2026): dieselbe Knopfreihe wie die Feuerregel – ohne eigenen Rahmen, 28 px hoch,
+	# aktive Haltung mit Auswahlrahmen. Gewählt ist, was der Controller als bestätigte Haltung setzt (button_pressed).
+	if stance is PanelContainer and not (stance.get_theme_stylebox("panel") is StyleBoxEmpty):
+		stance.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	var margin := stance.get_node_or_null("MarginContainer") as MarginContainer
 	if margin != null:
-		for side in ["margin_top", "margin_bottom"]:
+		for side in ["margin_top", "margin_bottom", "margin_left", "margin_right"]:
 			if margin.get_theme_constant(side) != 0:
 				margin.add_theme_constant_override(side, 0)
-		margin.add_theme_constant_override("margin_left", 4)
-		margin.add_theme_constant_override("margin_right", 4)
+	var row := stance.get_node_or_null("MarginContainer/VBoxContainer/HBoxContainer") as HBoxContainer
+	if row != null and row.get_theme_constant("separation") != int(PARAM_ROW_GAP):
+		row.add_theme_constant_override("separation", int(PARAM_ROW_GAP))
 	var summary := stance.get_node_or_null("MarginContainer/VBoxContainer/SummaryLabel") as Label
 	if summary != null:
 		summary.visible = false
 		stance.tooltip_text = HUD_LANGUAGE.stance_tooltip(summary.tooltip_text)
 	var labels := {"Cautious": "Vorsichtig", "Normal": "Normal", "Aggressive": "Aggressiv"}
-	var height: int = int(stance.get_viewport().get_visible_rect().size.y)
-	var font_size: int = 16 if height >= 1260 else (14 if height >= 900 else 13)
 	for name in ["Cautious", "Normal", "Aggressive"]:
 		var button := stance.get_node_or_null("MarginContainer/VBoxContainer/HBoxContainer/%sButton" % name) as Button
 		if button != null:
 			if button.text != labels[name]:
 				button.text = labels[name]
 			button.set_meta("mission_selected_fireteam_stance_player_label", button.text)
-			if button.get_theme_font_size("font_size") != font_size:
-				button.add_theme_font_size_override("font_size", font_size)
+			_style_parameter_button(button, button.button_pressed)
+			# Kleines Zeichen (12 px), damit „Vorsichtig“ und „Aggressiv“ neben ihm ungekürzt passen.
+			if button.get_theme_constant("icon_max_width") != 12:
+				button.add_theme_constant_override("icon_max_width", 12)
+			if button.get_theme_constant("h_separation") != 2:
+				button.add_theme_constant_override("h_separation", 2)
 			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			button.custom_minimum_size = Vector2(0, 28 if height >= 1260 else (26 if height >= 900 else 24))
+			button.custom_minimum_size = Vector2(0, PARAM_ROW_HEIGHT)
 
 
 static func refresh(controller: Node, view_model: Dictionary) -> void:
@@ -665,10 +711,16 @@ static func _apply_station_mode(controller: Node, peaceful: bool) -> void:
 			button.visible = false
 		elif not peaceful and not button.visible:
 			button.visible = true
-	for path in [BASE + "FireteamPanel/A5FireRuleSelector", BASE + "FireteamPanel/A5FireRuleHeading"]:
-		var control := controller.get_node_or_null(path) as Control
+	var fire_controls: Array[Control] = [controller.get_node_or_null(BASE + "FireteamPanel/A5FireRuleHeading") as Control]
+	for name in RULES:
+		fire_controls.append(controller.get_node_or_null(GRID + "/" + name) as Control)
+	for control in fire_controls:
 		if control != null and control.visible == peaceful:
 			control.visible = not peaceful
+	# Teil 2: Die Auswahlliste ist durch die Knopfreihe ersetzt und bleibt immer verborgen.
+	var selector := controller.get_node_or_null(BASE + "FireteamPanel/A5FireRuleSelector") as Control
+	if selector != null and selector.visible:
+		selector.visible = false
 
 
 static func refresh_selected_stance(controller: Node) -> void:
@@ -748,18 +800,26 @@ static func _layout_selected_team_controls(controller: Node, team: PanelContaine
 	var summary := _ensure_label(team, "A5TeamSummary", font_size - 1)
 	summary.max_lines_visible = 1
 	_place(summary, Rect2(params.position + Vector2(8, inset), Vector2(336, 24)))
-	var fire_heading := _ensure_label(team, "A5FireRuleHeading", font_size - 1)
-	fire_heading.text = "Feuerregel"
+	# Teil 2: zwei gleich gebaute Zeilen „Haltung“ und „Feuer“ mit Kopfwort links und Knopfreihe rechts.
+	var stance_heading := _ensure_label(team, "A5StanceHeading", PARAM_FONT)
+	stance_heading.text = "Haltung"
+	stance_heading.max_lines_visible = 1
+	stance_heading.clip_text = true
+	stance_heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_place(stance_heading, Rect2(params.position + Vector2(8, inset + float(PARAM_ROW_Y[0])), Vector2(PARAM_LABEL_WIDTH, PARAM_ROW_HEIGHT)))
+	stance_heading.z_index = 12
+	var fire_heading := _ensure_label(team, "A5FireRuleHeading", PARAM_FONT)
+	fire_heading.text = "Feuer"
 	fire_heading.max_lines_visible = 1
 	fire_heading.clip_text = true
 	fire_heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var take := controller.get_node_or_null(GRID + "/TakeButton")
 	fire_heading.visible = take == null or not bool(take.get_meta("a5_station_hidden", false))
-	_place(fire_heading, Rect2(params.position + Vector2(8, inset + 82), Vector2(88, 28)))
+	_place(fire_heading, Rect2(params.position + Vector2(8, inset + float(PARAM_ROW_Y[1])), Vector2(PARAM_LABEL_WIDTH, PARAM_ROW_HEIGHT)))
 	fire_heading.z_index = 12
+	# Die frühere Auswahlliste bleibt als unsichtbarer Kompatibilitätsknoten (gleicher Callback-Weg), die Knopfreihe ersetzt sie.
 	var selector := team.get_node("A5FireRuleSelector") as OptionButton
-	selector.add_theme_font_size_override("font_size", font_size)
-	_place(selector, Rect2(params.position + Vector2(100, inset + 82), Vector2(244, 28)))
+	selector.visible = false
 	# O10 Runde 2: Kopfzeile von rechts als Zeichen-Knöpfe 28 x 24 mit Tooltip statt gequetschter Wörter:
 	# „Alle Trupps" (squad) | Details (details) | Funk (funk; Darstellung über MissionShellHud.style_funk_switch)
 	# | Paket F: Kamera zum Trupp (ziel).
@@ -940,6 +1000,8 @@ static func _refresh_fire_rule_selector(controller: Node, state: Dictionary) -> 
 	var selector := controller.get_node_or_null(BASE + "FireteamPanel/A5FireRuleSelector") as OptionButton
 	if selector == null:
 		return
+	if selector.visible:
+		selector.visible = false
 	var menu := selector.get_popup()
 	var any_enabled := false
 	for index in range(RULES.size()):
@@ -965,7 +1027,7 @@ static func _refresh_fire_rule_selector(controller: Node, state: Dictionary) -> 
 	var heading := controller.get_node_or_null(BASE + "FireteamPanel/A5FireRuleHeading") as Label
 	if heading != null:
 		var feedback := String(state.get("feedback", ""))
-		var status := "Feuerregel"
+		var status := "Feuer"
 		if feedback.begins_with("FIRE "):
 			if feedback.contains(" REQUEST"):
 				status = "Angefragt"
