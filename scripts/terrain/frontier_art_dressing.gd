@@ -19,18 +19,29 @@ func build_homebase_paths(layout: Dictionary, profile: RefCounted) -> void:
 	# collision is registered: ankle-sized gravel does not invent blockers.
 	_homebase_paths = true
 	var doors: Dictionary = {}
+	var outward: Dictionary = {}
 	var built: Dictionary = {}
 	for asset: Dictionary in layout.get("assets", []):
 		built[String(asset.id)] = bool(asset.get("built", true))
+	# Wege enden buendig am echten Eingang: bei ersetzten Gebaeuden am Eingang des neuen Modells (Schwellen-
+	# Aussenkante bzw. Rampenfuss, mit dem Modell verschoben und gedreht), sonst am alten Tuerfeld.
+	var entrances: Dictionary = preload("res://scripts/meta/structure_model_blocking.gd").entrances(layout)
 	for interior: Dictionary in layout.get("interiors", []):
-		if not built.get(String(interior.id), true): continue
+		var id: String = String(interior.id)
+		if not built.get(id, true): continue
+		if entrances.has(id):
+			doors[id] = Vector2(entrances[id].point)
+			outward[id] = Vector2(entrances[id].outward)
+			continue
 		var raw: Array = interior.get("door_grid", [])
 		if raw.size() != 2: continue
 		var plane: Vector3 = preload("res://scripts/meta/base_interior_navigation.gd").plane_at_grid(Vector2i(int(raw[0]), int(raw[1])))
-		doors[String(interior.id)] = Vector2(plane.x, plane.z + 0.18)
+		doors[id] = Vector2(plane.x, plane.z + 0.18)
+		outward[id] = Vector2(0, 1)
 	if not doors.has("habitat_cutaway_01") or not doors.has("freihafen_hall_01"): return
 	var habitat: Vector2 = doors.habitat_cutaway_01
 	var hall: Vector2 = doors.freihafen_hall_01
+	set_meta("homebase_path_doors", {"home_spine": habitat, "home_hall": hall})
 	var spine_z := maxf(habitat.y, hall.y) + 2.4
 	var built_pads: Array[Dictionary] = []
 	var spine_end := hall.x - 1.0
@@ -44,8 +55,8 @@ func build_homebase_paths(layout: Dictionary, profile: RefCounted) -> void:
 		spine_end = maxf(spine_end,front.x-1.0)
 	# The main lane leaves the real doorway and turns gradually into the
 	# frontage. Branches merge tangentially; no rectangular right-angle caps.
-	_path([habitat,habitat+Vector2(0,0.8),Vector2(habitat.x+0.2,spine_z-0.7),Vector2(habitat.x+1.0,spine_z-0.1),Vector2(habitat.x+2.0,spine_z),Vector2(spine_end-1.0,spine_z),Vector2(spine_end,spine_z)],1.10,true,"home_spine")
-	_path([hall,hall+Vector2(0,0.8),Vector2(hall.x-0.2,spine_z-0.7),Vector2(hall.x-1.0,spine_z),Vector2(hall.x-2.0,spine_z)],1.10,false,"home_hall")
+	_path([habitat,habitat+Vector2(outward.habitat_cutaway_01)*0.8,Vector2(habitat.x+0.2,spine_z-0.7),Vector2(habitat.x+1.0,spine_z-0.1),Vector2(habitat.x+2.0,spine_z),Vector2(spine_end-1.0,spine_z),Vector2(spine_end,spine_z)],1.10,true,"home_spine")
+	_path([hall,hall+Vector2(outward.freihafen_hall_01)*0.8,Vector2(hall.x-0.2,spine_z-0.7),Vector2(hall.x-1.0,spine_z),Vector2(hall.x-2.0,spine_z)],1.10,false,"home_hall")
 	for pad: Dictionary in built_pads:
 		var front: Vector2 = pad.front
 		_path([front,front+Vector2(0,-0.6),Vector2(front.x-0.2,spine_z+0.55),Vector2(front.x-1.0,spine_z),Vector2(front.x-2.0,spine_z)],1.10,false,"home_"+pad.id)

@@ -43,8 +43,15 @@ func run():
  body_shape.radius=.18;body_shape.height=.65;query.shape=body_shape
  var spawn=grid(layout.avatar_spawn_grid)
  var targets=[]
+ # Tuerziel: Feld vor dem echten Eingang des Gebaeudemodells (mit Drehung/Versatz), sonst das alte Tuerfeld.
+ var entrances:Dictionary=load("res://scripts/meta/structure_model_blocking.gd").entrances(layout)
  for room in layout.interiors:
-  targets.append({"id":room.id+"_door","grid":room.door_grid})
+  var door_grid=room.door_grid
+  if entrances.has(room.id):
+   var front:Vector2=Vector2(entrances[room.id].point)+Vector2(entrances[room.id].outward)*0.15
+   var row:=roundi(front.y*4.0/(sqrt(3.0)*0.5))
+   door_grid=[roundi(front.x*4.0-float(row)*0.5),row]
+  targets.append({"id":room.id+"_door","grid":door_grid})
   targets.append({"id":room.id+"_interior","grid":room.interior_grid})
  for group in ["terminals","beds","landing_pads"]:
   for item in layout[group]:targets.append(item)

@@ -32,10 +32,25 @@ Playtest der exe (Stand 0c4a4030f), Kampagnen-Heimatbasis:
 - Vorher-Nachher-Bilder 1920×1080 bei gleicher Kamera: Schlafraum nah, Basisübersicht.
 
 ## Betroffene Dateien
-Siehe Commit; Kern: `scripts/meta/explorable_homebase.gd`, `scripts/terrain/frontier_art_dressing.gd`, `data/visual/structure_model_overrides.json`, neuer Verifier unter `scripts/tests/`.
+- `scripts/meta/homebase_sleeper_pose.gd` (neu): Liegepose als eine Quelle für Basis, Verifier und Bildsonde. Pod-Betten: Fußdrehpunkt eine halbe Figurlänge vor der Matratzenmitte Richtung Fußende, Höhe = Matratzenoberkante + Abstand der Liegeseite aus den gestellten Knochen.
+- `scripts/meta/explorable_homebase.gd`: nutzt die Liegepose, misst die Figur einmal (`_sleeper_dims`).
+- `scripts/meta/structure_model_blocking.gd`: `entry_transform`, `model_point`, `entrances` (Türen aus `entrance_model` der Modelle) und Bettdaten aus dem Modell (`bed_model`, `bed_top_model`, `bed_head_yaw_model`).
+- `scripts/meta/structure_model_overrides.gd`: Platzierung über `entry_transform` (gleiche Rechnung wie Türen und Betten).
+- `scripts/terrain/frontier_art_dressing.gd`: Wege beginnen an den Modelltüren und laufen 0,8 m gerade nach außen.
+- `data/visual/structure_model_overrides.json`: Pod-Betten und -Tür, Lager 90° gedreht (Tor nach Süden), Tank quer zwischen den Pads, Frachtaufzug an die Ostkante von PAD 02 südlich der Rampe, Sperrrechtecke und Terminals nachgeführt.
+- Tests: `basis_schlaefer_wege_verifier.gd` (neu), `basis_schlaefer_wege_capture_probe.gd` (neu), `structure_model_overrides_verifier.gd` und `base_real_personnel_geometry_verifier.gd` (lesen Tore aus `entrances`).
 
 ## Lokale Prüfung
 Kriterien-Verifier `basis_schlaefer_wege_verifier`, Nachbarn `structure_model_overrides_verifier`, `base_real_personnel_geometry_verifier`.
 
+## Ergebnis
+- `basis_schlaefer_wege_verifier` 81/0; Gegenprobe auf dem alten Stand 67/8 (Kopf bei x 10,42 über Kopfteil und Wand, keine Modellbetten, Wege ohne Eingang).
+- `structure_model_overrides_verifier` 154/0 (vorher 154/0; Pad-Abstand 0,5 statt 1,0 m, Deck und Rampe getrennt geprüft).
+- `base_real_personnel_geometry_verifier`: vorbestehend rot, 323 Fehler vorher wie nachher, kein neuer, keiner weggefallen.
+- Bilder 1920×1080 bei gleicher Kamera (Schlafraum nah, Basisübersicht, Türen nah) im Notizordner der Sitzungsgruppe, `basis_schlaefer_wege/*_vorher.png` und `*_nachher.png`.
+
 ## Risiken / offene Punkte
-- Kein langer Spiel-Lauf; Wege-/Schlafbild im Playtest der exe bestätigen.
+- Kein langer Spiel-Lauf; Schlaf- und Wegebild im Playtest der exe bestätigen (Entscheidung beim Nutzer).
+- Ob die Schläfer mit Gesicht nach oben oder unten liegen, ist nicht geprüft (Liegeseite unverändert).
+- Altpfad ohne Hex-Container (`base_capacity_layout.gd`): Wohncontainer-Kopien übernehmen weiter die Pod-Betten des alten Habitats; dort gilt die neue Pose nicht geprüft.
+- `base_real_personnel_geometry_verifier` bleibt vorbestehend rot (323).

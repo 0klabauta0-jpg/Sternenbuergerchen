@@ -202,9 +202,24 @@ func _build_personnel_visuals(stage: Node3D) -> void:
 		var marker := Node3D.new()
 		stage.add_child(marker)
 		marker.add_child(label)
-		_person_visuals[id] = {"model": visual, "marker": marker, "label": label, "player": player, "idle": idle, "walk": walk, "previous": Vector2.INF, "moving": false, "figure": is_figure}
+		_person_visuals[id] = {"model": visual, "marker": marker, "label": label, "player": player, "idle": idle, "walk": walk, "previous": Vector2.INF, "moving": false, "figure": is_figure, "dims": {}}
 	if _person_visuals.has(_selected_person_id):
 		_model = _person_visuals[_selected_person_id].model
+
+
+## Liegemasse der Figur (Laenge, Liegeseite) einmal aus der gestellten Figur messen und merken; bis die Animation
+## angelaufen ist (Skelett sonst noch in T-Haltung), gelten die Standardmasse.
+func _sleeper_dims(entry: Dictionary) -> Dictionary:
+	var dims: Dictionary = entry.get("dims", {})
+	if not dims.is_empty():
+		return dims
+	var player: AnimationPlayer = entry.get("player")
+	if player == null or player.current_animation_position > 0.0:
+		dims = SLEEPER_POSE.figure_dims(entry.model)
+		if not dims.is_empty():
+			entry["dims"] = dims
+			return dims
+	return SLEEPER_POSE.DEFAULT_FIGURE_DIMS
 
 
 func _person_armor_id(id: String) -> String:
@@ -228,6 +243,7 @@ func _swap_person_figure(id: String, armor_id: String) -> void:
 	old.get_parent().remove_child(old)
 	old.queue_free()
 	entry["model"] = fresh
+	entry["dims"] = {}
 	entry["player"] = FIGURE_BUILDER.figure_player(fresh)
 	entry["idle"] = String(fresh.get_meta("figure_idle_clip", ""))
 	entry["walk"] = String(fresh.get_meta("figure_walk_clip", ""))
@@ -743,7 +759,7 @@ func _update_personnel_visuals() -> void:
 		if status == "sleeping":
 			for bed: Dictionary in _layout.get("beds", []):
 				if String(bed.id) == String(person.get("bed_id", "")) and bed.has("sleep_plane"):
-					sleep_pose = SLEEPER_POSE.pose(bed)
+					sleep_pose = SLEEPER_POSE.pose(bed, _sleeper_dims(entry))
 					position_3d = sleep_pose.position
 		var previous: Vector2 = entry.previous
 		var moving: bool = previous.is_finite() and actor.position.distance_squared_to(previous) > 0.00001

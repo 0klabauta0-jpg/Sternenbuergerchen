@@ -78,7 +78,10 @@ func _run() -> void:
 			continue
 		var figure: Node3D = FIGURE_BUILDER.build_figure("light" if count == 0 else "medium", true)
 		stage.add_child(figure)
-		var pose: Dictionary = SLEEPER_POSE.pose(bed)
+		await _frames(4)
+		# Wie im Spiel: Liegemasse aus der gestellten Figur, sobald die Animation laeuft.
+		var dims: Dictionary = SLEEPER_POSE.figure_dims(figure)
+		var pose: Dictionary = SLEEPER_POSE.pose(bed, dims if not dims.is_empty() else SLEEPER_POSE.DEFAULT_FIGURE_DIMS)
 		figure.position = pose.position
 		figure.rotation = pose.rotation
 		count += 1

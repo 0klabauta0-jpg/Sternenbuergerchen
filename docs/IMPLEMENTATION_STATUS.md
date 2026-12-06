@@ -12904,3 +12904,11 @@ Task `docs/tasks/HAUPTMENUE_LESBARKEIT_GEFECHT_FELD_2026_12_05.md`, Zweig `claud
 - Prüfer: `personnel_preview_start_figures_verifier` 14/0 (neu; vorher 5/4 ohne Texturen, echte Basis einer neuen Kampagne, Anja Voss und Tomas Ibarra), `personnel_body_preview_feet_verifier` 276/0. Bildbeleg 1280×720 vorher und nachher mit `personnel_preview_capture_probe.gd`. Die Rückfall-Silhouette ist nur strukturell geprüft.
 - Offen: Weitere ausgelagerte, ungetrackte Texturen fehlen im pck (`Assets/Trip/…` rund 1800, `Assets/paket01` 35, `Assets/curated` 29, `art/figuren_test_20261128` 1). Ob sie im Spiel gebraucht werden, ist nicht geprüft. Task: `docs/tasks/AUSRUESTUNG_FIGUR_VORSCHAU_2026_12_06.md`.
 - Zusatz (06.12.2026): Die Eckwinkel am Hinweisziel (z. B. Fach „Primär“, „Hier per Drag and Drop ausrüsten“) blenden einmal in 0,3 s ein und stehen danach still. Der Hinweispfeil zeichnet im Eckmodus nach dem Einblenden nicht mehr jedes Bild neu. `UiSelectionCorners.appear_once()` gilt für Leisteneinträge als Hinweisziel. Prüfer: `hint_corners_calm_verifier` 13/0 (neu), `campaign_hint_arrow_component_verifier` 89/0, `campaign_hint_arrows_toggle_verifier` 57/0. Das Blinken aus dem Playtest ließ sich im frischen Kampagnenstand nicht nachstellen. Bitte im Playtest bestätigen. Kein Bildbeleg (Standbild sieht gleich aus).
+
+## Heimatbasis: Schläfer, Wege, Lager/Tank/Aufzug (06.12.2026)
+- Schläfer im Pod liegen mit dem Kopf am Kissen statt in Kopfteil und Wand: Liegepose aus Bett- und Figurmaßen (`scripts/meta/homebase_sleeper_pose.gd`), Bettdaten aus dem Modell.
+- Wege beginnen an den Modelltüren (`entrance_model` in `data/visual/structure_model_overrides.json`, gelesen über `StructureModelBlocking.entrances`).
+- Lager/Werkstatt um 90° gedreht (Tor nach Süden), Tankstation quer zwischen den Pads, Frachtaufzug an die Ostkante von PAD 02; Sperrflächen und Terminals nachgeführt.
+- Prüfer: `basis_schlaefer_wege_verifier` 81/0 (alter Stand 67/8), `structure_model_overrides_verifier` 154/0, `base_real_personnel_geometry_verifier` vorbestehend 323 Fehler, kein neuer.
+- Offen für den Playtest: Bild in der exe, Altpfad ohne Hex-Container. Task: `docs/tasks/BASIS_SCHLAEFER_WEGE_2026_12_06.md`.
+

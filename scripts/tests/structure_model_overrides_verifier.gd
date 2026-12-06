@@ -3,6 +3,7 @@ extends SceneTree
 ## Kopflos, rechnend, echte Kampagnen-Heimatbasis. Es wird nur gelesen und der Schalter umgelegt.
 const OVERRIDES := preload("res://scripts/meta/structure_model_overrides.gd")
 const BASE_NAV := preload("res://scripts/meta/base_interior_navigation.gd")
+const BLOCKING := preload("res://scripts/meta/structure_model_blocking.gd")
 const TOLERANCE: float = 0.5
 var passed := 0
 var failed := 0
@@ -29,6 +30,10 @@ func _bounds(node: Node) -> AABB:
 		result = a if first else result.merge(a)
 		first = false
 	return result
+
+
+func _bounds_of_mesh(mesh: MeshInstance3D) -> AABB:
+	return mesh.global_transform * mesh.get_aabb()
 
 
 func _rect_xz(box: AABB) -> Rect2:
@@ -314,17 +319,27 @@ func _check_closed_replace(base: Control, layout: Dictionary, entry: Dictionary,
 		_check(not rect.grow(0.5).has_point(Vector2(pl0.x, pl0.z)), "%s: Benutzen-Stelle %s (%.2f / %.2f) bleibt frei, mindestens 0,5 m vom Rahmen" % [id, String(tid0), pl0.x, pl0.z])
 		_check(tile0 != null and bool(tile0.walkable) and bool(nav_graph.call("is_grid_open", cell0)), "%s: Benutzen-Stelle %s begehbar und offen" % [id, String(tid0)])
 		_check(not Array(nav_graph.call("find_world_path", from_world0, terrain.call("grid_to_world", cell0))).is_empty(), "%s: %s vom Startpunkt erreichbar" % [id, String(tid0)])
-	# Landepads und Anflug (Pad um 1,0 m vergroessert) bleiben frei.
+	# Landepads und Anflug (Pad um 0,5 vergroessert) bleiben frei. Task BASIS_SCHLAEFER_WEGE_2026_12_06: Tankstation und
+	# Frachtaufzug sollen naeher ans Pad (vorher 1,0); Rampe und Schiffsflaeche prueft basis_schlaefer_wege_verifier.
 	for pad in layout.get("landing_pads", []):
 		var pp: Array = Dictionary(pad).get("plane", [0, 0])
 		var ps: Array = Dictionary(pad).get("size", [8.0, 6.0])
-		var pad_rect := Rect2(float(pp[0]) - float(ps[0]) * 0.5, float(pp[1]) - float(ps[1]) * 0.5, float(ps[0]), float(ps[1])).grow(1.0)
-		_check(not rect.intersects(pad_rect), "%s: Rahmen liegt nicht auf %s samt 1 m Rand (Anflug frei)" % [id, String(Dictionary(pad).get("id", ""))])
+		var pad_rect := Rect2(float(pp[0]) - float(ps[0]) * 0.5, float(pp[1]) - float(ps[1]) * 0.5, float(ps[0]), float(ps[1])).grow(0.5)
+		_check(not rect.intersects(pad_rect), "%s: Rahmen liegt nicht auf %s samt 0,5 Rand (Anflug frei)" % [id, String(Dictionary(pad).get("id", ""))])
 	if not entry.has("gate_side"):
 		return
-	# Torseite: laut Eintrag (gate_side) Westseite = -x; Terminals davor, Streifen davor frei.
-	var gate: Array = entry.get("gate_world", [])
-	_check(gate.size() == 2 and String(entry.get("gate_side", "")) == "west" and absf(float(gate[0]) - rect.position.x) <= 0.2 and float(gate[1]) > rect.position.y and float(gate[1]) < rect.end.y, "%s: Tor liegt an der Westkante des Rahmens (gate_world %s)" % [id, str(gate)])
+	# Torseite aus dem Eingang des Modells (entrance_model, mit Drehung und Versatz): Tor an der Rahmenkante zur
+	# Torseite (gate_side), Terminals davor, Streifen davor frei.
+	var entrance: Dictionary = BLOCKING.entrances(layout).get(old_id, {})
+	var outward: Vector2 = entrance.get("outward", Vector2.ZERO)
+	var gate_point: Vector2 = entrance.get("point", Vector2.INF)
+	var expected_out: Vector2 = {"west": Vector2.LEFT, "east": Vector2.RIGHT, "north": Vector2.UP, "south": Vector2.DOWN}.get(String(entry.get("gate_side", "")), Vector2.ZERO)
+	var edge_gap: float = INF
+	if gate_point != Vector2.INF:
+		edge_gap = minf(minf(absf(gate_point.x - rect.position.x), absf(gate_point.x - rect.end.x)), minf(absf(gate_point.y - rect.position.y), absf(gate_point.y - rect.end.y)))
+	_check(gate_point != Vector2.INF and outward.distance_to(expected_out) < 0.01 and edge_gap <= 0.2, "%s: Tor liegt an der %s-Kante des Rahmens (Eingang %s, nach draussen %s)" % [id, String(entry.get("gate_side", "")), str(gate_point), str(outward)])
+	var gate: Array = [gate_point.x, gate_point.y]
+	var lateral := Vector2(-outward.y, outward.x)
 	var spots: Array = []
 	var from_world: Vector2 = _spawn_world(base, layout)
 	for tid in entry.get("outside_terminals", []):
@@ -338,16 +353,17 @@ func _check_closed_replace(base: Control, layout: Dictionary, entry: Dictionary,
 		var spot := Vector2(pl.x, pl.z)
 		spots.append(spot)
 		_check(not rect.grow(0.3).has_point(spot), "%s: Benutzen-Stelle %s (%.2f / %.2f) liegt ausserhalb des Grundrisses (mit 0,3 m Rand)" % [id, String(tid), spot.x, spot.y])
-		_check(spot.x < rect.position.x and absf(spot.y - float(gate[1])) <= 2.0, "%s: Benutzen-Stelle %s liegt an der Torseite, hoechstens 2 m neben dem Tor" % [id, String(tid)])
-		# Streifen zwischen Benutzen-Stelle und Tor: begehbar und offen.
+		var to_spot: Vector2 = spot - Vector2(float(gate[0]), float(gate[1]))
+		_check(to_spot.dot(outward) > 0.0 and absf(to_spot.dot(lateral)) <= 2.0, "%s: Benutzen-Stelle %s liegt an der Torseite, hoechstens 2 m neben dem Tor" % [id, String(tid)])
+		# Streifen zwischen Benutzen-Stelle und Torseite des Rahmens: begehbar und offen.
 		var strip_ok := true
-		var wx := spot.x
-		while wx <= rect.position.x - 0.4:  # die Karte endet beim alten Hallenrand etwa 0,3 m vor dem neuen Rahmen
-			var c3: Vector2i = _plane_to_grid(Vector2(wx, spot.y))
+		var walk := to_spot.dot(outward)
+		while walk >= 0.4:
+			var c3: Vector2i = _plane_to_grid(spot - outward * (to_spot.dot(outward) - walk))
 			var t3: Variant = terrain.call("get_tile_at_grid", c3)
 			if t3 == null or not bool(t3.walkable) or not bool(nav_graph.call("is_grid_open", c3)):
 				strip_ok = false
-			wx += 0.1
+			walk -= 0.1
 		_check(strip_ok, "%s: Streifen von %s bis zum Tor ist frei" % [id, String(tid)])
 		var path: Array = nav_graph.call("find_world_path", from_world, terrain.call("grid_to_world", cell2))
 		_check(not path.is_empty(), "%s: %s vom Startpunkt erreichbar (Weg %d Punkte)" % [id, String(tid), path.size()])
@@ -557,7 +573,11 @@ func _run() -> void:
 		for other_name in ["homebase_pad_01", "homebase_pad_02", "HomebaseBuiltPaths", "AuthoredServiceDrone"]:
 			var other: Node = stage.get_node_or_null(other_name)
 			if other != null:
-				_check(not rect.intersects(_rect_xz(_bounds(other))), "ueberdeckt nicht %s: %s" % [other_name, id])
+				# Je Teil (Deck, Rampe, Wege), nicht die Gesamthuelle: die Pad-Rampe sitzt nur mittig an der Ostkante.
+				var touched := false
+				for part in other.find_children("*", "MeshInstance3D", true, false):
+					touched = touched or rect.intersects(_rect_xz(_bounds_of_mesh(part as MeshInstance3D)))
+				_check(not touched, "ueberdeckt nicht %s: %s" % [other_name, id])
 		_check(absf(box.position.y) <= 0.1, "Unterkante auf Bodenhoehe (+-0,1 m): %s (%.3f)" % [id, box.position.y])
 		for old_id in old_boxes:
 			_check(not _rect_xz(box).intersects(_rect_xz(old_boxes[old_id])), "ueberdeckt kein Bestandsgebaeude: %s gegen %s" % [id, old_id])

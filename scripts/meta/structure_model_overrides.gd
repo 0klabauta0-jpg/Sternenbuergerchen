@@ -6,6 +6,7 @@ const CONFIG_PATH: String = "res://data/visual/structure_model_overrides.json"
 const BASE_NAV := preload("res://scripts/meta/base_interior_navigation.gd")
 const GROUP_NAME: String = "StructureModelOverrides"
 const DUST: GDScript = preload("res://scripts/terrain/frontier_model_dust.gd")
+const BLOCKING := preload("res://scripts/meta/structure_model_blocking.gd")
 
 var _enabled: bool = true
 var _config: Dictionary = {}
@@ -103,8 +104,9 @@ func build(layout: Dictionary, asset_nodes: Dictionary = {}) -> void:
 			push_warning("Neue Gebaeudemodelle: Modell laedt nicht: %s" % String(entry.get("model", "")))
 			continue
 		var is_replace: bool = String(entry.get("mode", "additional")) == "replace"
-		var center: Vector2 = asset_plane(layout, String(entry.get("replaces", ""))) if is_replace else site_center(layout, String(entry.get("site", "")))
-		if center == Vector2.INF:
+		# Eine Platzierungsrechnung fuer Modell, Eingaenge (Wege) und Betten (Schlaefer).
+		var placement: Transform3D = BLOCKING.entry_transform(layout, entry)
+		if not placement.origin.is_finite():
 			continue
 		var visual := scene.instantiate() as Node3D
 		if visual == null:
@@ -112,10 +114,7 @@ func build(layout: Dictionary, asset_nodes: Dictionary = {}) -> void:
 		var holder := Node3D.new()
 		holder.name = String(entry.get("id", "model"))
 		holder.set_meta("structure_model_id", holder.name)
-		var offset: Array = entry.get("offset", [0, 0, 0])
-		holder.position = Vector3(center.x + float(offset[0]), float(offset[1]), center.y + float(offset[2]))
-		holder.rotation.y = deg_to_rad(float(entry.get("rotation_y_deg", 0.0)))
-		holder.scale = Vector3.ONE * float(entry.get("scale", 1.0))
+		holder.transform = placement
 		holder.add_child(visual)
 		add_child(holder)
 		if dust_on:

@@ -32,6 +32,11 @@
 			"partition_door_y_model": [-0.07, 0.04],
 			"bed_model": [[-0.34, 0.085], [-0.34, -0.095]],
 			"bed_top_model": 0.114,
+			"bed_ids": ["habitat_bed_01", "habitat_bed_02"],
+			"bed_head_yaw_model": 1.5707963267949,
+			"bed_note": "Schlaefer (Task BASIS_SCHLAEFER_WEGE_2026_12_06): bed_model = Matratzenmitte je Bett (Reihenfolge wie bed_ids), bed_top_model = Matratzenoberkante, bed_head_yaw_model = Richtung zum Kopfende im Modellrahmen (pi/2: Kopf zur Westwand, -x). StructureModelBlocking setzt daraus beim Laden sleep_plane, surface_y, rotation_y und visual_kind pod_bed der Layout-Betten; die Liegepose (homebase_sleeper_pose.gd) legt die Figur auf den Ruecken, mittig, Kopf am Kissen. Gemessen am Modell: Kopfteil innen x 10,53, Kissen bis 10,72, Matratze 0,38 hoch bis x 11,33, Bettbreite z 4,94 bis 5,42 und 5,74 bis 6,22.",
+			"entrance_model": [0.008, -0.44],
+			"entrance_note": "Eingang fuer die Wege: Aussenkante der untersten Stufe vor der Tuer, Tuermitte (Modellrahmen; Welt 12,49 / 7,53). Richtung nach draussen entrance_outward_model, Vorgabe [0, -1] (Blender -y = vorn).",
 			"container_template_note": "Die Wohncontainer sind Kopien des ALTEN Habitats (Modell, Waende, Betten). Ihre Bettvorlage bleibt deshalb die Lage der zwei Betten im alten Habitat, nicht die Betten im Pod.",
 			"container_template_beds": [
 				{"grid": [32, 28], "id": "habitat_bed_01", "rest_plane": [11.125, 4.825], "room_id": "habitat_cutaway_01", "rotation_y": -1.5707963267949, "sleep_plane": [11.125, 5.35], "sleep_y": 0.61, "surface_y": 0.4763},
@@ -67,14 +72,16 @@
 			"role": "Lager/Werkstatt (ersetzt die Halle; Herstellen/Crafting laeuft ueber das Werkstatt-Terminal)",
 			"scale": 0.338,
 			"door_height_model": 2.1,
-			"rotation_y_deg": -90.0,
-			"offset": [0.0, 0.0, 0.0],
-			"gate_side": "west",
-			"gate_world": [24.8, 6.4],
+			"rotation_y_deg": 0.0,
+			"offset": [0.0, 0.0, -0.6],
+			"rotation_note": "Task BASIS_SCHLAEFER_WEGE_2026_12_06: um 90 Grad gedreht (vorher -90, Tor nach Westen). Das Tor zeigt jetzt nach Sueden zum Platz und zu den Landepads; 0,6 nach Norden versetzt, damit zwischen Tor und Hauptweg Platz fuer den Zugang bleibt.",
+			"gate_side": "south",
+			"entrance_model": [0.645, -8.0],
+			"entrance_note": "Eingang fuer die Wege: Fuss der Torrampe, Tormitte (Modellrahmen). Wandert mit Drehung und Versatz; Rampe 0,80 breit, am Modell gemessen; bei -90 Grad lag er bei 24,80 / 6,28, jetzt bei 27,72 / 8,17.",
 			"outside_terminals": ["team", "workshop", "mission"],
-			"block_note": "Geschlossenes Modell (Tor zu, Dach drauf), bleibt so. Grundriss 5,4 x 2,74 m um die Hallenmitte (27,5 / 6,06) fuer Figuren gesperrt; das Tor liegt an der Westkante und zeigt zum Platz.",
+			"block_note": "Geschlossenes Modell (Tor zu, Dach drauf), bleibt so. Grundriss 2,73 x 5,41 m (gedreht) um 27,5 / 5,46 samt 5 cm Rand fuer Figuren gesperrt (der Rand faengt die Feldrasterung an den Kanten ab); das Tor liegt an der Suedkante und zeigt zum Platz und zu den Landepads. Terminals team, Werkstatt und mission stehen davor (z 8,88).",
 			"block_rects": [
-				[24.8, 4.69, 5.4, 2.74]
+				[26.083, 2.708, 2.834, 5.508]
 			]
 		},
 		{
@@ -88,12 +95,13 @@
 			"scale": 2.0612,
 			"real_height_range": [4.5, 5.5],
 			"scale_note": "Rohmass 1,00 x 0,60 x 0,82 (Blender-Einheiten). Gewaehlt 5,0 m Tankhoehe (Bjoern 01.12.2026: vorher 3,0 m zu klein): 0,8208 * 6,0917 m je Einheit = 5,0 m; Spielfaktor = 6,0917 * 0,338 = 2,0612. Wirkt 6,09 x 3,64 x 5,0 m. Grosser Bodentank fuer Schiffsbetankung am Flugdeck.",
-			"rotation_y_deg": 0.0,
-			"offset": [0.0, 0.0, -1.24],
+			"rotation_y_deg": 90.0,
+			"offset": [0.8, 0.0, 1.366],
+			"placement_note": "Task BASIS_SCHLAEFER_WEGE_2026_12_06: naeher ans Landepad. Steht jetzt quer (90 Grad) in der Luecke zwischen PAD 01 und PAD 02 (Mitte 27,5 / 13,49), je 0,83 Abstand zu beiden Padkanten und 0,62 zur Rampe von PAD 01 (z ab 15,14). Abstand zu Pads und Schiffsflaeche prueft basis_schlaefer_wege_verifier (mindestens 0,5).",
 			"offset_note": "1,24 nach Norden (z-) gegenueber der alten Zapfstelle (vorher 0,97 bei 3,0 m Tankhoehe), damit der groessere Rahmen weiter mindestens 1 vom Rand der Landepads (z 12,59) entfernt bleibt.",
 			"keep_free_terminals": ["refuel"],
 			"block_rects": [
-				[25.6167, 10.2103, 2.1667, 1.3335]
+				[26.8333, 12.4071, 1.3335, 2.1667]
 			]
 		},
 		{
@@ -108,16 +116,17 @@
 			"real_height_range": [1.2, 2.5],
 			"scale_note": "Rohmass der GLB (x breit, y hoch, z tief) 5,71 x 2,26 x 8,00 (die facts.json nennt dieselben Teile um den Faktor 8 kleiner). Gewaehlt: Plattform 6,0 m tief (8,0 Einheiten = 6,0 m, also 0,75 m je Einheit), damit 4,3 m breit und 1,7 m hoch (Gelaender, Steuerpult). Spielfaktor = 0,75 * 0,338 = 0,2538.",
 			"rotation_y_deg": 0.0,
-			"offset": [0.0, 0.0, 0.0],
+			"offset": [-0.75, 0.0, -1.45],
+			"placement_note": "Task BASIS_SCHLAEFER_WEGE_2026_12_06: naeher ans Landepad. Steht jetzt 0,5 neben der Ostkante von PAD 02, suedlich der Pad-Rampe (z bis 16,04), Rahmen x 37,5 bis 39,0, z 16,6 bis 18,6.",
 			"block_rects": [
-				[38.25, 18.0, 1.52, 2.10]
+				[37.5, 16.55, 1.52, 2.10]
 			]
 		}
 	],
 	"terminal_note": "Lage der Terminals als Ueberlagerung beim Laden (statt in der 27-MB-Karte). plane = Benutzen-Stelle in Ebenenmetern (wird auf das naechste Feld gerundet). new=true legt den Eintrag an.",
 	"terminal_overrides": [
-		{"id": "team", "plane": [24.1, 5.1]},
-		{"id": "workshop", "plane": [24.1, 6.3], "title": "Werkstatt", "new": true},
-		{"id": "mission", "plane": [24.1, 7.5]}
+		{"id": "team", "plane": [25.875, 8.877]},
+		{"id": "workshop", "plane": [26.875, 8.877], "title": "Werkstatt", "new": true},
+		{"id": "mission", "plane": [28.875, 8.877]}
 	]
 }
