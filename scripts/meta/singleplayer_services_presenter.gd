@@ -656,9 +656,12 @@ const WORKSHOP_RENDERS: Dictionary = {
 	"ammo_rifle": "res://Assets/curated/versorgung_kit_20261124/icon_magazine.png",
 	"ammo_rail": "res://Assets/curated/versorgung_kit_20261124/icon_magazine.png",
 	"ammo_rocket": "res://Assets/curated/versorgung_kit_20261124/icon_magazine.png",
+	# Vorlaeufig: Pistolenbild (Render aus waffe_kompakt_01.glb, der Pistole der Figuren), bis Werkzeuge eigene Modelle haben.
+	"mining_tool": "res://art/waffen_tripo_20261128/icon_waffe_kompakt.png",
+	"salvage_tool": "res://art/waffen_tripo_20261128/icon_waffe_kompakt.png",
 }
 ## Werkstatt-Eintraege ohne 3D-Modell: sie zeigen ausdruecklich das Strichzeichen als Platzhalter, bis ein Modell da ist.
-const WORKSHOP_RENDER_PLACEHOLDERS: Array[String] = ["mining_tool", "salvage_tool", "backpack_recycling", "workshop_research",
+const WORKSHOP_RENDER_PLACEHOLDERS: Array[String] = ["backpack_recycling", "workshop_research",
 	"research_industry", "research_recycling"]
 
 

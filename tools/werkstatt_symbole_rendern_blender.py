@@ -10,6 +10,8 @@ ONLY = argv[2] if len(argv) > 2 else ""
 # id, Modell, Ausschnitt (Anteil der Hoehe von oben; 1.0 = ganz), Azimut, Elevation
 JOBS = [
     ("waffe_gewehr", "art/waffen_tripo_20261128/waffe_gewehr_01.glb", 1.0, 28.0, 18.0),
+    # Vorlaeufig (06.12.2026): Pistolenbild auch fuer Hand-Mining-Tool und Bergungswerkzeug, bis es eigene Modelle gibt.
+    ("waffe_kompakt", "art/waffen_tripo_20261128/waffe_kompakt_01.glb", 1.0, 28.0, 18.0),
     ("ruestung_light", "art/figuren_soldat_20261128/soldat_light_01.glb", 0.46, 32.0, 12.0),
     ("ruestung_medium", "art/figuren_soldat_20261128/soldat_medium_01.glb", 0.46, 32.0, 12.0),
     ("ruestung_heavy", "art/figuren_soldat_20261128/soldat_heavy_01.glb", 0.46, 32.0, 12.0),
