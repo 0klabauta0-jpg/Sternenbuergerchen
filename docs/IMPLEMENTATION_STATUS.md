@@ -12928,3 +12928,7 @@ Task `docs/tasks/HAUPTMENUE_LESBARKEIT_GEFECHT_FELD_2026_12_05.md`, Zweig `claud
 - Vor der Pilotenrettung zeigt das Bauen-Fenster keine gesperrte Karte „Zweites Landepad“ und keinen Missionsnamen mehr; nach der Rettung erscheint die Karte wie bisher.
 - Prüfer: `build_window_no_story_spoiler_verifier` 4/0 (vorher 2/2), `base_management_access_verifier` 29/0 (Erwartung auf neue Regel umgestellt). Task: `docs/tasks/BAUEN_KEIN_STORY_VORGRIFF_2026_12_06.md`.
 
+
+## Prüfer: Hinweis ruhig bei offenem Fenster (06.12.2026)
+- Neuer `hint_arrow_no_flicker_verifier` für die Playtest-Meldung zum Flackern in Leute und Material und im Flugdeck. Mit der Werkstatt-Lösung (unterdrückter Zeiger behält sein Ziel) ergibt er 5/0 und 0 Wechsel in 3 s; ohne sie waren es 59 bzw. 54. `hint_corners_calm_verifier` 13/0. Task: `docs/tasks/HINWEIS_FLACKERN_FENSTER_2026_12_06.md`.
+- Offen: Sichtprüfung in der exe.
