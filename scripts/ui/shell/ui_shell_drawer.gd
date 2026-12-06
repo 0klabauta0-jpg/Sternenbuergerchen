@@ -32,6 +32,11 @@ const KIND_FLOATING: String = "floating"
 const DEVICE_PAD_SIDE: int = 10
 const DEVICE_PAD_BOTTOM: int = 14
 const DEVICE_CLOSE: int = UiTokens.H_COMPACT
+## UI-Baukasten (UI_BAUKASTEN_2026_12_06): Streifenfenster mit diesen Kennungen tragen die Panzerplatte (Pilot: Werkstatt).
+## Weitere Fenster folgen erst nach Freigabe. Innenabstaende und Groessen bleiben gleich (UiKit uebernimmt die Content-Margins).
+const KIT_PILOT_IDS: PackedStringArray = ["workshop"]
+## Lämpchen im Kopf des Pilotfensters: Geraet an (gruen), Bereitschaft (ocker), dritte Leuchte aus. Reine Anzeige, kein Spielzustand.
+const KIT_LAMPS: Array = ["gruen", "ocker", "aus"]
 
 ## false = Streifen liegt links (neben der Leiste), true = rechts.
 var dock_right: bool = false
@@ -242,6 +247,7 @@ func _open(kind: String, id: String, content: Control, width: int, title: String
 	_title_label.text = title
 	_device_title.text = title
 	_take_content(content)
+	_apply_kit()
 	var panel: PanelContainer = active_panel()
 	_apply_geometry()
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -343,11 +349,26 @@ func _take_content(content: Control) -> void:
 	_current_holder().add_child(content)
 
 
+## Kit an- oder ablegen: nur Streifenfenster mit Pilotkennung. Einmal beim Oeffnen, nicht pro Frame.
+func _apply_kit() -> void:
+	var on: bool = _kind == KIND_STRIP and KIT_PILOT_IDS.has(_id)
+	_panel.set_meta(UiKit.META_ROLE, "window")
+	_title_label.set_meta(UiKit.META_ROLE, "title")
+	UiKit.apply(_panel, on)
+	var head: HBoxContainer = _close_button.get_parent() as HBoxContainer
+	if on:
+		UiKit.add_lamps(head, _close_button, KIT_LAMPS)
+	else:
+		UiKit.remove_lamps(head)
+
+
 func _release_content() -> void:
 	var content: Control = _content
 	_content = null
 	if content == null or not is_instance_valid(content):
 		return
+	# Inhalt geht ohne Kit zurueck (er kann anderswo im Bestandsstil gezeigt werden).
+	UiKit.apply(content, false)
 	if content.get_parent() != null:
 		content.get_parent().remove_child(content)
 	for key: String in _origin_layout.keys():

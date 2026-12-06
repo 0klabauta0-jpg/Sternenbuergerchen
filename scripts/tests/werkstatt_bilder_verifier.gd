@@ -103,7 +103,9 @@ func _run() -> void:
 				_check(float(stats.clear) > 0.15, "%s: durchsichtiger Grund wie die Lager-Symbole (%.2f)" % [title, float(stats.clear)])
 		else:
 			placeholder_ids.append(id)
-			_check(picture.modulate == UiTokens.TERMINAL_TEXT, "%s: Platzhalter als ruhiges Strichzeichen in TERMINAL_TEXT" % title)
+			# UI_BAUKASTEN_2026_12_06: im Panzerplatte-Pilot ist die ruhige Farbe die gedaempfte Kitschrift statt Terminalgruen.
+			var calm: Color = Color(UiKit.TEXT_MUTED, UiTokens.TERMINAL_TEXT.a) if UiKit.is_active(picture) else UiTokens.TERMINAL_TEXT
+			_check(picture.modulate == calm, "%s: Platzhalter als ruhiges Strichzeichen (TERMINAL_TEXT, im Kit gedaempfte Kitschrift)" % title)
 	_check(seen >= 10, "Werkstatt-Eintraege gefunden (%d)" % seen)
 	for id: String in ["assault_rifle", "light_armor", "medium_armor"]:
 		_check(rendered.has(id), "Renderbild vorhanden fuer %s" % id)

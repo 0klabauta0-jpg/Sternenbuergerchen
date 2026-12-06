@@ -717,6 +717,8 @@ func _sync_selection() -> void:
 		for key: String in _campaign_buttons:
 			var styled: Dictionary = _campaign_buttons[key]
 			TERMINAL.style_card(styled.card, card_section and key == _selected_key, card_section and not (styled.button as Button).disabled)
+		# UI-Baukasten: im Pilotfenster die neu gesetzten Kartenstile wieder in Panzerplatte kleiden (nur bei Stilwechsel).
+		UiKit.refresh_if_active(_cards)
 	# Gesperrte Karten: Schloss-Zeichen an der Karte; haben alle gesperrten denselben Grund, steht er einmal oben.
 	var reasons: Dictionary = {}
 	var locked_count: int = 0

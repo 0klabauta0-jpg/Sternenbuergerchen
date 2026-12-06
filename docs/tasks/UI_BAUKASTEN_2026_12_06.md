@@ -23,14 +23,25 @@ Es gibt Farben (`UiTokens`) und Stilhelfer (`TacticalUITheme`, `UiShellStyle`), 
 `STILGUIDE.md` (Palette), `docs/dev/graphics_reference_revision_contract.md` (Bildstatus), `docs/dev/ui_native_design_contract.md` (`TacticalUITheme` als einzige Theme-Quelle, Fokus/Auswahl/Hover getrennt), `scripts/ui/ui_tokens.gd`, `scripts/ui/tactical_ui_theme.gd`, `scripts/ui/shell/ui_terminal_panel.gd`.
 
 ## Akzeptanzkriterien
-- Nutzer hat eine Tafel gewählt (Stand: offen).
+- Nutzer hat eine Tafel gewählt: **A · Panzerplatte** (06.12.2026, nach zweiter Runde mit Rahmenband, Lämpchen und Einsatz-HUD-Ausschnitt).
 - Theme lädt ohne Fehler; jedes Bauteil hat seine StyleBoxen für alle genannten Zustände.
 - Pilotfenster sieht im nativen Bild wie die gewählte Tafel aus; Mindestgrößen und Rects der Pilotcontrols sind vorher/nachher gleich.
 - Fokus, Auswahl, Hover und gesperrt bleiben unterscheidbar.
 - Assets mit `.import` in git.
 
-## Betroffene Dateien (geplant)
-`Assets/curated/ui_baukasten/*.svg(.import)`, `Assets/curated/ui_baukasten/sternen_ui_theme.tres`, `scripts/ui/tactical_ui_theme.gd`, Pilot: `scripts/ui/shell/ui_terminal_panel.gd` bzw. das Werkstatt-Fenster, neuer Verifier unter `scripts/tests/`.
+## Umsetzung (Panzerplatte)
+- Formen: 24 SVGs unter `Assets/curated/ui_kit/panzerplatte/` mit `.import`, erzeugt von `quelle/make_svgs.py`. Fensterrahmen 160×160 mit Kopfband 54 px, Seiten 10 px, unten 12 px, Eckplatten mit Schrauben, Ockermarke im linken Seitenband (frei von der Titelschrift), Lüftungsschlitze; 9-Slice-Randfelder 34/60/34/34. Leuchten ohne SVG-Filter (halbtransparente Fläche dahinter).
+- Theme: `UiKit.build_theme()` (`scripts/ui/kit/ui_kit.gd`) ist die Quelle, `scripts/tools/build_ui_kit_theme.gd` speichert `panzerplatte_theme.tres`. Zugriff über `TacticalUITheme.get_kit_theme()`.
+- Bestandsfenster setzen Overrides, die ein Theme nicht überschreibt. `UiKit.apply(root, an)` tauscht sie einmalig gegen die Kit-Fassungen, merkt sich die Originale und übernimmt deren Innenabstände; `apply(root, false)` stellt sie wieder her. Rollen aus Meta (`window`, `title`, `screen`) oder Knotentyp und Originalstil (Karte gewählt/wählbar/gesperrt aus der Randbreite, Hauptaktion aus der Ockerfläche).
+- Lämpchen: eigene `Panel`-Knoten mit Variation `KitLampGruen/Ocker/Cyan/Aus` in einer Fassung `KitLampSlot`; `UiKit.set_lamp()` schaltet. Im Pilot reine Anzeige (Gerät an, Bereitschaft, aus), kein Spielzustand.
+- Pilot: `UiShellDrawer.KIT_PILOT_IDS = ["workshop"]`; beim Öffnen `_apply_kit()`, beim Zurückgeben des Inhalts wird abgelegt. Der Presenter ruft nach einem Kartenstilwechsel `UiKit.refresh_if_active(_cards)` (eine Zeile).
+- Zustandsbesitz unverändert: Kit liest nur vorhandene Stile, keine Commands, keine Rects, keine Sichtbarkeit.
+
+## Betroffene Dateien
+`Assets/curated/ui_kit/panzerplatte/*` (SVG, `.import`, Theme, Quelle), `scripts/ui/kit/ui_kit.gd`, `scripts/tools/build_ui_kit_theme.gd`, `scripts/ui/tactical_ui_theme.gd` (Zugriff), `scripts/ui/shell/ui_shell_drawer.gd` (Pilothaken), `scripts/meta/singleplayer_services_presenter.gd` (eine Zeile), `scripts/tests/ui_kit_panzerplatte_verifier.gd`, `scripts/tests/ui_kit_vorher_nachher_capture_probe.gd` (Bildbeleg).
+
+## Nebenbefund
+`Assets/curated/ui_icons/*.svg` liegen ohne `.import` in git. Laut Projektregel fehlen solche Assets in der exe. Nicht in diesem Task geändert; als eigener Prüfauftrag vorgemerkt.
 
 ## Lokale Prüfung
 Verifier headless; Vorher/Nachher-Bild nicht headless bei 1920×1080.
@@ -39,4 +50,4 @@ Verifier headless; Vorher/Nachher-Bild nicht headless bei 1920×1080.
 - 9-Slice mit Eckschnitt: Schnittgröße muss im Randfeld liegen, sonst verzerrt der Schnitt bei kleinen Knöpfen.
 - Variante B (Glas) braucht für Unschärfe einen Shader-Durchgang pro Fenster.
 - Bis alle Fenster umgestellt sind, stehen alter und neuer Stil nebeneinander.
-- Abstimmung Knopfrahmen/Icon-Satz mit der Sitzung „Befehlsleiste: Tooltips, Knöpfe, Icon-Satz“.
+- Abstimmung mit der Sitzung „Befehlsleiste“ (Notiz `ABSTIMMUNG_BEFEHLSLEISTE.md` im Dirigenten-Notizordner): Befehlskacheln 64 px (52 in der kleinen Stufe) mit Icon 18–19 px, Knopfreihen 28 px mit Icon 12 px, Anflugkarte 30×26. Icons bleiben Strich-SVG 24×24 aus `UiShellIcons` (Strich 1,6, weiß, per `modulate` gefärbt) und passen damit zum Kit. Deren `_style_tile` und `_style_parameter_button` wandern erst mit der Freigabe des Einsatz-HUDs in den Baukasten; bis dahin unverändert.

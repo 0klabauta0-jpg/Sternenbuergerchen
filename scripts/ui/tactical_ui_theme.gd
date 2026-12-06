@@ -150,6 +150,12 @@ static func get_theme() -> Theme:
 	return _native_theme
 
 
+## UI-Baukasten „Panzerplatte“ (UI_BAUKASTEN_2026_12_06): Rahmen, Knoepfe, Felder und Lämpchen als 9-Slice-Theme.
+## Vorerst nur im Pilotfenster (Werkstatt) aktiv, siehe UiShellDrawer.KIT_PILOT_IDS und UiKit.apply.
+static func get_kit_theme() -> Theme:
+	return UiKit.get_theme()
+
+
 static func apply_screen(root: Control) -> void:
 	if root != null and root.theme != get_theme():
 		root.theme = get_theme()

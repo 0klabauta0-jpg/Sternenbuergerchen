@@ -96,3 +96,10 @@ Native Strukturchecks prüfen Controls, Quadrate, Positionen, Erreichbarkeit und
 - Rückmeldungen abgelehnter Befehle stehen sichtbar dort, wo gehandelt wird (bei „Gewähltes Schiff“), auch nach abgelehntem Ziehen, nicht in einem zugeklappten Bereich.
 - Sperrt eine Aktion ihren eigenen Knopf (z. B. „Als Führung festlegen“, „Aus der Gruppe nehmen“), geht der Fokus auf die Karte des betroffenen Schiffs (sonst auf den Reiter seiner Gruppe). Fokus wird über die echte Kennung (Meta) wiederhergestellt, nicht über den bereinigten Knotennamen; ein Neuaufbau nimmt Textfeldern den Fokus nicht.
 - Globale Tasten eines Bildschirms (z. B. Enter = vorgemerkten Kurs starten auf der Sternkarte) greifen nur, wenn kein anderes Control den Tastaturfokus hat; jedes fokussierte Control verarbeitet Enter selbst.
+
+## UI-Baukasten „Panzerplatte“ (06.12.2026)
+- Nutzerwahl nach zwei Mustertafel-Runden: Variante A, gebaute Stahlplatte (Metallrahmen mit Fase und Schrauben, erhabene Knöpfe, vertiefte Felder, Lämpchen als eigene Knoten). Task: `docs/tasks/UI_BAUKASTEN_2026_12_06.md`.
+- Einzige Quelle: `UiKit.build_theme()`, gespeichert als `Assets/curated/ui_kit/panzerplatte/panzerplatte_theme.tres`, Zugriff über `TacticalUITheme.get_kit_theme()`. Rahmen sind 9-Slice-SVGs mit `.import`.
+- Umstellen eines Bestandsfensters ändert weder Innenabstände noch Mindestgrößen noch Zustandsbesitz: `UiKit.apply` übernimmt die Content-Margins der bisherigen Stile und lässt sich vollständig ablegen. Fokus, Auswahl (Ockerrand), Hover und gesperrt bleiben unterscheidbar.
+- Lämpchen zeigen nur, was ein Owner liefert; ohne Zustandsquelle sind sie Gerätezier (an/bereit/aus) und täuschen keinen Spielzustand vor.
+- Stand: nur die Werkstatt (Pilot). Weitere Fenster und das Einsatz-HUD folgen nach Freigabe schrittweise; die Befehlsleiste übernimmt nur den Stil.
