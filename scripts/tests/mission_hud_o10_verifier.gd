@@ -125,8 +125,8 @@ func _check_mission(window_size: Vector2i, deep: bool) -> void:
 		keys_ordered = keys_ordered and tile.get_global_rect().position.x > previous_x
 		previous_x = tile.get_global_rect().position.x
 	_check(keys_ordered, p + "Kacheln nach Tasten geordnet (1, 2, 3, 4, G)")
-	var sort_box := (grid.get_node("SortCommandMatrixButton") as Button).get_theme_stylebox("normal") as StyleBoxFlat
-	_check(sort_box != null and sort_box.border_color != UiTokens.AMBER, p + "Ordnen im normalen Kachelstil (kein heller Sonderrand)")
+	var sort_style := (grid.get_node("SortCommandMatrixButton") as Button).get_theme_stylebox("normal")
+	_check(_no_amber_edge(sort_style, "knopf_normal.svg"), p + "Ordnen im normalen Kachelstil (kein heller Sonderrand)")
 	for name in A5.FIRST + A5.SECOND:
 		if not A5.KEY_ACTIONS.has(name):
 			var button := grid.get_node_or_null(NodePath(String(name))) as Button
@@ -143,8 +143,7 @@ func _check_mission(window_size: Vector2i, deep: bool) -> void:
 	await _frames(10)
 	await create_timer(0.3).timeout
 	# Runde 5: an der Truppkarte nur eine Amber-Ebene je Bedeutung – Kartenrand und Knopf „Alle" ohne Amber.
-	var card_box := (team as PanelContainer).get_theme_stylebox("panel") as StyleBoxFlat
-	_check(card_box != null and card_box.border_color != UiTokens.AMBER, p + "Truppkarte ohne Amber-Kartenrahmen (nur Eckwinkel)")
+	_check(_no_amber_edge((team as PanelContainer).get_theme_stylebox("panel"), "hud_karte.svg"), p + "Truppkarte ohne Amber-Kartenrahmen (nur Eckwinkel)")
 	var all_button := scene.get_node_or_null(TEAM_PATH + "/FireteamMargin/FireteamVBox/FireteamHeaderRow/AllFireteamsButton") as Button
 	if all_button != null:
 		for state in ["normal", "pressed"]:
@@ -449,3 +448,11 @@ func _check(passed: bool, message: String) -> void:
 	_checks += 1
 	if not passed:
 		_failed.append(message)
+
+
+## Bestandsstil: Rand nicht Amber. UI-Baukasten (UiKitHud): die neutrale Kitplatte plate_file (ohne Ockerkante).
+func _no_amber_edge(box: StyleBox, plate_file: String) -> bool:
+	if box is StyleBoxFlat:
+		return (box as StyleBoxFlat).border_color != UiTokens.AMBER
+	var plate := box as StyleBoxTexture
+	return plate != null and plate.texture != null and plate.texture.resource_path.get_file() == plate_file

@@ -130,11 +130,14 @@ static func configure(controller: Node, state: Dictionary = {}) -> void:
 			style.border_width_top = 1
 			style.border_width_right = 1
 			style.corner_radius_top_right = UiTokens.RADIUS
-			band_panel.add_theme_stylebox_override("panel", style)
+			band_panel.set_meta("a5_band_style", style)
 			band_root.add_child(band_panel)
 			band_root.move_child(band_panel, 0)
 		# O10 Runde 3: Die Fläche des Bandes ist nur so breit wie sein Inhalt (Befehle, Ziel/Auftrag, Trupp-Einstellungen);
 		# rechts daneben bleibt die Karte frei. Der Knoten BottomDock behält seine volle Lage (Vertrag, Prüfer).
+		# UI-Baukasten Panzerplatte: Metallkante oben/rechts statt Linie (UiKitHud), sonst der Bestandsstil.
+		var band_style: StyleBox = band_panel.get_meta("a5_band_style", null) as StyleBox
+		band_panel.add_theme_stylebox_override("panel", UiKitHud.band_box(band_style))
 		var params_rect: Rect2i = layout.team_parameters
 		var surface := Rect2(band)
 		surface.size.x = minf(surface.size.x, float(params_rect.end.x + UiTokens.SPACE_16) - surface.position.x)
@@ -453,6 +456,7 @@ static func _style_parameter_button(button: Button, selected: bool) -> void:
 				narrow.content_margin_left = 4
 				narrow.content_margin_right = 4
 				button.add_theme_stylebox_override(state_name, narrow)
+		UiKitHud.restyle_button(button, "selected" if selected else "button")
 		button.self_modulate = Color.WHITE
 		button.add_theme_font_size_override("font_size", PARAM_FONT)
 		_remember_button_style(button, selected)
@@ -1300,6 +1304,8 @@ static func _style_tile(button: Button, selected: bool, primary: bool, font_size
 		button.add_theme_color_override("icon_disabled_color", UiTokens.TEXT_MUTED)
 	button.add_theme_font_override("font", UiTokens.font_heading(UiTokens.WEIGHT_SEMIBOLD))
 	button.add_theme_font_size_override("font_size", font_size)
+	# UI-Baukasten Panzerplatte: Metall-/Ockerplatten mit denselben Innenabstaenden.
+	UiKitHud.restyle_button(button, "primary" if primary else ("selected" if selected else "button"))
 
 
 ## Text der ersten Taste einer Eingabe-Aktion (InputMap), z. B. „1", „G", „Entf"; leer ohne Taste.
@@ -1452,4 +1458,4 @@ static func _style_plan_mode_switch(go: Button) -> void:
 static func _style_team_card(team: PanelContainer) -> void:
 	if not team.has_meta("o5d_card_style"):
 		team.set_meta("o5d_card_style", STYLE.tile_box(UiTokens.SURFACE_1, UiTokens.LINE, 1, Vector4(8, 8, 8, 8)))
-	team.add_theme_stylebox_override("panel", team.get_meta("o5d_card_style"))
+	team.add_theme_stylebox_override("panel", UiKitHud.card_box(team.get_meta("o5d_card_style"), true))

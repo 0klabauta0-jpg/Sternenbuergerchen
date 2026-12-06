@@ -20,8 +20,11 @@ class Probe extends "res://scripts/tests/mission_tactical_sandbox_controller.gd"
 	func presentation(button: Button) -> Dictionary:
 		var styles := {}
 		for state in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
-			var box := button.get_theme_stylebox(state) as StyleBoxFlat
-			styles[state] = {"resource": box, "fill": box.bg_color, "border": box.border_color, "margin": Vector4(box.content_margin_left, box.content_margin_top, box.content_margin_right, box.content_margin_bottom), "width": box.border_width_left, "radius": box.corner_radius_top_left}
+			# UI-Baukasten Paket 3: Kacheln koennen Kitplatten (StyleBoxTexture) tragen; dann zaehlt die Plattendatei statt Fuellung/Rand.
+			var box := button.get_theme_stylebox(state)
+			var flat := box as StyleBoxFlat
+			var plate := box as StyleBoxTexture
+			styles[state] = {"resource": box, "fill": flat.bg_color if flat != null else (plate.texture.resource_path if plate != null and plate.texture != null else ""), "border": flat.border_color if flat != null else Color.TRANSPARENT, "margin": Vector4(box.get_margin(SIDE_LEFT), box.get_margin(SIDE_TOP), box.get_margin(SIDE_RIGHT), box.get_margin(SIDE_BOTTOM)) if box != null else Vector4.ZERO, "width": flat.border_width_left if flat != null else 0, "radius": flat.corner_radius_top_left if flat != null else 0}
 		var colors := {}
 		for key in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 			colors[key] = button.get_theme_color(key)

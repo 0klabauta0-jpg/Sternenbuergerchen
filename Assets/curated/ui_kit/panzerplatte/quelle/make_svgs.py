@@ -155,4 +155,28 @@ write("tooltip.svg", svg(48, 48, f'<polygon points="{cut(0, 0, 48, 48, tl=6, br=
 # ---------- Trennlinie: 32 x 4 Rille ----------
 write("trennlinie.svg", svg(32, 4, '<rect y="1" width="32" height="1.5" fill="#05080a"/>'
                                    f'<rect y="2.5" width="32" height="1" fill="{HL}" fill-opacity=".16"/>'))
+
+# ---------- Einsatz-HUD (Stufe 2): Truppkarten, gewaehlte Kachel, Band ----------
+# Truppkarte 64 x 64: Metallrand 6 px mit Fasenlicht, Schnitt oben links und unten rechts 10, vertiefte Innenflaeche.
+def hud_card(extra=""):
+    return (f'<polygon points="{cut(.5, .5, 63, 63, tl=10, br=10)}" fill="url(#metal)" stroke="{DK}"/>'
+            f'<polyline points="1.5,52 1.5,10.5 10.5,1.5 62,1.5" fill="none" stroke="{HL}" stroke-opacity=".38"/>'
+            f'<polyline points="62.5,12 62.5,53.5 53.5,62.5 2,62.5" fill="none" stroke="#000" stroke-opacity=".45"/>'
+            f'<polygon points="{cut(6, 6, 52, 52, tl=6, br=6)}" fill="#172024"/>'
+            f'<polyline points="6,52 6,12 12,6 58,6" fill="none" stroke="#05080a" stroke-width="1.6"/>' + extra)
+write("hud_karte.svg", svg(64, 64, hud_card(), ("metal",)))
+# Keine gewaehlte Kartenfassung: Die Auswahl zeigen die Amber-Eckwinkel (O10 Runde 5).
+# Gewaehlte Kachel/Reihe: Metallplatte mit Ockerrand (ohne LED, damit Kachelzeichen frei bleiben).
+write("knopf_gewaehlt.svg", svg(BW, BH, plate(BW, BH, "btnH", "#f0e4cd", ".5") +
+                                f'<polygon points="{cut(1.5, 1.5, BW - 3, BH - 3, tl=4.5, br=4.5)}" fill="none" stroke="{OK}" stroke-width="2"/>', ("btnH",)))
+# Band unten 96 x 96: dunkle Flaeche, oben und rechts 10 px Metallkante (kraeftig gegen die Karte), Schnitt oben rechts 14,
+# Schrauben in der Kante.
+band = (f'<polygon points="0,0 82,0 96,14 96,96 0,96" fill="url(#metal)"/>'
+        f'<rect x="0" y="10" width="86" height="86" fill="#111719"/>'
+        f'<line x1="0" y1="1" x2="82.5" y2="1" stroke="{HL}" stroke-opacity=".6"/>'
+        f'<line x1="0" y1="10.5" x2="86" y2="10.5" stroke="#000" stroke-opacity=".7"/>'
+        f'<line x1="85.5" y1="10" x2="85.5" y2="96" stroke="#000" stroke-opacity=".7"/>'
+        f'<line x1="95.5" y1="14" x2="95.5" y2="96" stroke="{HL}" stroke-opacity=".3"/>'
+        + screw(12, 5, 2) + screw(74, 5, 2) + screw(91, 26, 2))
+write("band.svg", svg(96, 96, band, ("metal",)))
 print("ok", len(os.listdir(OUT)))

@@ -13320,3 +13320,18 @@ Task: `docs/tasks/UI_BAUKASTEN_2026_12_06.md`.
 - Prüfer: `skirmish_points_dialog_hoehe_verifier` 6/0 (neu; ohne Fix 5/1), `ui_kit_dialoge_verifier` 46/0. Bildbeleg mit `ui_kit_dialoge_capture_probe` (1920×1080).
 
 Task: `docs/tasks/UI_BAUKASTEN_2026_12_06.md` (Nebenbefund Paket 2b).
+
+## UI-Baukasten Paket 3a: Einsatz-HUD in der Panzerplatte, Theme und Rahmen (06.12.2026)
+
+- Die HUD-Stilquelle fragt `UiKitHud`. Das gilt für die Befehlskacheln, die Haltungs- und Feuerknöpfe, die Truppkarten und das Band unten. Die Aktualisierungspfade bleiben unverändert; daran arbeitet die Einsatzkarte-Sitzung.
+- Gewählte Haltung, Feuerart und Kachel zeigen die Ockerkante auch im Umschaltzustand pressed. Die Hauptkachel ist eine Ockerplatte. Das Band hat eine 10-px-Metallkante. Die Truppkarten tragen einen neutralen Metallrand, die Auswahl zeigen weiter nur die Amber-Eckwinkel (O10 Runde 5).
+- Lagen und Größen bleiben gleich. Die Stilobjekte sind zwischengespeichert, wiederholte `_update_ui` bauen sie nicht neu.
+- Prüfer:
+  - neu: `ui_kit_hud_verifier` 11/0 (mit `UI_KIT_HUD=0` 4/7)
+  - kitfähig gemacht: `mission_hud_o10_verifier` grün, `reference_polish_r3_20261106_command_style_owner_verifier` grün und jetzt ohne die 180 Skriptfehler
+  - grün: `hud_architecture_20261106_native_style`, `hud_architecture_20261106_style`, `befehlsleiste_knopfreihen` 28/0, `runtime_hitches_r4_20261107_command_projection`, `usability_e346` 16/0, `hud_spitzen_einsatz` 8/0
+  - Vorbestehend rot, mit und ohne Kit gleich: `ui_a5_native_hud`, `ui_a5_reference_groups` und `task_180_mission_drop_light_fixed_hud_layout` 77/21. Sie scheitern an alten Layoutverträgen (52-px-Kacheln und andere).
+- Bildbeleg: `ui_kit_hud_capture_probe` (1920×1080).
+- Noch nicht im Kit: der Knopf „Plan“, die Symbolknöpfe der Truppkarte und der Knopf „Aufsitzen“. Sie haben eigene Stilwege und kämen in Teil 3b.
+
+Task: `docs/tasks/UI_BAUKASTEN_2026_12_06.md`.

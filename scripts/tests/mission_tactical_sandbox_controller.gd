@@ -6071,7 +6071,8 @@ func _apply_native_a5_fireteam_card(card: Control, fireteam_id: String, units: A
 	# O5d: Truppkarte im Rahmenstil (Tafel SURFACE_1, Rand LINE, leichter Schatten); Auswahl = amberfarbene Eckwinkel.
 	if not card.has_meta("o5d_card_style"):
 		card.set_meta("o5d_card_style", TACTICAL_UI_THEME_SCRIPT.new_shadow_box(UiTokens.SURFACE_1, UiTokens.LINE, 1, Vector4.ZERO, UiTokens.RADIUS, 8, 2, 0.35))
-	TACTICAL_UI_THEME_SCRIPT._override_stylebox(card, "panel", card.get_meta("o5d_card_style"))
+	# UI-Baukasten Panzerplatte: Metallrand (gewaehlt mit Ockerlinie), Innenabstaende vom Bestandsstil.
+	TACTICAL_UI_THEME_SCRIPT._override_stylebox(card, "panel", UiKitHud.card_box(card.get_meta("o5d_card_style"), selected))
 	var corners := card.get_node_or_null("SelectionCorners")
 	if selected and corners == null:
 		UiSelectionCorners.new().configure(10, 2, 3).attach(card)
