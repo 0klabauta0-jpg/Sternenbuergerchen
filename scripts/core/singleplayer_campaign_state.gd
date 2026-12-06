@@ -224,6 +224,12 @@ func _side_cooldown_left(job: Dictionary) -> int:
 		return maxi(0, int(job.get("cooldown_until", 0)) - _home_landings)
 	return 0
 
+## R9 (06.12.2026): Szenario-Kennung des gewaehlten Zielorts ("" bei Heimatbasis/ohne Ort); billig, ohne Snapshot-Kopie.
+func selected_location_scenario_id() -> String:
+	if _selected_location_id.is_empty() or _selected_location_id == "homebase" or not _locations.has(_selected_location_id):
+		return ""
+	return String(Dictionary(_locations[_selected_location_id]).get("scenario_file_path", "")).get_file().get_basename()
+
 func get_campaign_snapshot() -> Dictionary:
 	var accepted: Array = []
 	for id in _jobs:

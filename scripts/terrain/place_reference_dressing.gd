@@ -120,7 +120,8 @@ static func build(parent: Node3D, presentation: Dictionary) -> Dictionary:
 		_register_prop_roofs(root, roof_holder, spec, prop, index)
 		blockers.append(mesh_bounds(prop,root))
 		if String(spec.get("asset", "")) == "sat_wreck" or not site_id.is_empty():
-			load("res://scripts/terrain/wreck_smoke.gd").attach_to(prop, root, "grey")
+			# Playtest 06.12.2026 (Punkt 14): ueber dem Satellitenwrack eine hohe Rauchsaeule, damit man das Ziel ohne Dauerbeschriftung von weit findet.
+			load("res://scripts/terrain/wreck_smoke.gd").attach_to(prop, root, "column" if String(spec.get("asset", "")) == "sat_wreck" else "grey")
 	for spec: Dictionary in Array(presentation.get("pads",[])):
 		var pad: Node3D=PAD.new(); root.add_child(pad)
 		var center: Array=spec.get("center",[0,0]); var size: Array=spec.get("size",[5,4])

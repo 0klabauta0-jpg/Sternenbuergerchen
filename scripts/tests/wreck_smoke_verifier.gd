@@ -15,9 +15,9 @@ func _count(node: Node, wanted: String) -> int:
 	_find(node, wanted, found)
 	return found.size()
 ## Smoke must sit between 60 % and 100 % of the model's height range (below the top, inside the upper part); prints measured values.
-func _exit_ok(holder: Node3D, label: String) -> bool:
+func _exit_ok(holder: Node3D, label: String, smoke_name: String = "WreckSmoke_grey") -> bool:
 	var found: Array = []
-	_find(holder, "WreckSmoke_grey", found)
+	_find(holder, smoke_name, found)
 	if found.size() != 1: return false
 	var smoke: Node3D = found[0]
 	var parent: Node3D = smoke.get_parent()
@@ -112,8 +112,9 @@ func _run() -> void:
 	for round in 2:
 		var stage := Node3D.new(); root.add_child(stage)
 		var built: Dictionary = load("res://scripts/terrain/place_reference_dressing.gd").build(stage, presentation)
-		check(_count(built.root, "WreckSmoke_grey") == 1, "satellite dressing has exactly one smoke, build %d" % (round + 1))
-		check(_exit_ok(built.root, "satellite"), "satellite smoke exits at model top, build %d" % (round + 1))
+		# Playtest 06.12.2026 (Punkt 14): am Satelliten die hohe Rauchsaeule "column" statt der kleinen Wolke.
+		check(_count(built.root, "WreckSmoke_column") == 1 and _count(built.root, "WreckSmoke_grey") == 0, "satellite dressing has exactly one smoke column, build %d" % (round + 1))
+		check(_exit_ok(built.root, "satellite", "WreckSmoke_column"), "satellite smoke exits at model top, build %d" % (round + 1))
 		stage.free()
 	await process_frame
 	print("WRECK_SMOKE passed=", passed, " failed=", failed)

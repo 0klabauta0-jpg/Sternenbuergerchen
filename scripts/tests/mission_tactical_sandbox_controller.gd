@@ -15854,14 +15854,31 @@ func _is_retreat_armed(craft_id: String) -> bool:
 
 
 ## Beschriftung und Hinweis des Rueckflug-Knopfs der Schiffskarte; scharf geschaltet fragt er nach dem Rueckzug.
+## Playtest 06.12.2026 (Punkt 13): Gibt der Abflug nichts auf (Ziel erfuellt, nur noch der Rueckkehr-Schritt offen, Besuch ohne Auftrag,
+## fremdes Schiff), heisst der Knopf "Abheben"; "Rückzug" bleibt, wenn offene Auftragsschritte zurueckblieben oder ausserhalb des Einzelspielers.
 func _dropship_return_button_text(craft_id: String, default_text: String) -> String:
-	return "Rückzug?" if _is_retreat_armed(craft_id) else default_text
+	if _is_retreat_armed(craft_id):
+		return "Rückzug?"
+	return default_text if _dropship_return_is_retreat(craft_id) else "Abheben"
 
 
 func _dropship_return_button_tooltip(craft_id: String, default_text: String) -> String:
 	if not _is_retreat_armed(craft_id):
+		if not _dropship_return_is_retreat(craft_id):
+			return "Abheben: das Schiff verlässt den Ort. Pilot und Besatzung müssen an Bord sein. Der Auftrag bleibt erfüllt."
 		return default_text
 	return "%s Zum Abfliegen erneut drücken." % _departure.get_retreat_text(craft_id)
+
+
+## Waere ein Abflug dieses Schiffs jetzt ein Rueckzug (offene Auftragsschritte bleiben zurueck)? Dieselbe Regel wie die Rueckfrage
+## (_confirm_campaign_retreat_press); liest nur. Ohne Einzelspieler-Identitaet (Gefecht/Mehrspieler) endet der Einsatz per Evakuierung: Rueckzug.
+func _dropship_return_is_retreat(craft_id: String) -> bool:
+	if get_parent() == null or not get_parent().has_meta("singleplayer_mission_identity"):
+		return true
+	if not CAMPAIGN_RETURN_PROMPT_SCRIPT.is_job_craft(Dictionary(get_parent().get_meta("singleplayer_mission_identity", {})), craft_id):
+		return false
+	var summary: Dictionary = _campaign_open_step_summary()
+	return not Array(summary.get("open_names", [])).is_empty() and Dictionary(summary.get("return_binding", {})).is_empty()
 
 
 ## Welche Auftragsschritte des laufenden Kampagnenauftrags sind noch offen? open_names: Anzeigenamen der offenen Schritte.

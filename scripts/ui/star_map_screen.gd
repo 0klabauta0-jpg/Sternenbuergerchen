@@ -1590,25 +1590,43 @@ func _start_pending() -> void:
 
 ## Usability M1 (A4): Hebt das Schiff von einem Ort ohne offenen Auftrag ab (Ort/Anflug -> Orbit), ist der Kurs zur Heimatbasis
 ## vorgemerkt (nur Vorschau, wie ein Doppelklick auf die Heimatbasis; Esc verwirft ihn).
+## Playtest 06.12.2026 (Punkt 13): Wartet ein Auftrag aufs Hochladen (Daten an Bord), ist stattdessen der Kurs nach Polisa vorgemerkt.
 func _maybe_preview_home_course(previous_phase: String, phase: String, travel: Dictionary, campaign: Dictionary) -> void:
-	if not home_course_wanted(previous_phase, phase, travel, campaign, _pending_jump.is_empty()):
+	var target := auto_course_location(previous_phase, phase, travel, campaign, _pending_jump.is_empty())
+	if target.is_empty():
 		return
-	_on_location_activated("homebase")
+	_on_location_activated(target)
 	_auto_home_course = not _pending_jump.is_empty()
 
 
-## Reine Regel fuer den Heimkurs (pruefbar ohne Bildschirm).
+## Reine Regel fuer den Heimkurs (pruefbar ohne Bildschirm): steht nach dem Abheben ein Kurs (Heimatbasis oder Polisa)?
 static func home_course_wanted(previous_phase: String, phase: String, travel: Dictionary, campaign: Dictionary, no_pending_course: bool) -> bool:
+	return not auto_course_location(previous_phase, phase, travel, campaign, no_pending_course).is_empty()
+
+
+## Ziel des vorgemerkten Kurses nach dem Abheben: "polisa", wenn ein Auftrag aufs Hochladen wartet (pending_upload) und das Schiff
+## nicht schon im Polisa-Orbit ist; sonst "homebase"; "" ohne Kurs (offener Auftrag am Ort, kein Abheben, Spielerkurs steht).
+static func auto_course_location(previous_phase: String, phase: String, travel: Dictionary, campaign: Dictionary, no_pending_course: bool) -> String:
 	if phase != "orbit" or not previous_phase in ["surface", "approach"] or not no_pending_course:
-		return false
+		return ""
 	var selected := String(campaign.get("selected_location_id", ""))
 	if selected.is_empty() or selected == "homebase":
-		return false
+		return ""
+	var upload_waiting := false
 	for job: Variant in Dictionary(campaign.get("jobs", {})).values():
-		if job is Dictionary and String((job as Dictionary).get("location_id", "")) == selected and String((job as Dictionary).get("status", "")) in ["accepted", "active"]:
-			return false
-	var home_orbit := String(Dictionary(travel.get("location_orbits", {})).get("homebase", ""))
-	return not home_orbit.is_empty() and home_orbit != String(travel.get("orbit_id", ""))
+		if not job is Dictionary:
+			continue
+		var status := String((job as Dictionary).get("status", ""))
+		if String((job as Dictionary).get("location_id", "")) == selected and status in ["accepted", "active"]:
+			return ""
+		upload_waiting = upload_waiting or status == "pending_upload"
+	var orbits: Dictionary = Dictionary(travel.get("location_orbits", {}))
+	var current := String(travel.get("orbit_id", ""))
+	var polisa_orbit := String(orbits.get("polisa", ""))
+	if upload_waiting and selected != "polisa" and not polisa_orbit.is_empty() and polisa_orbit != current:
+		return "polisa"
+	var home_orbit := String(orbits.get("homebase", ""))
+	return "homebase" if not home_orbit.is_empty() and home_orbit != current else ""
 
 
 func _selected_wings() -> Array:

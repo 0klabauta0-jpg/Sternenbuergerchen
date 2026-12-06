@@ -1368,6 +1368,14 @@ var _contact_density_last_rebuild_msec: int = 0
 var _contact_density_last_signature: String = ""
 var _objective_status_visible: bool = false
 var _mission_result_visible: bool = false
+## Playtest 06.12.2026 (Punkt 14): Beschriftungen von Auftragspunkten und Routenhinweisen erscheinen erst in der Naehe eigener Einheiten
+## (PLAYER_LABEL_NEAR_FIELDS Felder); Haendler/Tankservice bleiben immer lesbar. Nur Darstellung, keine Gameplay-Wahrheit.
+const PLAYER_LABEL_NEAR_FIELDS: float = 10.0
+const PLAYER_LABEL_PROXIMITY_INTERVAL_SEC: float = 0.25
+## Eintraege {"nodes": Array[Node3D], "world_position": Vector2, "id": String}; Text und Tafel, nicht der Bodenring.
+var _proximity_gated_labels: Array = []
+var _proximity_gate_elapsed: float = 0.0
+var _proximity_gate_visible_count: int = 0
 var _continuous_redraw_until_msec: int = 0
 var _render_snapshot_request_count: int = 0
 var _order_payload_apply_count: int = 0
@@ -1625,6 +1633,10 @@ func _process(delta: float) -> void:
 		scopes_usec["resize_subviewport_usec"] = Time.get_ticks_usec() - scope_started_usec
 		scope_started_usec = Time.get_ticks_usec()
 	_sync_unit_proxies(false, delta)
+	_proximity_gate_elapsed += delta
+	if _proximity_gate_elapsed >= PLAYER_LABEL_PROXIMITY_INTERVAL_SEC and not _proximity_gated_labels.is_empty():
+		_proximity_gate_elapsed = 0.0
+		_apply_player_label_proximity_gate()
 	if profile_enabled:
 		scopes_usec["unit_proxy_sync_usec"] = Time.get_ticks_usec() - scope_started_usec
 		scope_started_usec = Time.get_ticks_usec()
@@ -14886,6 +14898,7 @@ func _rebuild_status_visuals() -> void:
 	_clear_children(_status_root)
 	_objective_status_visible = false
 	_mission_result_visible = false
+	_proximity_gated_labels.clear()
 	_route_callout_entries.clear()
 	_route_callout_tone_counts.clear()
 	_route_callout_visual_count = 0
@@ -14905,11 +14918,12 @@ func _rebuild_status_visuals() -> void:
 	var objective_position_variant = _mission_status_payload.get("objective_position", null)
 	if typeof(objective_position_variant) == TYPE_VECTOR2 and not bool(_mission_status_payload.get("interaction_objectives_only", false)):
 		_add_objective_status_visual(Vector2(objective_position_variant))
-	if bool(_mission_status_payload.get("mission_resolved", false)):
-		_add_mission_result_visual(Vector2(objective_position_variant) if typeof(objective_position_variant) == TYPE_VECTOR2 else _get_map_center_world_position())
+	# Playtest 06.12.2026 (Punkt 14): kein Ergebnisschild auf der Karte ("VICTORY / Winner team_alpha / objective_capture" waren
+	# englische Debugtexte); das Ergebnis zeigen Debrief und Auftragstafel. _add_mission_result_visual bleibt fuer Debugwerkzeuge.
 	_add_route_callout_visuals()
 	_add_mission_interaction_object_reaction_visuals()
 	_add_mission_interaction_visual_state_visuals()
+	_apply_player_label_proximity_gate()
 
 
 func _add_objective_status_visual(world_position: Vector2) -> void:
@@ -15025,10 +15039,12 @@ func _add_route_callout_visuals() -> void:
 		var label_offset_world: Vector2 = _get_route_callout_label_offset_world(overlap_index, overlap_count)
 		var label_world_position: Vector2 = world_position + label_offset_world
 		var label_height: float = ROUTE_CALLOUT_LABEL_HEIGHT + (float(overlap_index) * ROUTE_CALLOUT_LABEL_HEIGHT_STEP)
+		var gated_from: int = _status_root.get_child_count()
 		_add_station_route_label_backplate(_status_root, label_world_position, "RouteCalloutLabelBackplate_%s" % _sanitize_node_name(callout_id), ROUTE_CALLOUT_LABEL_BACKPLATE_STYLE_ID, 0.72)
 		_route_callout_label_backplate_count += 1
 		var label: Label3D = _add_label3d(_status_root, short_label, _world_to_surface_3d_position(label_world_position, label_height), "RouteCalloutLabel_%s" % _sanitize_node_name(callout_id), color.lightened(0.12), ROUTE_CALLOUT_LABEL_FONT_SIZE)
 		_apply_route_callout_label_style(label)
+		_register_player_label_gate(callout_id, String(callout.get("target_marker_id", "")), world_position, gated_from)
 		_route_callout_visual_count += 1
 		_route_callout_tone_counts[tone] = int(_route_callout_tone_counts.get(tone, 0)) + 1
 		_route_callout_entries.append({
@@ -15291,6 +15307,8 @@ func _add_mission_interaction_visual_state_visuals() -> void:
 	var overlap_seen: Dictionary = {}
 	for state_variant in valid_states:
 		var state: Dictionary = Dictionary(state_variant)
+		if is_hidden_until_unlocked(state, bool(_mission_status_payload.get("interaction_objectives_only", false))):
+			continue
 		var world_position: Vector2 = Vector2(state.get("world_position", Vector2.ZERO))
 		var overlap_key: String = _build_route_callout_overlap_key(world_position)
 		var overlap_count: int = int(overlap_counts.get(overlap_key, 1))
@@ -15328,6 +15346,7 @@ func _add_mission_interaction_visual_state_visuals() -> void:
 		var label_offset_world: Vector2 = _get_mission_interaction_visual_state_label_offset_world(overlap_index, overlap_count)
 		var label_world_position: Vector2 = world_position + label_offset_world
 		var label_height: float = MISSION_INTERACTION_VISUAL_STATE_LABEL_HEIGHT + (float(overlap_index) * MISSION_INTERACTION_VISUAL_STATE_LABEL_HEIGHT_STEP)
+		var gated_from: int = _status_root.get_child_count()
 		if not reference_place:
 			_add_station_route_label_backplate(_status_root, label_world_position, "MissionInteractionStateLabelBackplate_%s" % _sanitize_node_name(state_id), MISSION_INTERACTION_VISUAL_STATE_LABEL_BACKPLATE_STYLE_ID, 0.68)
 			_mission_interaction_visual_state_label_backplate_count += 1
@@ -15340,6 +15359,7 @@ func _add_mission_interaction_visual_state_visuals() -> void:
 			MISSION_INTERACTION_VISUAL_STATE_LABEL_FONT_SIZE
 		)
 		_apply_mission_interaction_visual_state_label_style(label)
+		_register_player_label_gate(state_id, String(state.get("interaction_id", "")) + " " + String(state.get("marker_id", "")) + " " + String(state.get("step_id", "")), world_position, gated_from)
 		_mission_interaction_visual_state_count += 1
 		_mission_interaction_visual_state_tone_counts[tone] = int(_mission_interaction_visual_state_tone_counts.get(tone, 0)) + 1
 		_mission_interaction_visual_state_entries.append({
@@ -15370,6 +15390,83 @@ func _add_mission_interaction_visual_state_visuals() -> void:
 			"read_only": true,
 			"ui_sets_gameplay_truth": false,
 		})
+
+
+## Haendler und Tankservice (trade_service, e2_trade_service_*, refuel) bleiben immer beschriftet (Playtest 06.12.2026, Punkt 14).
+## Playtest 06.12.2026 (Punkt 14): An friedlichen Kampagnenorten erscheint ein gesperrter Auftragspunkt gar nicht auf der Karte, weder Ring noch Text.
+## Beispiel: "Mit dem Chip zum Schiff" erst nach "Satellitendaten sichern"; solange das Schiff nicht steht, zeigt er nicht aufs feste Landepad.
+static func is_hidden_until_unlocked(state: Dictionary, campaign_place: bool) -> bool:
+	return campaign_place and String(state.get("status", "")).strip_edges().to_lower() == "blocked"
+
+
+static func is_always_labeled_service(ids_text: String) -> bool:
+	var ids := ids_text.to_lower()
+	return ids.contains("trade_service") or ids.contains("refuel")
+
+
+## Merkt Text und Tafel, die seit gated_from unter _status_root entstanden sind, fuer die Naehe-Regel vor (Dienste ausgenommen).
+func _register_player_label_gate(entry_id: String, ids_text: String, world_position: Vector2, gated_from: int) -> void:
+	if is_always_labeled_service(entry_id + " " + ids_text):
+		return
+	var nodes: Array = []
+	for index in range(gated_from, _status_root.get_child_count()):
+		nodes.append(_status_root.get_child(index))
+	if not nodes.is_empty():
+		_proximity_gated_labels.append({"id": entry_id, "world_position": world_position, "nodes": nodes})
+
+
+## Reichweite der Naehe-Regel in Weltkoordinaten (Feldbreite = 2 * halbe Kachelbreite).
+func get_player_label_near_distance() -> float:
+	return PLAYER_LABEL_NEAR_FIELDS * 2.0 * maxf(_half_tile_width, 1.0)
+
+
+## Zeigt gemerkte Beschriftungen nur, wenn eine eigene, lebende Einheit naeher als get_player_label_near_distance() steht.
+## Ohne bekanntes eigenes Team (kein Nebel-Team) bleibt alles sichtbar. Getaktet aus _process, nie je Bild.
+func _apply_player_label_proximity_gate() -> void:
+	var own_positions: Array[Vector2] = []
+	var gate_active: bool = not _fog_of_war_team_id.is_empty()
+	if gate_active:
+		for unit in _unit_nodes:
+			if not is_instance_valid(unit) or not unit is Node2D:
+				continue
+			if _get_unit_team_id(unit) != _fog_of_war_team_id.to_lower() or _get_unit_vital_state(unit) in ["dead", "killed"]:
+				continue
+			own_positions.append((unit as Node2D).global_position)
+	var near_sq: float = get_player_label_near_distance() * get_player_label_near_distance()
+	var changed := false
+	var visible_count := 0
+	for entry_variant in _proximity_gated_labels:
+		var entry: Dictionary = entry_variant
+		var near := not gate_active
+		if not near:
+			var anchor: Vector2 = entry.world_position
+			for own_position in own_positions:
+				if own_position.distance_squared_to(anchor) <= near_sq:
+					near = true
+					break
+		if near:
+			visible_count += 1
+		for node_variant in Array(entry.nodes):
+			var node := node_variant as Node3D
+			if node != null and is_instance_valid(node) and node.visible != near:
+				node.visible = near
+				changed = true
+	_proximity_gate_visible_count = visible_count
+	if changed:
+		_request_viewport_redraw()
+
+
+## Lesesicht fuer Pruefer: welche vorgemerkten Beschriftungen gerade sichtbar sind.
+func get_player_label_proximity_snapshot() -> Dictionary:
+	var entries: Array = []
+	for entry_variant in _proximity_gated_labels:
+		var entry: Dictionary = entry_variant
+		var shown := false
+		for node_variant in Array(entry.nodes):
+			if node_variant is Node3D and is_instance_valid(node_variant) and (node_variant as Node3D).visible:
+				shown = true
+		entries.append({"id": String(entry.id), "world_position": entry.world_position, "visible": shown})
+	return {"near_distance": get_player_label_near_distance(), "own_team_id": _fog_of_war_team_id, "gated": entries, "visible_count": _proximity_gate_visible_count}
 
 
 func _get_valid_mission_interaction_visual_state_dictionaries(visual_states: Array) -> Array:

@@ -70,15 +70,23 @@ static func build(preset_id: String, rules: Dictionary) -> Node3D:
 	curve.add_point(Vector2(0.0, 1.0)); curve.add_point(Vector2(1.0, ratio)); parts.scale_amount_curve = curve
 	var base := Color(String(p.color_base)); base.a = float(p.alpha_base)
 	var tip := Color(String(p.color_tip)); tip.a = float(p.alpha_tip)
-	var ramp := Gradient.new(); ramp.set_color(0, base); ramp.set_color(1, tip); parts.color_ramp = ramp
+	var ramp := Gradient.new(); ramp.set_color(0, base); ramp.set_color(1, tip)
+	# Optional "alpha_hold" (0..1): Anteil der Lebensdauer, in dem der Rauch noch die Grunddeckkraft hat (Rauchsaeule, von weit sichtbar).
+	if (p as Dictionary).has("alpha_hold"): ramp.add_point(clampf(float(p.alpha_hold), 0.0, 0.95), base)
+	parts.color_ramp = ramp
 	var quad := QuadMesh.new(); quad.size = Vector2.ONE
 	var puff := GradientTexture2D.new(); puff.fill = GradientTexture2D.FILL_RADIAL; puff.fill_from = Vector2(0.5, 0.5); puff.fill_to = Vector2(0.5, 0.0)
 	puff.width = 64; puff.height = 64
-	var soft := Gradient.new(); soft.set_color(0, Color(1, 1, 1, 1)); soft.set_color(1, Color(1, 1, 1, 0)); puff.gradient = soft
+	var soft := Gradient.new(); soft.set_color(0, Color(1, 1, 1, 1)); soft.set_color(1, Color(1, 1, 1, 0))
+	# Optional "puff_core" (0..1): voll deckender Kern des Teilchens (Anteil des Radius), erst danach weich auslaufend.
+	if (p as Dictionary).has("puff_core"): soft.add_point(clampf(float(p.puff_core), 0.0, 0.95), Color(1, 1, 1, 1))
+	puff.gradient = soft
 	var material := StandardMaterial3D.new()
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	material.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES; material.vertex_color_use_as_albedo = true; material.vertex_color_is_srgb = true
 	material.albedo_texture = puff; material.cull_mode = BaseMaterial3D.CULL_DISABLED; material.disable_receive_shadows = true
+	# Optional "keep_scale": Billboard behaelt die Teilchengroesse (size_start/size_end wirken). Ohne den Schalter rendert jedes Teilchen ~1 Einheit gross.
+	if bool((p as Dictionary).get("keep_scale", false)): material.billboard_keep_scale = true
 	quad.material = material; parts.mesh = quad
 	parts.emitting = true
 	root.add_child(parts)

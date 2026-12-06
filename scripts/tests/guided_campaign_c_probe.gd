@@ -19,6 +19,8 @@ var _pressed: Array[String] = []
 var _max_visible := 0
 var _covered: Dictionary = {}
 var _observations := 0
+## Beschriftung des Schiffsknopfs im Schritt m1_lift (Playtest 06.12.2026, Punkt 13: "Abheben" statt "Rückzug").
+var _lift_button_text := ""
 
 
 # --- Beobachtung -------------------------------------------------------------------------------------------------------
@@ -327,6 +329,7 @@ func _follow_flight() -> bool:
 		controller.call("_on_mission_dropship_card_drop_pressed", _craft_id)
 	if not _check(await _wait_guided(func(): return _all_crew_deployed(controller), 40000, "absetzen"), "Trupp ist abgesetzt"):
 		return false
+	await _after_crew_dropped(mission)
 	# Trupp waehlen.
 	if await _wait_hint("m1_select", 8000):
 		if not _press_active():
@@ -341,6 +344,7 @@ func _follow_flight() -> bool:
 	_observe("vor dem Daten-Bergen")
 	if not await _move_and_use(mission, "satellite_data", "secure_satellite", MAP_PATH):
 		return false
+	await _after_data_secured(mission)
 	_fallback("Daten bergen (Benutzen der Datenstelle)")
 	_check(await _wait_guided(func(): return _active() in ["m1_mount", "m1_lift"] or _departed(), 10000, "nach daten"), "Nach dem Bergen zeigt die Kette 'Aufsitzen'/'Abheben' (aktiv '%s')" % _active())
 	# Runde 2 (Befund b): Zustand des Knopfs "Einsteigen" (board) nach dem Datenbergen.
@@ -352,59 +356,69 @@ func _follow_flight() -> bool:
 		controller.call("request_campaign_extraction", _craft_id)
 	await _wait_guided(func(): return _departed() or _active() == "m1_lift", 150000, "aufsitzen")
 	if _active() == "m1_lift" and not _departed():
+		var lift_target: Control = _arrows.call("get_active_target")
+		_lift_button_text = String((lift_target as Button).text) if lift_target is Button else ""
+		print("GUIDED_C_LIFT_BUTTON '%s'" % _lift_button_text)
+		await _capture("einsatz_abheben_knopf")
 		if not _press_active():
 			_fallback("Abheben im Einsatz")
 	if not _check(await _wait_guided(func(): return _departed(), 90000, "abheben im einsatz"), "Schiff hebt nach dem Aufsitzen ab"):
 		return false
-	# Rueckflug.
-	# 01.12.2026: Erst zurueck zur Heimatbasis (Besatzung und Schiff werden dort neu eingeplant), dann mit den Daten nach Polisa.
+	return await _after_mission_lift()
+
+
+## Haken fuer Unterklassen (Bildbelege/Pruefungen im laufenden Einsatz): Trupp abgesetzt (fern vom Satelliten) und Daten gesichert (am Satelliten).
+func _after_crew_dropped(_mission: Node) -> void:
+	pass
+
+
+func _after_data_secured(_mission: Node) -> void:
+	pass
+
+
+## Nach dem Abheben vom Einsatzort: mit den Daten direkt nach Polisa (Sprung, Anflug, Landung, Hochladen). Unterklassen pruefen zusaetzlich.
+func _after_mission_lift() -> bool:
+	# Playtest 06.12.2026 (Punkt 13): mit den Daten DIREKT vom Einsatzort nach Polisa (vorher: erst zur Heimatbasis, Entscheidung 01.12.2026).
 	var home_orbit := String(Dictionary(_space().get("location_orbits", {})).get("homebase", ""))
 	var polisa_orbit := String(Dictionary(_space().get("location_orbits", {})).get("polisa", ""))
-	await _wait_guided(func(): return String(_space().get("phase", "")) == "orbit", 60000, "orbit nach einsatz")
+	var site_orbit := String(Dictionary(_space().get("location_orbits", {})).get("satellite_crash", ""))
+	if not _check(await _wait_guided(func(): return String(_space().get("phase", "")) == "orbit", 60000, "orbit nach einsatz"), "Nach dem Abheben im Orbit des Einsatzorts"):
+		return false
+	_check(String(_space().get("orbit_id", "")) == site_orbit, "Orbit ist der des Satelliten (%s)" % String(_space().get("orbit_id", "")))
+	_check(_job_status_of("satellite_recovery") == "pending_upload", "Auftrag wartet aufs Hochladen (Status %s)" % _job_status_of("satellite_recovery"))
 	_flow.call("_show_star_map")
-	_check(await _wait_hint("m1_fly_home"), "Nach dem Einsatz zeigt die Kette 'm1_fly_home'")
-	# Usability M1 (A4): nach dem Abheben steht der Heimkurs; der Pfeil zeigt gleich auf "Start".
-	_check(await _wait_guided(func(): return _arrows.call("get_active_target") != null and String((_arrows.call("get_active_target") as Control).name) == "StartCourse", 4000, "heimkurs"), "A4: Heimkurs vorgemerkt, Pfeil auf 'Start' (Ziel '%s')" % (str((_arrows.call("get_active_target") as Control).name) if _arrows.call("get_active_target") != null else "-"))
-	await _capture("sternkarte_rueckflug")
+	_check(await _wait_hint("m1_polisa_jump"), "P13: nach dem Einsatz fuehrt die Kette direkt nach Polisa ('m1_polisa_jump', aktiv '%s')" % _active())
+	_check(not _seen.has("m1_fly_home"), "P13: kein Schritt 'Rückflug zur Heimatbasis' mehr")
+	var star_map: Node = _flow.get("_star_map_screen")
+	var course_ok: bool = await _wait_guided(func():
+		var target: Control = _arrows.call("get_active_target")
+		return target != null and String(target.name) == "StartCourse" and not (target as Button).disabled, 4000, "polisakurs")
+	_check(course_ok, "P13: Kurs nach Polisa ist vorgemerkt, der Pfeil zeigt auf 'Start'")
+	var pending: Dictionary = Dictionary(star_map.get("_pending_jump")) if star_map != null else {}
+	_check(String(pending.get("orbit_id", "")) == polisa_orbit, "P13: vorgemerktes Sprungziel ist der Polisa-Orbit (%s)" % str(pending))
+	await _capture("sternkarte_nach_einsatz")
 	if not _press_active():
-		_fallback("Rueckflug (Sternkarte: Mondbasis anklicken)")
-		_screen.call("request_operation", "space_start_quantum", {"craft_id": _craft_id, "target_orbit_id": home_orbit, "request_id": "guided-c:home"})
-	if not _check(await _wait_guided(func(): return String(_space().get("phase", "")) == "orbit" and String(_space().get("orbit_id", "")) == home_orbit, 30000, "heimsprung"), "Mondorbit erreicht"):
+		_fallback("Sprung nach Polisa (Sternkarte: Polisa anklicken und Start)")
+		_screen.call("request_operation", "space_start_quantum", {"craft_id": _craft_id, "target_orbit_id": polisa_orbit, "request_id": "p13:polisa"})
+	if not _check(await _wait_guided(func(): return String(_space().get("phase", "")) == "orbit" and String(_space().get("orbit_id", "")) == polisa_orbit, 45000, "polisasprung direkt"), "P13: Polisa-Orbit direkt vom Einsatzort erreicht"):
 		return false
-	await _wait_frames_c(20)
-	if not _press_active():
-		_fallback("An der Mondbasis landen")
-		_screen.call("request_operation", "space_land_homebase", {"craft_id": _craft_id})
-	if not _check(await _wait_guided(func():
-		var craft: Dictionary = _craft(_flow.call("get_singleplayer_snapshot"))
-		return String(craft.get("location_id", "")) == "homebase" and not bool(craft.get("busy", true)), 60000, "landung basis"), "Schiff wieder an der Basis"):
-		return false
-	_flow.call("_show_homebase")
-	_runtime.call("observe_campaign_progress")
-	# Zweiter Flug: Basis -> Polisa. Die Kette fuehrt durch Pilot, Einsteigen, Abheben.
-	_check(await _wait_guided(func(): return _active() in ["m1_polisa_pilot", "m1_polisa_board", "m1_polisa_takeoff"], 15000, "polisa vorbereiten"), "Zuhause fuehrt die Kette zum Flug nach Polisa (aktiv '%s')" % _active())
-	_screen.call("request_operation", "select_destination", {"location_id": "polisa", "job_id": ""})
-	_screen.call("request_operation", "craft", {"craft_id": _craft_id})
-	_screen.call("request_operation", "focus_fireteam", {"fireteam_id": _team_id})
-	var polisa_craft: Dictionary = Dictionary(_screen.call("get_operations_snapshot").get("selected_craft", {}))
-	if String(polisa_craft.get("pilot_id", "")).is_empty():
-		_screen.call("request_operation", "pilot", {"craft_id": _craft_id, "unit_id": _pilot_id})
-	if not Array(polisa_craft.get("payload_fireteam_ids", [])).has(_team_id):
-		_screen.call("request_operation", "board", {"craft_id": _craft_id, "fireteam_id": _team_id})
-	if _screen.call("get_base_personnel_runtime") != null and not await _prepare_sortie_base():
-		return false
-	var polisa_start: Dictionary = _screen.call("request_operation", "start", {"craft_id": _craft_id})
-	if not _check(bool(polisa_start.get("ok", false)), "Abheben mit Ziel Polisa nimmt an (%s)" % String(polisa_start.get("reason", "ok"))):
-		return false
-	_flow.call("_show_star_map")
-	_check(await _wait_hint("m1_polisa_jump"), "Im Mondorbit zeigt die Kette 'm1_polisa_jump'")
-	if not _press_active():
-		_fallback("Flug nach Polisa (Sternkarte: Polisa anklicken)")
-		_screen.call("request_operation", "space_start_quantum", {"craft_id": _craft_id, "target_orbit_id": polisa_orbit, "request_id": "guided-c:polisa"})
-	if not _check(await _wait_guided(func(): return String(_space().get("phase", "")) == "orbit" and String(_space().get("orbit_id", "")) == polisa_orbit, 30000, "polisasprung"), "Polisa-Orbit erreicht"):
-		return false
+	_check(String(_craft(_flow.call("get_singleplayer_snapshot")).get("location_id", "")) != "homebase", "Das Schiff war nicht an der Heimatbasis")
 	await _wait_frames_c(20)
 	_check(await _wait_hint("m1_polisa_approach"), "Im Polisa-Orbit zeigt die Kette 'm1_polisa_approach'")
+	# Wie der Spieler: Polisa anklicken (der Pfeil zeigt darauf, solange der Anflug noch nicht moeglich ist).
+	for i in 3:
+		if String(_campaign().get("selected_location_id", "")) == "polisa": break
+		var target: Control = _arrows.call("get_active_target")
+		if target != null and String(target.name) == "BeginApproach": break
+		if star_map != null and star_map.has_method("_on_location_activated"):
+			star_map.call("_on_location_activated", "polisa")
+		await _wait_frames_c(6)
+	_check(String(_campaign().get("selected_location_id", "")) == "polisa", "Polisa ist im Orbit als Ziel gewaehlt (%s)" % String(_campaign().get("selected_location_id", "")))
+	return await _land_at_polisa_and_upload(home_orbit, polisa_orbit)
+
+
+## Im Polisa-Orbit: Anflug, Landung, Weg zum Datenterminal, Hochladen, Rueckflug zur Basis und Mission 2.
+func _land_at_polisa_and_upload(home_orbit: String, polisa_orbit: String) -> bool:
 	var approach: Dictionary = _screen.call("request_operation", "space_begin_approach", {"craft_id": _craft_id, "location_id": "polisa"})
 	print("GUIDED_C_POLISA_APPROACH ", var_to_str(approach).replace("\n", " "))
 	if not _check(bool(approach.get("ok", false)), "Anflug auf Polisa nimmt an"):

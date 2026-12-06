@@ -1354,6 +1354,9 @@ func _validate_departure_gates(craft_id: String, observe_progress: bool, reuse_d
 	if _screen == null or (not in_destination_orbit and not bool(_screen.call("_has_homebase_direct_launch_payload_for_craft", craft_id))) or String(Dictionary(_flow.get("_assigned_aircraft_pilot_by_craft")).get(craft_id, "")).is_empty():
 		return _reject("launch_payload_missing", "Pilot, Trupp und abgeschlossenes Boarding fehlen")
 	var definition: Dictionary = _flow.call("_find_homebase_aircraft_definition", craft_id)
+	# Punkt 13 (06.12.2026): im Orbit eines neuen Ziels nach einem Einsatz die Planung aus der Bordbelegung neu aufbauen (z. B. Daten direkt nach Polisa).
+	if in_destination_orbit and not bool(_flow.call("_has_mission_start_payload")):
+		_flow.call("restage_orbit_payload_for_approach", craft_id)
 	if definition.is_empty() or (not in_destination_orbit and not bool(_screen.call("_can_send_craft", definition, craft_id))) or (in_destination_orbit and not bool(_flow.call("_has_mission_start_payload"))):
 		return _reject("launch_payload_invalid", "Schiff und Payload sind nicht startbereit")
 	var selected_job:=String(selected.selected_job_id)
@@ -1455,7 +1458,18 @@ func authorize_return(craft_id: String, request_id: String = "") -> Dictionary:
 	return result
 
 func is_campaign_mission() -> bool:
-	return _campaign_mode or _space_route_requested or String(_flow.get("_selected_mission_id")) in ["satellite_recovery", "trade_outpost_visit"]
+	if _campaign_mode or _space_route_requested:
+		return true
+	var mission_id := String(_flow.get("_selected_mission_id"))
+	return mission_id in ["satellite_recovery", "trade_outpost_visit"] or _is_selected_location_scenario(mission_id)
+
+## R9 (06.12.2026): Im freien Spiel ist jeder auf der Sternkarte gewaehlte Ort (ausser der Heimatbasis) ein Raumflug mit Abheben, Sprung und Anflug.
+## Die alte feste Liste kannte nur Satellit und "trade_outpost_visit"; der Handelsposten laedt seit e4b407fe0 "outpost_recovery" und startete
+## deshalb beim Abheben direkt Einsatz und Einsatzuhr. Liest nur den Auftragsstand.
+func _is_selected_location_scenario(mission_id: String) -> bool:
+	if _campaign == null or mission_id.is_empty():
+		return false
+	return String(_campaign.selected_location_scenario_id()) == mission_id
 
 ## Kopfgeld: letzte Abrechnung ({} = keine); die Zeile fuer Anzeigen ohne Einsatzergebnis (Abflug von einem freien Ort).
 var last_bounty: Dictionary = {}

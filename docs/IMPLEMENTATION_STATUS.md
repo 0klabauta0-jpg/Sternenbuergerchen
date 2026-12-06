@@ -13079,3 +13079,16 @@ Task `docs/tasks/HAUPTMENUE_LESBARKEIT_GEFECHT_FELD_2026_12_05.md`, Zweig `claud
 
 - Die 65 SVG-Zeichen unter `Assets/curated/ui_icons/` lagen ohne `.svg.import` in git; ein Build aus frischem Checkout hätte keine Rahmen- und Befehlszeichen (`UiShellIcons.get_icon` liefert null). Die Importe sind frisch in einer eigenen Projektkopie mit eigenem Cache erzeugt (nicht aus dem Hauptcheckout kopiert); Einstellungen gleich den bisherigen lokalen Importen, neue UIDs, kein Repo-Verweis auf die alten.
 - Prüfer: `ui_shell_icons_import_verifier` 4/4 (neu), in der isolierten Kopie (wie frischer Checkout) und im Worktree.
+
+
+## Playtest 53acf8a, Punkte 13 und 14: Abheben direkt nach Polisa, Kartenbeschriftungen nur in der Nähe, Rauchsäule (06.12.2026)
+- Schiffsknopf heißt „Abheben“ statt „Rückzug“, wenn der Abflug nichts aufgibt, etwa wenn das Ziel erfüllt ist und alle an Bord sind. Danach merkt die Sternkarte den Kurs nach Polisa vor, die Hinweiskette führt direkt dorthin (`m1_fly_home` entfällt), und der Anflug aus dem Orbit baut die Einsatzplanung aus der Schiffsbelegung neu auf (`restage_orbit_payload_for_approach`). Vorher lehnte er mit `launch_payload_invalid` ab.
+- R9: Im freien Spiel ist jeder gewählte Ort außer der Heimatbasis ein Raumflug (`selected_location_scenario_id`). Der zweite Ausflug zum Handelsposten startet beim Abheben weder Einsatz noch Uhr.
+- Karte:
+  - kein englisches Ergebnisschild mehr;
+  - Ziel- und Routentexte erst, wenn eine eigene Einheit näher als 10 Felder steht (getaktet 0,25 s);
+  - Händler und Tankservice immer beschriftet;
+  - gesperrte Auftragspunkte an Kampagnenorten unsichtbar: „Mit dem Chip zum Schiff“ erst nach dem Sichern, dann am gelandeten Schiff;
+  - Rauchsäule über dem Satellitenwrack (Preset `column`, GPU +0,008/+0,019 ms, ein Draw Call).
+- Prüfer: `satellite_direct_polisa_verifier` 58/0 (vorher 27/6), `map_marker_proximity_labels_verifier` 17/0 (vorher 5/9), `guided_campaign_c_probe` 48/0, `usability_m1_paket_a_verifier` 57/0, `wreck_smoke_verifier` 37/0, `wreck_smoke_column_cost_probe` 9/0, `task_1046` 12/0. `task_160`/`170`/`505` und `playtest_20261109_singleplayer_loop_smoke` (85/1, vorher 34/1) nur vorbestehende Fehler.
+- Task: `docs/tasks/PLAYTEST_P13_P14_SATELLIT_POLISA_MARKER_2026_12_06.md`.

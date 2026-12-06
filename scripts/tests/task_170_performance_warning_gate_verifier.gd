@@ -124,7 +124,7 @@ func _test_live_primary_snapshot_gate() -> void:
 	_assert(int(applied_snapshot.get("waypoint_visual_count", 0)) >= 1, "Live gate mirrors waypoint snapshot")
 	_assert(int(applied_snapshot.get("contact_count", 0)) >= 1, "Live gate mirrors contact snapshot")
 	_assert(bool(applied_snapshot.get("objective_status_visible", false)), "Live gate mirrors objective status snapshot")
-	_assert(bool(applied_snapshot.get("mission_result_visible", false)), "Live gate mirrors mission result snapshot")
+	_assert(applied_snapshot.has("mission_result_visible") and not bool(applied_snapshot.get("mission_result_visible", true)), "Live gate mirrors mission result snapshot (Punkt 14: kein Ergebnisschild auf der Karte)")
 	_assert(int(applied_snapshot.get("render_snapshot_request_count", 0)) >= 2, "Live gate counts render snapshot requests")
 	_assert(int(applied_snapshot.get("drop_payload_apply_count", 0)) >= 1, "Live gate counts dropship payload applies")
 	_assert(int(applied_snapshot.get("order_payload_apply_count", 0)) >= 1, "Live gate counts order payload applies")

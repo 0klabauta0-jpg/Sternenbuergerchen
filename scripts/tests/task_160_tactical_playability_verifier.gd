@@ -90,7 +90,7 @@ func _test_live_tactical_loop_is_visible_in_2_5d() -> void:
 	_assert(objective_status != null and float(objective_status.capture_progress) >= 1.0 and String(objective_status.owning_team_id) == "team_alpha", "Friendly fireteam can capture the objective to completion")
 	_assert(String(mission_result.get("result", "")) == "victory" and String(mission_result.get("win_condition_type", "")) == "objective_capture", "Objective capture resolves the mission as a victory")
 	_assert(bool(final_snapshot.get("objective_status_visible", false)), "2.5D primary view shows objective capture status")
-	_assert(bool(final_snapshot.get("mission_result_visible", false)), "2.5D primary view shows mission victory/defeat result")
+	_assert(not bool(final_snapshot.get("mission_result_visible", true)), "Playtest 06.12.2026 (Punkt 14): kein englisches Ergebnisschild auf der Karte; das Ergebnis zeigt der Debrief")
 	_assert(int(final_snapshot.get("unit_status_badge_count", 0)) > 0, "2.5D unit proxies expose compact tactical state badges")
 	_assert(_legacy_readability_overlays_are_hidden(scene), "Legacy 2D combat/objective/wave overlays stay hidden after live resolution")
 

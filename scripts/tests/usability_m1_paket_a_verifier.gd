@@ -136,12 +136,13 @@ func _hint_texts(all_hints: Array) -> void:
 	var polisa_jump: Dictionary = _hint(all_hints, "m1_polisa_jump")
 	_check(String(polisa_jump.get("text", "")).contains("Doppelklick") and String(polisa_jump.get("text", "")).contains("Ortsliste"), "A5: Polisa-Sprung nennt Doppelklick und Ortsliste")
 	_check(String(Dictionary(Array(polisa_jump.target)[1]).get("text", "")).contains("Eldaron"), "A5: Ziel 'Polisa' nennt den Orbit von Eldaron")
-	var home: Dictionary = _hint(all_hints, "m1_fly_home")
-	_check(String(home.get("text", "")).contains("Start"), "A4: Rückflug-Schritt nennt Start")
+	# Playtest 06.12.2026 (Punkt 13): nach dem Einsatz direkt nach Polisa; kein Heimflug-Schritt, der Polisa-Teil braucht keinen Basisbesuch.
+	_check(_hint(all_hints, "m1_fly_home").is_empty(), "P13: kein Schritt 'Rückflug zur Heimatbasis' vor Polisa")
+	_check(not Array(polisa_jump.get("show_when", [])).has("chip_home_seen") and String(polisa_jump.get("text", "")).contains("Start"), "P13: Polisa-Sprung gilt direkt nach dem Einsatz und nennt Start")
 	var secure: Dictionary = _hint(all_hints, "m1_secure_satellite")
 	_check(not String(secure.get("text", "")).contains("Nehmen") and String(secure.get("text", "")).contains("Linksklick auf den Marker"), "B5: Datenaufnahme wie die Auftragskarte (Linksklick auf den Marker)")
 	var lift: Dictionary = _hint(all_hints, "m1_lift")
-	_check(String(lift.get("text", "")).contains("Rückzug"), "B6: Abheben-Schritt nennt den Knopf 'Rückzug'")
+	_check(String(lift.get("text", "")).contains("„Abheben“") and not String(lift.get("text", "")).contains("Rückzug"), "B6/P13: Abheben-Schritt nennt den Knopf 'Abheben'")
 
 
 func _hint_chain(all_hints: Array) -> void:
@@ -268,6 +269,10 @@ func _star_map_rules() -> void:
 	_check(not bool(STAR_MAP.home_course_wanted("surface", "orbit", travel, open_job, true)), "A4: mit offenem Auftrag kein Heimkurs")
 	_check(not bool(STAR_MAP.home_course_wanted("orbit", "orbit", travel, done_job, true)), "A4: nur beim Abheben (nicht bei jedem Takt im Orbit)")
 	_check(not bool(STAR_MAP.home_course_wanted("surface", "orbit", travel, done_job, false)), "A4: ein vorgemerkter Kurs des Spielers bleibt")
+	var polisa_travel := {"orbit_id": "neralis_orbit", "location_orbits": {"satellite_crash": "neralis_orbit", "homebase": "moon_orbit", "polisa": "eldaron_orbit"}}
+	_check(String(STAR_MAP.auto_course_location("surface", "orbit", polisa_travel, done_job, true)) == "polisa", "P13: Daten an Bord (pending_upload): Kurs nach Polisa vorgemerkt")
+	var done_closed := {"selected_location_id": "satellite_crash", "jobs": {"satellite_recovery": {"location_id": "satellite_crash", "status": "completed"}}}
+	_check(String(STAR_MAP.auto_course_location("surface", "orbit", polisa_travel, done_closed, true)) == "homebase", "P13: ohne hochzuladende Daten bleibt der Heimkurs")
 	_check(bool(NAVIGATION.course_allowed({"ok": true}, "orbit", "moon_orbit", "polisa_orbit")), "A5: ferner Ort in der Ortsliste setzt den Kurs")
 	_check(not bool(NAVIGATION.course_allowed({"ok": true}, "orbit", "polisa_orbit", "polisa_orbit")), "A5: im eigenen Orbit gilt die normale Zielwahl")
 	_check(not bool(NAVIGATION.course_allowed({"ok": false}, "orbit", "moon_orbit", "polisa_orbit")), "A5: gesperrter Ort setzt keinen Kurs")

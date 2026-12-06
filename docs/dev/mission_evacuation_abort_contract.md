@@ -60,3 +60,7 @@ Client-side request transport and per-team extraction need a separate task.
 - No auto-GO or auto-withdraw.
 - No dropship boarding animation.
 - No new pathfinding, damage, combat or replication system.
+
+## Beschriftung des Schiffsknopfs (06.12.2026)
+
+Playtest exe 53acf8a, Punkt 13. Der Rückflugknopf der Schiffskarte heißt „Abheben“, wenn der Abflug nichts aufgibt: Ziel erfüllt und nur der Rückkehr-Schritt offen, Besuch ohne Auftrag oder ein anderes Schiff als das des Auftrags. Er heißt „Rückzug“, wenn offene Auftragsschritte zurückblieben. Außerhalb des Einzelspielers (ohne `singleplayer_mission_identity`) bleibt er „Rückzug“, denn dort endet der Einsatz als Evakuierung. Scharf geschaltet heißt er weiter „Rückzug?“. Die Regel liest dieselbe Zusammenfassung wie die Rückfrage (`_dropship_return_is_retreat`) und speichert nichts. Nach einem erfüllten Satelliteneinsatz ist auf der Sternkarte der Kurs nach Polisa vorgemerkt. Der Flow baut die Einsatzplanung für den Anflug im Zielorbit aus der Schiffsbelegung neu auf (`restage_orbit_payload_for_approach`). Prüfer: `satellite_direct_polisa_verifier`.

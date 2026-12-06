@@ -8541,8 +8541,13 @@ func _build_homebase_transfer_route_entries() -> Array:
 	return route_entries
 
 
-func _get_homebase_direct_drop_state(craft_id: String = "") -> Dictionary:
+func _get_homebase_direct_drop_state(craft_id: String = "", accept_aboard_in_space: bool = false) -> Dictionary:
 	var drop_state: Dictionary = _peek_homebase_direct_drop_state(craft_id)
+	# Punkt 13: im All steht das Schiff auf keinem Pad, der Bildschirm meldet daher nicht "staged"; die Bordbelegung (queued) gilt trotzdem.
+	if accept_aboard_in_space and not bool(drop_state.get("drop_ship_staged", false)) and _has_homebase_direct_payload_from_screen(craft_id):
+		drop_state["drop_ship_staged"] = true
+		if Array(drop_state.get("embarked_unit_ids", [])).is_empty():
+			drop_state["embarked_unit_ids"] = Array(drop_state.get("queued_unit_ids", [])).duplicate()
 	if not bool(drop_state.get("drop_ship_staged", false)):
 		return {}
 	var mission_unit_ids := PackedStringArray(Array(drop_state.get("selected_unit_ids", [])))
@@ -8596,7 +8601,7 @@ func _get_fob_mission_drop_state(fob_screen) -> Dictionary:
 	return Dictionary(fob_screen.call("build_mission_drop_state")).duplicate(true)
 
 
-func _sync_fob_dropship_state_into_mission_planning(clear_deployed_unit_ids: bool = false, payload_source: String = MISSION_DROP_SOURCE_FOB, direct_craft_id: String = "") -> void:
+func _sync_fob_dropship_state_into_mission_planning(clear_deployed_unit_ids: bool = false, payload_source: String = MISSION_DROP_SOURCE_FOB, direct_craft_id: String = "", accept_aboard_in_space: bool = false) -> void:
 	var normalized_source: String = payload_source.strip_edges().to_lower()
 	if normalized_source.is_empty():
 		normalized_source = MISSION_DROP_SOURCE_FOB
@@ -8605,7 +8610,7 @@ func _sync_fob_dropship_state_into_mission_planning(clear_deployed_unit_ids: boo
 	var applied_source: String = ""
 	var fob_screen = _get_fob_screen()
 	if normalized_source == MISSION_DROP_SOURCE_HOMEBASE_DIRECT or normalized_source == MISSION_DROP_SOURCE_HOMEBASE_DIRECT_THEN_FOB:
-		drop_state = _get_homebase_direct_drop_state(direct_craft_id)
+		drop_state = _get_homebase_direct_drop_state(direct_craft_id, accept_aboard_in_space)
 		if not drop_state.is_empty():
 			applied_source = MISSION_DROP_SOURCE_HOMEBASE_DIRECT
 	if drop_state.is_empty() and (normalized_source == MISSION_DROP_SOURCE_FOB or normalized_source == MISSION_DROP_SOURCE_HOMEBASE_DIRECT_THEN_FOB):
@@ -9265,6 +9270,20 @@ func _find_mission_drop_card_in_state(drop_state: Dictionary, craft_id: String) 
 
 func _has_preview_deployed_mission_payload() -> bool:
 	return not Array(_mission_planning_state.get("deployed_unit_ids", [])).is_empty()
+
+
+## Playtest 06.12.2026 (Punkt 13): Nach einem Einsatzende setzt _on_mission_combat_resolved die Einsatzplanung zurueck. Fliegt das Schiff
+## danach mit der Besatzung an Bord direkt einen anderen Ort an (Satellitendaten nach Polisa), baut diese Funktion die Planung wie beim
+## Heimstart aus der Schiffsbelegung neu auf. Nur ohne laufenden Einsatz; aendert nichts, wenn schon eine Planung steht.
+func restage_orbit_payload_for_approach(craft_id: String) -> bool:
+	if _has_mission_start_payload():
+		return true
+	if _active_mission != null or craft_id.strip_edges().is_empty() or not _has_homebase_direct_payload_from_screen(craft_id):
+		return false
+	_sync_homebase_direct_staging_from_screen()
+	_sync_fob_dropship_state_into_mission_planning(true, MISSION_DROP_SOURCE_HOMEBASE_DIRECT, craft_id, true)
+	_sync_homebase_direct_mission_drop_transport_fields()
+	return _has_mission_start_payload()
 
 
 func _has_mission_start_payload() -> bool:
