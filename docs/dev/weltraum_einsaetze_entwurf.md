@@ -9,6 +9,20 @@ Namen im Spiel: Buccaneer heißt **Sturmvogel**, Cutlass heißt **Pallasch** (Um
 die interne Modellkennung `buccaneer`/`cutlass` bleibt). Bildskizze: `side-session-notes/…/weltraum_einsaetze/wrackstation_skizze.jpg`
 (Bildmontage aus Polisa-Vergleichsbild und Felsen-Vorschauen, kein Spielbild).
 
+## 0. Entscheidungen des Nutzers (06.12.2026)
+
+| Frage | Antwort |
+|---|---|
+| Gegner im Auftrag | Fest je Stufe (Daten), kein Zufall in der Auftragsbesetzung. |
+| Wrackstation | Aus Polisa-Bauteilen umbauen, andere Farbe, rostig. |
+| Ablauf | Draußen kämpfen, andocken, innen kämpfen, Beute bergen: so umsetzen. |
+| Zeitpunkt | Nach Mission 5. |
+| Stufe leicht | Die 2 Leute **stehen in der Station**, nicht im Sturmvogel. W1 spielt deshalb schon an der Wrackstation. |
+| Feindlicher Pallasch | Eigene Piratenlackierung. |
+| Asteroiden | Brauchen **Kollision**: Wer dagegen fliegt, nimmt Schaden und kann das Schiff verlieren. |
+| Streufeld | Ja. |
+| **Neu:** Piraten auf der Reise | Beim Flug zwischen den Planeten mit einer Wahrscheinlichkeit ein Piraten-Sturmvogel oder -Pallasch. Er muss einen nicht erwischen: Der Spieler fliegt dann von Hand, der Pirat steht zufällig auf der Karte, Entkommen ist gut machbar. Dazu eine Warnanzeige. Siehe Abschnitt 6. |
+
 Abgestimmt mit:
 - **Lern-Missionen** (`docs/dev/lern_missionen_entwurf.md`, Zweig `task/lern-missionen-entwurf`): Ihre vier Lernaufträge liegen vor Mission 4. W2 hängt hinter `lesson_salvage`, siehe Abschnitt 5.
 - **Bunker** (`docs/dev/bunker_entwurf.md`): gemeinsame Stufenform `stufe` / `besatzung` / `reward` / `flieger` bzw. `abwehr`, siehe Abschnitt 4.
@@ -73,9 +87,16 @@ Ein Asteroidenfeld ist ein **Ort im lokalen Orbitbereich**, kein eigenes Kampfsy
 
 | Rolle | Regel | Owner |
 |---|---|---|
-| Hindernis | Große Brocken belegen Hexzellen. Schiffe fliegen nicht hindurch; der Wegpunkt endet davor. | Geometrie wie `orbit_approach_layout.body_cells`, Prüfung in `space_area_grid.contains` |
+| Hindernis mit Kollision | Große Brocken belegen Hexzellen. Der Weg wird **nicht** automatisch um sie herumgeplant: Wer einen Kurs durch einen Brocken setzt, prallt auf. Aufprall kostet Rumpf abhängig von der Geschwindigkeit (Schleichfahrt kaum, volle Fahrt bis zum Totalverlust), danach steht das Schiff kurz still. Die Kursvorschau färbt die Linie rot, sobald sie einen Brocken schneidet, und zeigt „Kollision!“, damit es eine Entscheidung ist und kein Zufall. | Geometrie wie `orbit_approach_layout.body_cells`; Prüfung im Flugtakt des `SimulationRoot` (Zelle, in die das Schiff im nächsten Schritt eintritt); Schaden über `_commit_ship_impact` |
 | Deckung | Belegte Zellen kommen in `opaque_cells` des Radars. Ein Schiff hinter einem Brocken ist nicht erfasst und kann nicht beschossen werden. Das funktioniert heute schon für den Planetenbogen. | `get_space_radar_contacts`, `space_targeting_resolver` |
-| Navigation | Dichte Felder mit Lücken. Durch eine Gasse kommt man nah an die Station heran, ohne vorher von allen Gegnern gesehen zu werden. Optional „Streufeld“: kleine Brocken, die nicht blockieren, aber Schaden pro Sekunde machen, wenn man mit hoher Geschwindigkeit durchfliegt (erst Paket 4, falls gewünscht). | Datenfeld je Zelle, Schaden über bestehenden `_commit_ship_impact` |
+| Navigation | Dichte Felder mit Lücken. Durch eine Gasse kommt man nah an die Station heran, ohne vorher von allen Gegnern gesehen zu werden. | Felddaten `lanes` |
+| Streufeld (vom Nutzer gewünscht) | Zonen mit kleinem Geröll. Es sperrt nichts, kostet aber Rumpf pro Sekunde, sobald das Schiff schneller als Schleichfahrt fliegt. Langsam durch = sicher, aber man ist länger im Radar. Auch Gegner nehmen dort Schaden; man kann Verfolger hineinlocken. | Datenfeld je Zelle, Schaden über `_commit_ship_impact` |
+
+**Kollision ohne Physik-Engine:** Raumflug und Raumschaden sind im Projekt datenbasiert auf Hexzellen. Die Kollision bleibt
+deshalb eine Zellenprüfung im Simulationstakt: belegte Zellen in einem `Dictionary` (Zelle → Brockengröße), abgefragt nur für die
+Zelle, die ein Schiff als nächste betritt. Das kostet pro Schiff und Takt eine Nachschlagung, unabhängig von der Brockenzahl.
+Godot-Physik-Shapes für tausende Brocken sind nicht nötig. Gegner-KI plant ihren Kurs um Brocken herum, damit sie nicht dumm stirbt.
+Im Streufeld weicht sie nur aus, wenn sie nicht gerade verfolgt.
 
 Für den Spieler sichtbar: Das Feld steht auf der Sternkarte als Ortsmarke „Trümmergürtel“ (Arbeitsname). Im lokalen Orbitbereich
 zeichnet `orbit_area_canvas` die Brocken; das Radar zeigt Kontakte erst, wenn sie aus der Deckung kommen. Im Begegnungsfenster
@@ -110,10 +131,9 @@ Liste der blockierenden Zellen und Liste der Zierbrocken mit Position, Drehung, 
 - **3D (Begegnungsfenster, Wrackstation-Kulisse):** je Brockenvariante **ein `MultiMeshInstance3D`**, keine Einzelknoten.
   Felsen-GLBs vorher auf ein Mesh mit einem Material reduzieren (Tripo-Modelle haben oft mehrere Flächen; das prüft Paket 1).
   Schatten aus, Sichtweite über `visibility_range_end` je MultiMesh begrenzen.
-- **Kollision nur im Nahbereich:** Raumkampf ist datenbasiert auf Hexzellen; es gibt **keine Physik-Kollision** für Brocken.
-  Auf der Wrackstationskarte sind Brocken reine Kulisse außerhalb der begehbaren Felder, also ebenfalls ohne Kollision.
-  Falls später echte Nähe-Abfragen nötig werden (Streufeld), nur für Zellen im Umkreis von ~12 Hex um jedes Schiff, über ein
-  Zellen-Dictionary, nicht über Physik-Shapes.
+- **Kollision nur im Nahbereich:** Die Kollision ist eine Zellen-Nachschlagung je Schiff und Takt (siehe 2.1), keine
+  Physik-Shapes. Die Kursvorschau prüft nur die Zellen entlang der geplanten Linie, einmal beim Setzen des Kurses.
+  Auf der Wrackstationskarte (Bodenkampf) sind Brocken Kulisse außerhalb der begehbaren Felder, dort ohne Kollision.
 - **Messung vor Abnahme (Paket 1):** Bildzeit der Orbitkarte mit 0 / 500 / 2000 Brocken bei 1280×720 und 1920×1080, gleiche Kamera,
   Vergleich mit `compare_timings.py` aus `godot-performance-workflows`. Kein Leistungsurteil ohne diese Zahlen.
 
@@ -206,7 +226,10 @@ Kennungen `salvage`, `ammo_rocket`, `rocket_launcher` gibt es schon. Zahlen sind
 - `reward` wird nur bei bestätigtem Abschluss gebucht (alle `required_step_ids`), zusätzlich gibt es die Beute vor Ort und Abschussprämien. Belohnung wächst mit der Stufe, damit sich „schwer“ für Ausbau lohnt.
 - **Schwer ist für zwei Schiffe gedacht.** Mit nur einem Schiff zeigt die Auftragskarte „Empfohlen: 2 Schiffe, 4 Leute“, sperrt aber nicht.
 
-**Offene Namensfrage:** Der feindliche Pallasch ist dasselbe Modell `cutlass` wie das eigene Dropship (Anzeigename heute „Entermesser“). Vorschlag: feindliche Schiffe bekommen eine Piratenlackierung (Materialvariante), damit man sie im Bild unterscheidet.
+**Piratenlackierung (entschieden):** Der feindliche Pallasch ist dasselbe Modell `cutlass` wie das eigene Dropship. Feindliche
+Pallasch und Sturmvögel bekommen eine Materialvariante: dunkles Graphit mit Rostrot, grob übermalte Kennung, Warnstreifen am Bug.
+Umsetzung als Material-Override aus der Fraktion (`faction_id: "pirates"`), kein zweites Modell. Auf der Orbitkarte und in der
+Sternkarte zeigt die Schiffsmarke dieselbe Farbe. Vorher/Nachher-Bild nach `graphics_reference_revision_contract.md`.
 
 ---
 
@@ -227,17 +250,16 @@ Alle drei sind Nebenaufträge in `side_jobs.json` mit Auftraggeber Verwaltung (P
 
 ### W1 „Funkstille im Trümmergürtel“ – leicht
 
-- **Ort:** neues Asteroidenfeld „Trümmergürtel“ im Orbitbereich eines Planeten (Ortsmarke auf der Sternkarte). Noch ohne Station.
+- **Ort:** Wrackstation im neuen Asteroidenfeld „Trümmergürtel“ (Ortsmarke auf der Sternkarte).
 - **Vorgänger:** `buccaneer_rescue`.
-- **Ablauf:** Ein Frachter der Verwaltung meldet sich nicht mehr. Einfliegen ins Feld, Spur aufnehmen (Interaktionspunkt im Orbit: Wrackboje scannen), ein Sturmvogel mit 2 Leuten lauert hinter Brocken. Ihn abschießen oder abdrängen. Rückkehr.
-  Die 2 Leute sind hier die **Besatzung des Sturmvogels**: Wird er nur kampfunfähig geschossen statt zerstört, gibt es eine Zusatzbelohnung (Gefangene an die Verwaltung). Kein Entern nötig; Bedingung über Rumpfstand.
-- **Lernziel:** Asteroiden als Deckung, Radar, Kampf gegen einen Gegner, ohne Bodenteil.
-- **Beute:** Bergungsgut aus dem Frachterwrack (`salvage` ×4), 150 Credits.
-- **Lebende Welt:** Danach erscheint die Wrackstation als neue Ortsmarke im Feld („Funkspur führt zu einer verlassenen Station“).
+- **Ablauf:** Ein Frachter der Verwaltung meldet sich nicht mehr, seine letzte Funkspur endet an einer verlassenen Station. Einfliegen ins Feld, ein Piraten-Sturmvogel lauert hinter Brocken. Ihn abschießen oder vertreiben, andocken. In der Station halten **2 Piraten** den Frachtraum. Räumen, Logbuch des Frachters bergen, zurück zum Schiff.
+- **Lernziel:** Asteroiden als Deckung und Hindernis, Radar, ein Raumgegner, danach ein kleiner Innenkampf. Alles einmal in klein.
+- **Beute:** Frachtgut des verschwundenen Frachters (`salvage` ×4), 150 Credits.
+- **Lebende Welt:** Das Logbuch nennt die Piraten, die den Frachter geplündert haben. Danach bietet die Verwaltung W2 an. Die Station bleibt als Ort auf der Karte und ist ohne Auftrag frei besuchbar (leer, nur Kulisse und Streufeld).
 
 ### W2 „Die Station, die keiner mehr will“ – mittel
 
-- **Ort:** Wrackstation im Trümmergürtel.
+- **Ort:** Wrackstation im Trümmergürtel, diesmal von einer größeren Bande besetzt.
 - **Vorgänger:** `side_space_w1` und `buccaneer_rescue`. Das Bergungswerkzeug steht in der Beschreibung als Empfehlung; `lesson_salvage` ist **kein** Pflichtvorgänger, weil die Lernaufträge freiwillig sind (Hinweis der Lern-Missionen-Sitzung).
 - **Ablauf:** 2 Sturmvögel und 1 Pallasch bewachen die Station. Raumkampf im Feld, dann Andocken. Innen halten 4 Piraten den Frachtraum und die alte Verwaltung. Räumen, Datenkern der Station bergen, Frachtraum durchsuchen, zurück zum Schiff.
 - **Beute:** `salvage` ×8, Raketen ×2, Zufallsfund aus dem Frachtraum, 350 Credits. Datenkern geht an die Verwaltung.
@@ -249,30 +271,99 @@ Alle drei sind Nebenaufträge in `side_jobs.json` mit Auftraggeber Verwaltung (P
 - **Vorgänger:** W2.
 - **Ablauf:** 6 Sturmvögel in zwei Verbänden, 8 Leute innen in drei Räumen. Empfohlen zwei Schiffe: eines bindet die Jäger im Feld, das andere dockt an. Räumen, Waffenlager sprengen oder bergen (Wahl), zurück.
 - **Beute:** `salvage` ×12, Raketenwerfer, Zufallspool, 800 Credits, Ruf Verwaltung und Templer.
-- **Wiederholbar** mit Abklingzeit (3 Landungen) und **Stufenwahl beim Annehmen** (leicht/mittel/schwer). Jede Wiederholung würfelt die Innenbesetzung neu aus der Garnisonsvorlage.
+- **Wiederholbar** mit Abklingzeit (3 Landungen) und **Stufenwahl beim Annehmen** (leicht/mittel/schwer). Gegnerzahl und -typen bleiben je Stufe fest (Nutzerentscheidung); bei einer Wiederholung wechseln nur die Startmarker der Gegner innen.
 - **Lebende Welt:** Nach dem ersten Sieg baut die Verwaltung an der Wrackstation einen kleinen Außenposten (neues Angebot: Bergungsgut verkaufen). Bleibt W3 lange liegen (z. B. 6 Landungen), greifen Piraten Frachter auf der Sternkarte an (nur Meldung, später ein eigener Auftrag).
 
 ---
 
-## 6. Aufwand und Pakete
+## 6. Piraten auf der Reise (Zufallsbegegnung)
 
-Jedes Paket ist für sich spielbar und abnehmbar. Reihenfolge = Empfehlung.
+Wunsch des Nutzers: Beim Flug zwischen den Planeten taucht mit einer Wahrscheinlichkeit ein Piraten-Sturmvogel oder -Pallasch auf.
+Er muss einen nicht kriegen. Der Spieler fliegt von Hand, der Pirat steht zufällig auf der Karte, Entkommen ist gut machbar.
+Dazu eine Warnanzeige.
+
+### 6.1 Ablauf aus Spielersicht
+
+1. **Quantumsprung** zwischen zwei Orbits wie heute.
+2. Mit der Wahrscheinlichkeit aus 6.3 reißt der Sprung unterwegs ab: kurzer Ruck, Ton, Meldung **„Quantumsprung unterbrochen – Kontakt!“**.
+   Das Schiff steht in einem **Tiefraum-Bereich** (lokale Karte wie die Orbitkarte, gleiches 512×256-Raster, ohne Planetenbogen).
+   Optional liegen ein paar Brocken oder ein Streufeld darin.
+3. **Warnanzeige:**
+   - roter Randpfeil in Richtung des Piraten mit Entfernung in Metern (wie die Randzeiger im Einsatz),
+   - Warnband oben: „Pirat erfasst – Sturmvogel, 640 m“, solange er im Radar ist; „Pirat außer Sicht“, wenn er hinter Brocken oder außer Reichweite ist,
+   - Sprungbalken „Quantumantrieb lädt … 18 s“.
+4. Der Spieler **fliegt von Hand** (Rechtsklick-Kurs wie auf der Orbitkarte). Der Pirat startet an einer **zufälligen Stelle**
+   in 25–45 Hex Abstand, nie direkt vor dem Bug, und fliegt auf den Spieler zu.
+5. **Entkommen**, sobald eins davon gilt:
+   - der Quantumantrieb ist geladen und der Spieler drückt „Weiterspringen“; der Sprung setzt die Reise zum alten Ziel fort,
+   - oder der Spieler ist 60 Hex vom Piraten weg (Pirat gibt auf).
+   Der Pirat kann während des Ladens nur schießen, wenn er in Waffenreichweite (8–12 Hex) kommt. Bei normalem Wegfliegen erreicht er das
+   meist nicht rechtzeitig: Sein Tempo liegt knapp über dem eigenen, die Ladezeit ist kurz.
+6. **Kämpfen** ist erlaubt: Abschuss gibt Abschussprämie und Bergungsgut im Wrack („Wrack durchsuchen“, wenn man daneben stehen bleibt).
+7. **Verlieren:** Rumpf auf null = Schiffsverlust nach dem bestehenden Verlust- und Reparaturweg (`air_asset_loss_recovery_meta_loop.md`).
+
+Ziel: eine kurze, spannende Unterbrechung von 30–60 Sekunden, keine Pflichtschlacht.
+
+### 6.2 Regeln für Fairness
+
+- Nie vor Mission 5 (vorher hat man nur ein Schiff und kennt keinen Raumkampf).
+- Nie auf einem Sprung, der einen Kampagnen-Hauptauftrag anfliegt; Nebenaufträge und freie Flüge ja.
+- Höchstens eine Begegnung pro Sprung, danach mindestens zwei Sprünge Pause.
+- Kein Neuwürfeln durch Laden: Der Wurf hängt an Spielstandsamen + Sprungzähler, nicht an der Uhrzeit.
+- Pausieren geht wie überall (`WorldPause`).
+
+### 6.3 Wahrscheinlichkeit (Daten)
+
+In `star_system_v4.json` je Route bzw. Zielorbit, Startwerte:
+
+```json
+"pirate_interdiction": {
+  "base_chance": 0.12,
+  "near_asteroid_field_bonus": 0.08,
+  "after_w3_cleared_factor": 0.5,
+  "ship_mix": {"buccaneer": 0.75, "cutlass": 0.25},
+  "spawn_distance_hex": [25, 45],
+  "quantum_recharge_seconds": 18,
+  "give_up_distance_hex": 60,
+  "cooldown_jumps": 2
+}
+```
+
+Lebende Welt: Wer W3 geräumt hat, sieht danach seltener Piraten (Faktor 0,5). Bleibt W3 lange liegen, steigt die Chance wieder.
+Das macht den Erfolg in der Welt spürbar.
+
+### 6.4 Zustandsbesitz
+
+- Der Wurf und der unterbrochene Sprung gehören dem Reiseowner (`singleplayer_space_travel_state.gd`, neue Phase `interdicted`
+  zwischen `quantum` und Weiterflug). Die vorhandenen `encounter_slots` werden dafür nicht gebraucht; sie bleiben Orbit-Markierungen.
+- Der Kampf läuft als Raumbegegnung über `SimulationRoot`, wie `campaign_space_encounter`, aber in einem eigenen Bereich
+  `deep_space:<sprungkennung>`. Gleiche Wing-Befehle, gleiches Radar, gleiche Kollision.
+- Warnanzeige, Randpfeil und Ladebalken sind reine Leseschicht.
+- Speichern während der Unterbrechung: wie heute bei laufendem Raumkampf gesperrt. Beim Neustart aus dem letzten Stand ist der Sprung
+  nicht unterbrochen (der Wurf wiederholt sich mit demselben Ergebnis erst beim nächsten Sprung).
+
+---
+
+## 7. Aufwand und Pakete
+
+Jedes Paket ist für sich spielbar und abnehmbar. Reihenfolge = Empfehlung. Neu gegenüber der ersten Fassung: W1 braucht die Station,
+deshalb kommt die Station vor W1; die Reisebegegnung ist ein eigenes, frühes Paket, weil sie ohne Station auskommt.
 
 | Paket | Inhalt | Danach spielbar | Grobe Größe |
 |---|---|---|---|
-| **P1 Asteroidenfeld im Orbit** | Feld-Daten und gesäte Geometrie, blockierende Zellen in Flug und Radar, Darstellung in `orbit_area_canvas`, Felsen-Sprites, Leistungsmessung 0/500/2000 Brocken. Neue Ortsmarke „Trümmergürtel“ ohne Auftrag (freier Besuch). | Hinfliegen, durchs Feld steuern, Deckung im Radar sehen. | mittel |
-| **P2 Raumbegegnung aus Daten + W1** | Begegnung liest `flieger` aus der Stufe statt fester drei Rollen, mehrere Feindkontakte, Verbandsbefehle. `buccaneer_rescue` bleibt unverändert spielbar (Regressionsprüfer). Auftrag W1 mit Stufe leicht. | W1 komplett. | mittel bis groß (Kern-Umbau in `SimulationRoot`) |
-| **P3 Wrackstation als Karte** | Layout-JSON mit Polisa-Bauteilen, Karte bauen, Verfallsshader, Flackerlicht, Trümmer, Asteroiden-MultiMesh als Kulisse. Landevertrag liest Ortslayout. Friedlich-Flag statt ID-Liste. Freier Besuch ohne Gegner. | Hinfliegen, andocken, durch die kaputte Station laufen. | groß (meiste Zeit Grafik) |
-| **P4 Innenkampf und Beute + W2** | Innenmarker, Garnisonsvorlagen, Beutepunkte, Orbitbereich der Station mit Andocktor und Wachen, Auftrag W2. | W2 komplett. | mittel |
-| **P5 W3 und lebende Welt** | Wiederholbarer W3 mit Stufenwahl, Folgen in der Welt (Bergungsshuttle, Außenposten, Piratenmeldungen), optional Streufeld-Schaden. | W3 und Weltveränderungen. | mittel |
+| **P1 Asteroidenfeld mit Kollision** | Felddaten und gesäte Geometrie, Kollision und Streufeld im Flugtakt, Kursvorschau „Kollision!“, Radardeckung, Darstellung in `orbit_area_canvas` mit Felsen-Sprites, Leistungsmessung 0/500/2000 Brocken. Ortsmarke „Trümmergürtel“ ohne Auftrag. | Hinfliegen, durchs Feld steuern, gegen Brocken prallen, im Geröll Rumpf verlieren. | mittel |
+| **P2 Raumbegegnung aus Daten + Piratenlackierung** | Begegnung liest Gegnerliste statt fester drei Rollen, mehrere Feindkontakte, Verbandsbefehle, Gegner-KI weicht Brocken aus. Piratenmaterial für Sturmvogel und Pallasch. `buccaneer_rescue` bleibt unverändert spielbar (Regressionsprüfer). | Testbegegnung im Trümmergürtel; Mission 5 wie bisher. | mittel bis groß (Kern-Umbau in `SimulationRoot`) |
+| **P3 Piraten auf der Reise** | Wurf beim Quantumsprung, Phase `interdicted`, Tiefraum-Bereich, zufälliger Startpunkt, Warnband, Randpfeil, Ladebalken, Entkommen und Weiterspringen. | Zufällige Piraten zwischen den Planeten ab Mission 5. | mittel |
+| **P4 Wrackstation als Karte** | Layout-JSON mit Polisa-Bauteilen, Karte bauen, Rost- und Verfallsshader, Flackerlicht, Trümmer, Asteroiden-MultiMesh als Kulisse. Landevertrag liest Ortslayout. Friedlich-Flag statt ID-Liste. Orbitbereich der Station mit Andocktor. Freier Besuch ohne Gegner. | Hinfliegen, andocken, durch die kaputte Station laufen. | groß (meiste Zeit Grafik) |
+| **P5 Innenkampf, Beute, W1 und W2** | Innenmarker, Garnisonsvorlagen, Beutepunkte, Aufträge W1 (leicht) und W2 (mittel). | W1 und W2 komplett. | mittel |
+| **P6 W3 und lebende Welt** | Wiederholbarer W3 mit Stufenwahl, Folgen in der Welt (Bergungsshuttle, Außenposten, Piratenchance sinkt). | W3 und Weltveränderungen. | mittel |
 
-Jedes Paket bekommt eine eigene Task-Datei unter `docs/tasks/`, Verifier zuerst rot, dann grün, und Bildbelege 1280×720 und 1920×1080
-für P1, P3 und P4. Bei P1 und P3 ist die Leistungsmessung Teil der Abnahme.
+P1 und P4 können parallel laufen (verschiedene Dateien: Orbitkarte/Flug gegen Bodenkarte/Grafik). P2 vor P3 und P5.
+Jedes Paket bekommt eine eigene Task-Datei unter `docs/tasks/`, Verifier zuerst rot, dann grün, und Bildbelege 1280×720 und
+1920×1080 für P1, P2 (Lackierung), P3 (Warnanzeige) und P4. Bei P1 und P4 ist die Leistungsmessung Teil der Abnahme.
 
-## 7. Fragen an den Nutzer
+## 8. Restfragen an den Nutzer
 
-1. Passt „Umbau aus Polisa-Bauteilen + Verfallsüberzug“ statt eines neuen Modellsets?
-2. Sollen die Weltraum-Einsätze **nach** Mission 5 kommen (dann hat man zwei Schiffe), wie hier vorgeschlagen?
-3. Bei „leicht“: Sind die 2 Leute die Besatzung des einen Sturmvogels (kein Bodenteil, wie in W1), oder sollen sie in einer Station stehen?
-4. Feindliche Pallasch: eigene Piratenlackierung, damit sie sich vom eigenen Entermesser/Pallasch unterscheiden?
-5. Streufeld mit Schaden beim schnellen Durchflug: gewünscht oder weglassen?
+1. Reisebegegnung: Sind 12 % pro Sprung (20 % nahe dem Trümmergürtel) ein guter Start, oder lieber seltener?
+2. Soll man beim Entkommen per „Weiterspringen“ das alte Ziel behalten (Vorschlag) oder neu wählen können?
+3. Aufprall mit voller Fahrt: darf er das Schiff sofort zerstören, oder bleibt immer ein Rest Rumpf (nur schwer beschädigt)?
