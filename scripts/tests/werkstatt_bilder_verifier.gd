@@ -109,15 +109,33 @@ func _run() -> void:
 	_check(seen >= 10, "Werkstatt-Eintraege gefunden (%d)" % seen)
 	for id: String in ["assault_rifle", "light_armor", "medium_armor"]:
 		_check(rendered.has(id), "Renderbild vorhanden fuer %s" % id)
-	# Nutzerwahl 06.12.2026: Werkzeuge zeigen vorlaeufig die Kenney-Pistole, nur der Rucksack bleibt Platzhalter.
-	for id: String in ["mining_tool", "salvage_tool"]:
-		_check(rendered.has(id) and String(renders.get(id, "")).ends_with("kenney_space-kit/Models/GLTF format/icon_weapon_gun.png"), "Vorlaeufiges Kenney-Pistolenbild fuer %s" % id)
+	# Tripo-Handwerkzeug (06.12.2026): Mining gelb, Bergung blau; nur der Rucksack bleibt Platzhalter.
+	var tool_icons := {"mining_tool": "art/werkzeug_tripo_20261206/icon_werkzeug_mining.png", "salvage_tool": "art/werkzeug_tripo_20261206/icon_werkzeug_bergung.png"}
+	for id: String in tool_icons:
+		_check(rendered.has(id) and String(renders.get(id, "")).ends_with(String(tool_icons[id])), "Tripo-Werkzeugbild fuer %s" % id)
+	_check(String(renders.get("mining_tool", "")) != String(renders.get("salvage_tool", "")), "Mining- und Bergungswerkzeug unterscheiden sich in der Farbe (eigene Bilder)")
 	_check(placeholder_ids.has("backpack_recycling"), "Rucksack bleibt Platzhalter")
-	# Massstab: Die Pistole ist sichtbar kleiner als das Sturmgewehr, glaubhaft etwa ein Drittel seiner Laenge (Render-Massstab 0.35).
+	# Massstab: Das Werkzeug ist kleiner als das Sturmgewehr, allein in seiner Kachel aber gut erkennbar (Render-Massstab 0.55).
 	var rifle_span: float = float(spans.get("assault_rifle", 0.0))
 	for id: String in ["mining_tool", "salvage_tool"]:
 		var ratio: float = float(spans.get(id, 0.0)) / rifle_span if rifle_span > 0.0 else 0.0
-		_check(ratio >= 0.25 and ratio <= 0.5, "Pistole bei %s im Pistolenmassstab: %.2f der Gewehrbreite (erwartet 0.25 bis 0.5)" % [id, ratio])
+		_check(ratio >= 0.45 and ratio <= 0.7, "Werkzeug bei %s kleiner als das Gewehr, gut erkennbar: %.2f der Gewehrbreite (erwartet 0.45 bis 0.7)" % [id, ratio])
+	# Tripo-Werkzeugmodelle: laden in Godot, ein Mesh mit Textur, 0,35 m lang (Laenge auf Z, Duese nach -Z wie die Waffen).
+	for variant: String in ["sani", "mining", "bergung"]:
+		var path: String = "res://art/werkzeug_tripo_20261206/werkzeug_%s_01.glb" % variant
+		var packed: PackedScene = load(path) as PackedScene
+		_check(packed != null, "Werkzeugmodell %s laedt" % variant)
+		if packed == null:
+			continue
+		var root: Node = packed.instantiate()
+		var mesh: MeshInstance3D = root.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D if not root.find_children("*", "MeshInstance3D", true, false).is_empty() else null
+		_check(mesh != null and mesh.mesh != null, "Werkzeugmodell %s hat ein Mesh" % variant)
+		if mesh != null and mesh.mesh != null:
+			var box: AABB = mesh.mesh.get_aabb()
+			_check(absf(box.size.z - 0.35) < 0.01 and box.size.y < box.size.z and box.size.x < box.size.y, "Werkzeugmodell %s: 0,35 m lang auf Z (%s)" % [variant, str(box.size)])
+			var material: StandardMaterial3D = mesh.mesh.surface_get_material(0) as StandardMaterial3D
+			_check(material != null and material.albedo_texture != null, "Werkzeugmodell %s: Grundfarbtextur vorhanden" % variant)
+		root.free()
 	print("WERKSTATT_RENDER: ", rendered)
 	print("WERKSTATT_PLATZHALTER: ", placeholder_ids)
 	flow.queue_free()

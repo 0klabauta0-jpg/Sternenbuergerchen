@@ -656,9 +656,9 @@ const WORKSHOP_RENDERS: Dictionary = {
 	"ammo_rifle": "res://Assets/curated/versorgung_kit_20261124/icon_magazine.png",
 	"ammo_rail": "res://Assets/curated/versorgung_kit_20261124/icon_magazine.png",
 	"ammo_rocket": "res://Assets/curated/versorgung_kit_20261124/icon_magazine.png",
-	# Vorlaeufig (Nutzerwahl 06.12.2026): Kenney-Pistole (Render aus weapon_gun.glb), bis Werkzeuge eigene Modelle haben.
-	"mining_tool": "res://Assets/kenney_space-kit/Models/GLTF format/icon_weapon_gun.png",
-	"salvage_tool": "res://Assets/kenney_space-kit/Models/GLTF format/icon_weapon_gun.png",
+	# Tripo-Handwerkzeug (06.12.2026), ein Grundmodell in Farben: Mining gelb, Bergung blau (Sanitaet rot ohne Werkstatt-Eintrag).
+	"mining_tool": "res://art/werkzeug_tripo_20261206/icon_werkzeug_mining.png",
+	"salvage_tool": "res://art/werkzeug_tripo_20261206/icon_werkzeug_bergung.png",
 }
 ## Werkstatt-Eintraege ohne 3D-Modell: sie zeigen ausdruecklich das Strichzeichen als Platzhalter, bis ein Modell da ist.
 const WORKSHOP_RENDER_PLACEHOLDERS: Array[String] = ["backpack_recycling", "workshop_research",

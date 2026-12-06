@@ -8,12 +8,14 @@ REPO, OUT = argv[0], argv[1]
 ONLY = argv[2] if len(argv) > 2 else ""
 
 # id, Modell, Ausschnitt (Anteil der Hoehe von oben; 1.0 = ganz), Azimut, Elevation, Massstab
-# Massstab: Anteil der Bildbreite gegenueber einem bildfuellenden Gewehr (1.0 = fuellt das Bild). Die Pistole steht bei 0.35,
-# also rund 30 cm neben einem Gewehr von rund 85 cm, und bleibt in der Werkstatt sichtbar kleiner als das Sturmgewehr.
+# Massstab: Anteil der Bildbreite gegenueber einem bildfuellenden Gewehr (1.0 = fuellt das Bild). Eine Pistole neben dem
+# Gewehr staende bei rund 0.35 (30 cm zu 85 cm); Werkzeuge allein in ihrer Kachel stehen bei 0.55 und bleiben gut erkennbar.
 JOBS = [
     ("waffe_gewehr", "art/waffen_tripo_20261128/waffe_gewehr_01.glb", 1.0, 28.0, 18.0, 1.0),
-    # Vorlaeufig (06.12.2026, Nutzerwahl Kenney-Pistole): Bild fuer Hand-Mining-Tool und Bergungswerkzeug, bis es eigene Modelle gibt.
-    ("weapon_gun", "Assets/kenney_space-kit/Models/GLTF format/weapon_gun.glb", 1.0, 28.0, 18.0, 0.35),
+    # Tripo-Handwerkzeug in drei Farben (06.12.2026). Allein in der Kachel, daher groesser als die Pistole neben dem Gewehr: 0.55.
+    ("werkzeug_sani", "art/werkzeug_tripo_20261206/werkzeug_sani_01.glb", 1.0, 28.0, 18.0, 0.55),
+    ("werkzeug_mining", "art/werkzeug_tripo_20261206/werkzeug_mining_01.glb", 1.0, 28.0, 18.0, 0.55),
+    ("werkzeug_bergung", "art/werkzeug_tripo_20261206/werkzeug_bergung_01.glb", 1.0, 28.0, 18.0, 0.55),
     ("ruestung_light", "art/figuren_soldat_20261128/soldat_light_01.glb", 0.46, 32.0, 12.0, 1.0),
     ("ruestung_medium", "art/figuren_soldat_20261128/soldat_medium_01.glb", 0.46, 32.0, 12.0, 1.0),
     ("ruestung_heavy", "art/figuren_soldat_20261128/soldat_heavy_01.glb", 0.46, 32.0, 12.0, 1.0),

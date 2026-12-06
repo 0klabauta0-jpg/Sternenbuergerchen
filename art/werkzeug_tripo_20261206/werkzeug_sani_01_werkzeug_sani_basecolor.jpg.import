@@ -2,16 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c4o5lrc08m0ri"
-path="res://.godot/imported/icon_weapon_gun.png-5664ef4d8b79f092d8102e0a89cc545e.ctex"
+uid="uid://iur0ls1k58pb"
+path="res://.godot/imported/werkzeug_sani_01_werkzeug_sani_basecolor.jpg-391e26b25dba6eb2301c50e3e6907626.ctex"
 metadata={
 "vram_texture": false
+}
+generator_parameters={
+"md5": "f8d22c865c5359ed5fa476a76daaedf6"
 }
 
 [deps]
 
-source_file="res://Assets/kenney_space-kit/Models/GLTF format/icon_weapon_gun.png"
-dest_files=["res://.godot/imported/icon_weapon_gun.png-5664ef4d8b79f092d8102e0a89cc545e.ctex"]
+source_file="res://art/werkzeug_tripo_20261206/werkzeug_sani_01_werkzeug_sani_basecolor.jpg"
+dest_files=["res://.godot/imported/werkzeug_sani_01_werkzeug_sani_basecolor.jpg-391e26b25dba6eb2301c50e3e6907626.ctex"]
 
 [params]
 
@@ -23,7 +26,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""
