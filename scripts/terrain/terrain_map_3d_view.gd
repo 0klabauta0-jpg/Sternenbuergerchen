@@ -1516,6 +1516,7 @@ const LANDSCAPE_NEAR_ENTER_SIZE := 16.0
 const LANDSCAPE_NEAR_LEAVE_SIZE := 20.0
 ## Paket L3: Gitter und gesperrte Kanten nur beim Befehlen (im Bodenshader, aus Weltkoordinaten), Taste H, Nebel auf der Landschaft.
 const L3_GRID_KEY: int = KEY_H
+const GRID_TOGGLE_ACTION: StringName = &"terrain_toggle_grid"
 const L3_FOCUS_RADIUS := 12.0            # Felder um die gewaehlte Einheit, weich auslaufend
 const L3_FOCUS_RADIUS_PLAN := 16.0       # im Planmodus (mit Auswahl) etwas weiter
 const L3_FOCUS_MAX := 4
@@ -1690,7 +1691,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	# Paket L3: Taste H zeigt/versteckt das Gitter (nur mit Landschaft). Verschluckt die Taste nicht (kein set_input_as_handled).
 	# Ohne Strg/Alt/Umschalt/Meta, damit Tastenkuerzel anderer Teile unberuehrt bleiben. Textfelder bekommen H vorher.
-	if key.physical_keycode == L3_GRID_KEY and not (key.ctrl_pressed or key.alt_pressed or key.shift_pressed or key.meta_pressed):
+	# Tastenbelegung 06.12.2026: Gitter-Taste ist die Aktion terrain_toggle_grid (Standard H); ohne Aktion bleibt H.
+	var grid_pressed: bool = key.is_action_pressed(GRID_TOGGLE_ACTION, false, true) if InputMap.has_action(GRID_TOGGLE_ACTION) else key.physical_keycode == L3_GRID_KEY
+	if grid_pressed and not (key.ctrl_pressed or key.alt_pressed or key.shift_pressed or key.meta_pressed):
 		if _landscape_active:
 			toggle_command_grid_key()
 		return

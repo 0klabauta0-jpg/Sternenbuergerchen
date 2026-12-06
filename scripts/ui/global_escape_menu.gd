@@ -8,6 +8,8 @@ const HELP_SERVICE_SCRIPT: GDScript = preload("res://scripts/ui/contextual_help_
 const SETTINGS_SCREEN_SCRIPT: GDScript = preload("res://scripts/ui/settings_screen.gd")
 const PERFORMANCE_OVERLAY_SCRIPT: GDScript = preload("res://scripts/ui/performance_overlay.gd")
 const PERFORMANCE_OVERLAY_ACTION: StringName = &"toggle_performance_overlay"
+const INPUT_BINDING_CATALOG_SCRIPT: GDScript = preload("res://scripts/ui/input_binding_catalog.gd")
+const INPUT_BINDING_TABLE_SCRIPT: GDScript = preload("res://scripts/ui/input_binding_table.gd")
 
 const MAIN_MENU_SCENE_PATH: String = "res://scenes/ui/main_menu.tscn"
 const DEFAULT_SAVE_PATH: String = "user://sternenbuergerchen_mission_shell_slot.cfg"
@@ -68,6 +70,8 @@ func _ready() -> void:
 	layer = 1000
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_ensure_quick_save_action()
+	# Tastenbelegung 06.12.2026: gespeicherte Belegung aus den Einstellungen beim Start auf die InputMap legen.
+	INPUT_BINDING_CATALOG_SCRIPT.apply_saved(_settings_config_path)
 	_install_window_close_guard()
 	_ensure_audio_event_bus()
 	# O3: gespeicherte Einstellung "Bewegungen reduzieren" beim Start übernehmen.
@@ -301,6 +305,9 @@ func set_settings_path_for_tests(path: String) -> void:
 	var normalized_path: String = path.strip_edges()
 	if not normalized_path.is_empty():
 		_settings_config_path = normalized_path
+		var table := _controls_panel.find_child("InputBindingTable", true, false) if _controls_panel != null else null
+		if table != null:
+			table.set("config_path", normalized_path)
 
 
 ## Laeuft gerade ein Szenenwechsel ueber den Ladedienst (Hintergrundladen, Ladebild oder Nachlauf)?
@@ -711,12 +718,13 @@ func _build_controls_panel() -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.name = "EscapeControlsPanel"
 	panel.set_meta("help_id", "shell.map_controls")
-	panel.custom_minimum_size = Vector2(560.0, 510.0)
+	# Tastenbelegung 06.12.2026: dieselbe Tabelle wie im Einstellungsfenster (Aktion, Taste 1, Taste 2), hier änderbar.
+	panel.custom_minimum_size = Vector2(760.0, 720.0)
 	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.offset_left = -280.0
-	panel.offset_top = -255.0
-	panel.offset_right = 280.0
-	panel.offset_bottom = 255.0
+	panel.offset_left = -380.0
+	panel.offset_top = -360.0
+	panel.offset_right = 380.0
+	panel.offset_bottom = 360.0
 	var margin := MarginContainer.new()
 	for side in ["left", "top", "right", "bottom"]:
 		margin.add_theme_constant_override("margin_" + side, 18)
@@ -724,8 +732,6 @@ func _build_controls_panel() -> PanelContainer:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 12)
 	margin.add_child(column)
-	# The existing catalog remains the only text source. Build once, no runtime
-	# input interception or gameplay state is added by this reference page.
 	var help = HELP_SERVICE_SCRIPT.new()
 	help.load_catalog()
 	var entry: Dictionary = help.get_entry("shell.map_controls")
@@ -734,6 +740,7 @@ func _build_controls_panel() -> PanelContainer:
 	heading.add_theme_font_size_override("font_size", 22)
 	column.add_child(heading)
 	var scroll := ScrollContainer.new()
+	scroll.name = "ControlsScroll"
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	column.add_child(scroll)
@@ -741,11 +748,14 @@ func _build_controls_panel() -> PanelContainer:
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	content.add_theme_constant_override("separation", 12)
 	scroll.add_child(content)
+	var table: Control = INPUT_BINDING_TABLE_SCRIPT.new()
+	table.set("config_path", _settings_config_path)
+	content.add_child(table)
 	for line: String in entry.get("detail_lines", []):
 		var label := Label.new()
 		label.text = line
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		label.add_theme_font_size_override("font_size", 16)
+		label.add_theme_font_size_override("font_size", 14)
 		content.add_child(label)
 	_add_menu_button(column, "ControlsBackButton", "Zurück zum Spielmenü", _on_controls_back_pressed)
 	return panel

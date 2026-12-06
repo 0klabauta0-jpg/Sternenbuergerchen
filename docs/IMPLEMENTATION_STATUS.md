@@ -13138,3 +13138,30 @@ Task `docs/tasks/HAUPTMENUE_LESBARKEIT_GEFECHT_FELD_2026_12_05.md`, Zweig `claud
 - Flugdeck: Die Basis drehte Figuren nach +Z statt nach dem -X-Vertrag der Figuren, das sind 90° seitlich. Jetzt blicken sie in Laufrichtung und drehen gedämpft (360°/s).
 - Prüfer: `laufweg_glatt_verifier` 34/0 (neu; vorher 17/7 Einsatz und 4/2 Flugdeck). Schräg 837° bzw. 956° Drehung mit 13 bzw. 14 Richtungswechseln, jetzt 120° mit 1 bzw. 0. Flugdeck-Blickfehler 89° vorher, 0° nachher auf geraden Stücken. Spurbild vorher/nachher im Notizordner der Dirigent-Sitzung (`laufweg_glatt/`, `tools/laufweg_spur_bild.py`). Nachbarprüfer siehe Task.
 - Offen: Blick im Spiel (exe), Spielgefühl des schnelleren „Bewegen“. Task: `docs/tasks/LAUFWEG_GLATT_2026_12_06.md`.
+
+
+## Tastenbelegung: Tabelle, änderbar, Vorlagen, Standard (06.12.2026)
+- Einstellungen und Spielmenü (F1 „Kartensteuerung“) zeigen dieselbe Tabelle: Aktion, Taste 1, Taste 2, Standard. Gruppen: Kamera; Trupp und Befehle; Anzeige auf der Karte; Spiel und Fenster. Ändern: Feld anklicken und Taste drücken. Esc bricht ab, ein Rechtsklick leert das Feld. Im Aufklappfeld „Vorlage“ stehen „Standard (WASD)“ und „Pfeiltasten“ (WASD wird frei, Drehen auf Ende / Bild ab). Zurücksetzen geht mit „Standard“ je Zeile und mit „Alle auf Standard“. Ist eine Taste schon belegt, erscheint die Leiste „Tauschen“ / „Abbrechen“. Doppelt belegte Felder sind rot.
+- Eine Quelle: `scripts/ui/input_binding_catalog.gd` (Aktionen, Gruppen, Standard, Vorlagen, Speichern/Laden/Anwenden, Tastentexte). Gespeichert wird in `user://sternenbuergerchen_settings.cfg` unter `[input] bindings`, nicht im Spielstand. `GlobalEscapeMenu._ready` legt die Belegung beim Start auf die InputMap. Änderungen gelten sofort, auch ohne „Anwenden“. Die Tastenkappen der Befehlsleiste, der Gedanken-Hinweis und `get_input_action_descriptors` lesen den Katalog. H (Gitter) ist jetzt die Aktion `terrain_toggle_grid`.
+- Feste Tasten: Esc (Notausgang, bricht auch die Aufnahme ab), F1 (diese Tabelle) und F9 (Bodenkacheln). F3 ist seit der Einsatzkarte die Aktion `toggle_performance_overlay` und belegbar. Mausaktionen werden nur angezeigt.
+- Prüfer (headless):
+  - neu: `tastenbelegung_verifier` 86/0
+  - `einstellungen_st3_st6_20261205_verifier` 10/0
+  - `task_226` und `task_231` bestanden
+  - `task_211` und `task_264` bestanden
+  - `mission_hud_o10_verifier` 300/0
+  - `paket_f_kamera_zum_trupp_verifier` 52/0
+  - `karten_ansicht_einsatz_verifier` 36/0
+- `campaign_save_first_part_verifier` prüft F5 jetzt auch über `physical_keycode`; die Tabelle legt physische Tasten an, wie `project.godot`. Ergebnis 245/3.
+- Vorbestehend rot und mit main gleich (geprüft mit den main-Dateien im selben Worktree):
+  - `task_258` 49/22
+  - `task_266` 545/4
+  - `task_391` 22/1
+  - `campaign_save_first_part` 3 Fehler P/H
+  - `usability_m1_paket_c` 38/2 (C5, D1)
+  - `astra_menu_fixes` (Parse-Fehler: `smart_mobile_icons/*.svg` haben kein `.import` in git)
+- Bildbelege 1920×1080 vorher/nachher (Einstellungen, Konfliktleiste, Spielmenü F1) liegen im Notizordner `tastenbelegung/`. Sonde: `tastenbelegung_capture_probe.gd`.
+- Offen:
+  - Playtest in der exe.
+  - Eine schon gebaute Befehlsleiste zeigt eine neue Taste erst beim nächsten Neuaufbau.
+- Task: `docs/tasks/TASTENBELEGUNG_2026_12_06.md`.

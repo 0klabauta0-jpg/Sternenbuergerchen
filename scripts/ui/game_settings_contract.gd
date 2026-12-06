@@ -2,6 +2,7 @@ class_name GameSettingsContract
 extends RefCounted
 
 const FOW_CONTRACT_SCRIPT: GDScript = preload("res://scripts/core/fog_of_war_mode_contract.gd")
+const INPUT_BINDING_CATALOG_SCRIPT: GDScript = preload("res://scripts/ui/input_binding_catalog.gd")
 
 const CONFIG_PATH: String = "user://sternenbuergerchen_settings.cfg"
 const DISPLAY_SECTION: String = "display"
@@ -353,37 +354,9 @@ static func build_snapshot(settings: Dictionary = {}) -> Dictionary:
 	}
 
 
+## Tastenbelegung 06.12.2026: Aktionen, Gruppen und aktuelle Tasten kommen aus dem Katalog (eine Quelle).
 static func get_input_action_descriptors() -> Array:
-	return [
-		{"action": "tactical_camera_pan_up", "label": "Kamera hoch", "prompt": "W / Pfeil hoch"},
-		{"action": "tactical_camera_pan_down", "label": "Kamera runter", "prompt": "S / Pfeil runter"},
-		{"action": "tactical_camera_pan_left", "label": "Kamera links", "prompt": "A / Pfeil links"},
-		{"action": "tactical_camera_pan_right", "label": "Kamera rechts", "prompt": "D / Pfeil rechts"},
-		{"action": "tactical_camera_rotate_left", "label": "Kamera drehen links", "prompt": "Q"},
-		{"action": "tactical_camera_rotate_right", "label": "Kamera drehen rechts", "prompt": "E"},
-		{"action": "tactical_camera_rotate_drag", "label": "Kamera drehen", "prompt": "Mittlere Maustaste ziehen"},
-		{"action": "tactical_camera_zoom_in", "label": "Kamera zoomen", "prompt": "Mausrad hoch"},
-		{"action": "tactical_camera_zoom_out", "label": "Kamera herauszoomen", "prompt": "Mausrad runter"},
-		{"action": "tactical_camera_focus_fireteam", "label": "Kamera zum Trupp", "prompt": "Pos1"},
-		{"action": "tactical_select", "label": "Auswahl", "prompt": "Linksklick / ziehen"},
-		{"action": "tactical_select_additive", "label": "Auswahl erweitern", "prompt": "Strg + Linksklick"},
-		{"action": "tactical_order", "label": "Befehl", "prompt": "Rechtsklick / ziehen"},
-		{"action": "tactical_order_append", "label": "Befehl anhängen", "prompt": "Umschalt + Rechtsklick"},
-		{"action": "tactical_cycle_fireteam_next", "label": "Nächster Trupp", "prompt": "Tab"},
-		{"action": "tactical_cycle_fireteam_previous", "label": "Vorheriger Trupp", "prompt": "Umschalt + Tab"},
-		{"action": "tactical_execute_orders", "label": "Befehle ausführen", "prompt": "G"},
-		{"action": "tactical_delete_order", "label": "Befehl löschen", "prompt": "Entfernen-Taste"},
-		{"action": "tactical_issue_move", "label": "Bewegen", "prompt": "1"},
-		{"action": "tactical_issue_defend", "label": "Halten", "prompt": "2"},
-		{"action": "tactical_issue_flank", "label": "Flankieren", "prompt": "3"},
-		{"action": "tactical_issue_take", "label": "Nehmen", "prompt": "4"},
-		{"action": "tactical_issue_breach", "label": "Aufbrechen", "prompt": "B"},
-		{"action": "tactical_toggle_fire_sector", "label": "Feuerbereich", "prompt": "C"},
-		{"action": "tactical_toggle_los", "label": "Sichtlinie", "prompt": "L"},
-		{"action": "tactical_sort_fireteam", "label": "Trupp sortieren", "prompt": "T"},
-		{"action": "show_npc_thoughts", "label": "Gedanken halten", "prompt": "V halten"},
-		{"action": "ui_cancel", "label": "Zurück", "prompt": "Esc"},
-	]
+	return INPUT_BINDING_CATALOG_SCRIPT.get_action_descriptors()
 
 
 static func _section_for_key(key: String) -> String:

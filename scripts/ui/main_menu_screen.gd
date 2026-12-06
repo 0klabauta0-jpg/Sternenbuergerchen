@@ -21,6 +21,7 @@ const MULTIPLAYER_SCENE_PATH: String = "res://scenes/ui/multiplayer_lobby.tscn"
 const EDITOR_SCENE_PATH: String = "res://scenes/editor/map_editor.tscn"
 const COMIC_BUBBLE_SETTINGS_SCRIPT: GDScript = preload("res://scripts/ui/comic_bubble_settings.gd")
 const GAME_SETTINGS_CONTRACT_SCRIPT: GDScript = preload("res://scripts/ui/game_settings_contract.gd")
+const INPUT_BINDING_TABLE_SCRIPT: GDScript = preload("res://scripts/ui/input_binding_table.gd")
 const SETTINGS_SCREEN_SCRIPT: GDScript = preload("res://scripts/ui/settings_screen.gd")
 const CONTEXTUAL_HELP_SERVICE_SCRIPT: GDScript = preload("res://scripts/ui/contextual_help_service.gd")
 const CONTEXTUAL_HELP_POPUP_SCRIPT: GDScript = preload("res://scripts/ui/contextual_help_popup.gd")
@@ -156,6 +157,7 @@ var _funk_member_option: OptionButton = null
 var _funk_log_label: Label = null
 var _funk_log_option: OptionButton = null
 var _input_actions_label: Label = null
+var _input_binding_table: Control = null
 var _settings_apply_button: Button = null
 var _settings_reset_button: Button = null
 var _team_name_edit: LineEdit = null
@@ -868,6 +870,9 @@ func request_start_team_name_suggestion() -> Dictionary:
 
 func set_settings_path_for_tests(config_path: String) -> void:
 	_settings_config_path = config_path
+	if _input_binding_table != null:
+		_input_binding_table.set("config_path", config_path)
+		_input_binding_table.call("reload")
 	_load_comic_bubble_settings()
 	_refresh_settings_controls_from_current()
 
@@ -982,6 +987,8 @@ func open_settings_panel() -> void:
 	_draft_comic_bubble_settings = _comic_bubble_settings.duplicate(true)
 	_refresh_settings_controls_from_draft()
 	_layout_native_shell_windows()
+	if _input_binding_table != null:
+		_input_binding_table.call("reload")
 	_settings_panel.visible = true
 	_settings_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_settings_back_button.grab_focus()
@@ -1145,9 +1152,16 @@ func _ensure_settings_screen_nodes() -> void:
 	for channel in ["Master", "Music", "Sfx"]:
 		_audio_value_labels[channel] = _ensure_settings_label(channel + "VolumeCaption", "", 13)
 
-	_input_section_label = _ensure_settings_label("InputSectionLabel", "Tastenbelegung (nur Anzeige)", 18)
+	# Tastenbelegung 06.12.2026: Tabelle (Aktion, Taste 1, Taste 2) nach Sinn gruppiert, änderbar, mit Vorlagen und Standard.
+	_input_section_label = _ensure_settings_label("InputSectionLabel", "Tastenbelegung", 18)
 	_input_actions_label = _ensure_settings_label("InputActionsLabel", _build_input_actions_text(), 13)
 	_input_actions_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_input_binding_table = _settings_vbox.find_child("InputBindingTable", true, false) as Control
+	if _input_binding_table == null:
+		_input_binding_table = INPUT_BINDING_TABLE_SCRIPT.new()
+		_input_binding_table.set("show_hint", false)
+		_input_binding_table.set("config_path", _settings_config_path)
+		_settings_vbox.add_child(_input_binding_table)
 
 	_gameplay_section_label = _ensure_settings_label("GameplaySectionLabel", "Gameplay", 18)
 	_ensure_settings_label("FogOfWarModeLabel", "Nebel des Krieges", 14)
@@ -3599,6 +3613,7 @@ func _order_settings_nodes(action_row: HBoxContainer) -> void:
 		_sfx_volume_slider,
 		_input_section_label,
 		_input_actions_label,
+		_input_binding_table,
 		_gameplay_section_label,
 		_settings_vbox.get_node_or_null("FogOfWarModeLabel"),
 		_fog_of_war_option,
@@ -3774,15 +3789,9 @@ func _refresh_audio_value_labels(settings: Dictionary) -> void:
 			label.text = "%s · %d %%" % [definition[0], roundi(float(settings.get(definition[1], 80.0)))]
 
 
+## Tastenbelegung 06.12.2026: Hinweis über der Tabelle; die Tasten selbst stehen in der Tabelle (InputBindingTable).
 func _build_input_actions_text() -> String:
-	var actions: Array = Array(GAME_SETTINGS_CONTRACT_SCRIPT.call("get_input_action_descriptors"))
-	var lines: PackedStringArray = PackedStringArray()
-	for action_variant in actions:
-		if typeof(action_variant) != TYPE_DICTIONARY:
-			continue
-		var action: Dictionary = Dictionary(action_variant)
-		lines.append("%s: %s" % [String(action.get("label", "")), String(action.get("prompt", ""))])
-	return "\n".join(lines)
+	return "Feld anklicken und neue Taste drücken. Esc bricht ab, Rechtsklick leert das Feld. Änderungen gelten sofort und werden gespeichert, auch ohne „Anwenden“."
 
 
 func _load_comic_bubble_settings() -> void:

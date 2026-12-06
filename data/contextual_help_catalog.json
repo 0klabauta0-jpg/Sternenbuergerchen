@@ -3188,18 +3188,13 @@
       "status": "ready",
       "title": "Kartensteuerung",
       "compact_lines": [
-        "Kamera und Zoom für Einsatz und Sternkarte.",
-        "Diese Referenz ändert keine Tastenbelegung."
+        "Tasten für Einsatz, Sternkarte und Spiel. Felder anklicken und neu belegen.",
+        "Änderungen gelten sofort und stehen auch in den Einstellungen."
       ],
       "detail_lines": [
-        "EINSATZ · Kamera verschieben: W/A/S/D oder Pfeiltasten. Alternativ die mittlere Maustaste über der Karte halten und ziehen.",
-        "EINSATZ · Zoomen: Mausrad direkt über der Karte. Der Kartenausschnitt unter dem Zeiger bleibt dabei im Blick.",
-        "EINSATZ · Kamera drehen: Q / E. Das dreht die Ansicht und erteilt dem Trupp keinen Blick- oder Bewegungsbefehl.",
         "STERNKARTE · Ausschnitt verschieben: mittlere oder rechte Maustaste halten und ziehen. Zoomen: Mausrad über der Karte.",
-        "KAMPAGNE · Speichern: F5 speichert wie „Kampagne speichern“. Geht es nicht, wird es vorgemerkt und nachgeholt.",
-        "HILFE · F1 zeigt diese Seite jederzeit, ein zweites F1 oder Escape schließt sie.",
-        "EINSATZ · Pause: P hält die Welt an und setzt sie fort. Planen bleibt in der Pause möglich.",
-        "Das Spielmenü pausiert nicht, dafür ist P da. Diese Seite zeigt die Bedienung und ändert keine Tasten."
+        "EINSATZ · Zoomen mit dem Mausrad hält den Kartenausschnitt unter dem Zeiger im Blick. Drehen gibt dem Trupp keinen Befehl.",
+        "KAMPAGNE · Speichern: Geht es gerade nicht, wird es vorgemerkt und nachgeholt. Das Spielmenü pausiert nicht, dafür ist die Pausetaste da."
       ],
       "target_audience": "new_player",
       "manual_review": true

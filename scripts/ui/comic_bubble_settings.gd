@@ -181,10 +181,9 @@ static func ensure_input_map_actions() -> void:
 
 static func get_input_prompt_label(action_name: String = INPUT_SHOW_NPC_THOUGHTS) -> String:
 	ensure_input_map_actions()
-	for event in InputMap.action_get_events(action_name):
-		if event is InputEventKey:
-			return OS.get_keycode_string((event as InputEventKey).keycode)
-	return "T"
+	# Tastenbelegung 06.12.2026: Tastenname aus dem Katalog (physische Tasten haben keinen keycode).
+	var text: String = load("res://scripts/ui/input_binding_catalog.gd").key_text(action_name, true)
+	return text if not text.is_empty() else "T"
 
 
 static func is_important_feedback(payload: Dictionary) -> bool:

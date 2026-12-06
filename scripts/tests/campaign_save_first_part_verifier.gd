@@ -224,7 +224,7 @@ func _fp_f() -> void:
 	var menu: Node = root.get_node_or_null("GlobalEscapeMenu")
 	if not _check(menu != null, "F: Menue-Autoload vorhanden"): return
 	menu.call("set_test_mode", true)
-	_check(InputMap.has_action("campaign_quick_save") and InputMap.action_get_events("campaign_quick_save").any(func(event: InputEvent) -> bool: return event is InputEventKey and (event as InputEventKey).keycode == KEY_F5), "F: es gibt eine Eingabeaktion campaign_quick_save auf F5")
+	_check(InputMap.has_action("campaign_quick_save") and InputMap.action_get_events("campaign_quick_save").any(func(event: InputEvent) -> bool: return event is InputEventKey and ((event as InputEventKey).keycode == KEY_F5 or (event as InputEventKey).physical_keycode == KEY_F5)), "F: es gibt eine Eingabeaktion campaign_quick_save auf F5")
 	var disk_before := FileAccess.get_sha256(FP_STORE.DEFAULT_PATH)
 	_check(_fp_grant_chip("fp:f:chip"), "F: Fixture: Aenderung seit dem letzten Speichern")
 	_check(FileAccess.get_sha256(FP_STORE.DEFAULT_PATH) == disk_before, "F: Fixture: die Aenderung ist noch nicht auf der Platte")

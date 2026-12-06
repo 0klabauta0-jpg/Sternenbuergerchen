@@ -3,6 +3,7 @@ extends RefCounted
 ## Existing Control instances and their NodePaths/callbacks remain intact.
 
 const THEME := preload("res://scripts/ui/tactical_ui_theme.gd")
+const INPUT_BINDINGS := preload("res://scripts/ui/input_binding_catalog.gd")
 const LAYOUT := preload("res://scripts/meta/drop_light_layout_contract.gd")
 const ICONS := preload("res://scripts/ui/native_ui_icons.gd")
 const FUNK_UI := preload("res://scripts/ui/funk_schalter_ui.gd")
@@ -1264,19 +1265,12 @@ static func _style_tile(button: Button, selected: bool, primary: bool, font_size
 
 
 ## Text der ersten Taste einer Eingabe-Aktion (InputMap), z. B. „1", „G", „Entf"; leer ohne Taste.
+## Tastenbelegung 06.12.2026: Name kommt aus dem Katalog (eine Quelle für Tabelle, Kappen und Tooltips).
 static func key_text(action: String) -> String:
 	if action.is_empty() or not InputMap.has_action(StringName(action)):
 		return ""
-	for event in InputMap.action_get_events(StringName(action)):
-		var key := event as InputEventKey
-		if key == null:
-			continue
-		var code: Key = key.keycode if key.keycode != KEY_NONE else key.physical_keycode
-		if code == KEY_NONE:
-			continue
-		var text := OS.get_keycode_string(code)
-		return String(KEY_WORDS.get(text, text))
-	return ""
+	var text: String = INPUT_BINDINGS.key_text(action, true)
+	return "Leer" if text == "Leertaste" else String(KEY_WORDS.get(text, text))
 
 
 ## Kleine Kappe an der Kachel (FONT_14, Rand LINE), nur für Kacheln mit Taste. Fängt keine Klicks.
