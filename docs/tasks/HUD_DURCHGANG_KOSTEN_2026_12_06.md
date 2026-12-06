@@ -35,6 +35,24 @@ Messung mit `karten_zoom_flecken_probe` (`SB_ZOOM_BISECT=1 SB_ZOOM_HUDPROF=2`): 
   - keine Änderung an Flieger-Karte, Stationsroute oder Identität
   - keine Aufteilung des Controllers, keine Gameplay-Änderung
 
+## Nachtrag: „Alle Trupps“ mit einem Stil-Besitzer (eigener Commit)
+
+Hinweis aus dem UI-Baukasten (Paket 3b):
+
+- **Befund:**
+  - Der Controller (`_refresh_dynamic_button_styles` → `style_tactical_button`) und der Einsatz-Rahmen (`MissionShellHud._refresh_funk_switches`, Kitplatte über `UiKitHud.dress_button`) stylten „Alle Trupps“ bei jedem Auffrischen abwechselnd.
+  - Dabei entstanden jedes Mal neue StyleBox-Objekte, und die Mindestgröße sprang.
+- **Fix:**
+  - Ist `MissionShellHud` vorhanden, lässt der Controller diesen Knopf in `_refresh_dynamic_button_styles` aus (`_mission_shell_hud_owns_all_fireteams_button`). Der Rahmen bleibt einziger Besitzer.
+  - Dessen Stil galt schon bisher als Endzustand, denn laut „Runde 5“ zeigt er den Knopf ohne Amber.
+  - Haltung und Feuer ohne Kit bleiben unverändert; sie gehören dem Baukasten.
+- **Prüfer:**
+  - `alle_trupps_stil_besitz_verifier` 5/0
+  - Mit dem Controller vor dem Fix fällt der Prüfer rot: Die StyleBox-Objekte wechseln bei jedem Auffrischen.
+  - Nachbarn unverändert: `mission_hud_o10_verifier` 300/0, `befehlsleiste_*` 28/0 und 89/0, `usability_m1_paket_d_verifier` 28/0, `funk_schalter_20261128_verifier` 200/0, `playtest_20261105_mission_hud_groups_verifier` 231/0.
+  - Vorbestehend und vor dem Fix gleich: `task_257_button_reachability_and_interaction_verifier` 334/19 und `ui_a5_native_hud_verifier` 356/24.
+- **Bild (Vulkan 1920×1080, Ruhe):** Vorher stand „Alle Trupps“ größer als die drei Nachbarknöpfe über dem Kartenrahmen. Nachher hat er deren Größe und sitzt im Rahmen. Der Rest des HUD ist pixelgleich.
+
 ## Relevante Contracts / Dokumente
 
 `docs/ARCHITECTURE.md` (UI liest, Simulation besitzt), `docs/dev/performance_warning_gate.md`, `docs/dev/ui_native_design_contract.md`, `AGENTS.md` Abschnitt 5.
@@ -51,6 +69,7 @@ Messung mit `karten_zoom_flecken_probe` (`SB_ZOOM_BISECT=1 SB_ZOOM_HUDPROF=2`): 
 - `scripts/tests/mission_tactical_sandbox_controller.gd`
 - `scripts/tests/karten_zoom_flecken_probe.gd` (Profilmodus `SB_ZOOM_HUDPROF=2`)
 - `scripts/tests/hud_durchgang_kosten_verifier.gd` (neu)
+- `scripts/tests/alle_trupps_stil_besitz_verifier.gd` (neu, Nachtrag)
 
 ## Lokale Prüfung
 

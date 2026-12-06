@@ -20554,6 +20554,8 @@ func _refresh_dynamic_button_styles() -> void:
 		"../TacticalUI/BottomDock/BottomMargin/BottomRow/StrategicPanel/StrategicMargin/StrategicScroll/StrategicVBox/ApproachGrid/SWButton",
 		"../TacticalUI/BottomDock/BottomMargin/BottomRow/StrategicPanel/StrategicMargin/StrategicScroll/StrategicVBox/ApproachGrid/SEButton",
 	]:
+		if path == FIRETEAM_ALL_BUTTON_PATH and _mission_shell_hud_owns_all_fireteams_button():
+			continue
 		var button := get_node_or_null(path) as Button
 		if button != null:
 			_apply_dynamic_button_base_style(button, bool(active_by_path.get(path, false)))
@@ -20562,6 +20564,12 @@ func _refresh_dynamic_button_styles() -> void:
 		_apply_door_authority_button_affordance(door_breach_button, String(door_breach_button.get_meta("door_authority_ui_severity", "")).strip_edges())
 	_refresh_fire_rule_button_state()
 	_apply_command_matrix_1280_readability()
+
+
+## Schritt 2 (06.12.2026): Mit Einsatz-Rahmen (MissionShellHud) stylt der Rahmen „Alle Trupps“ (Rahmenstil, Kitplatte).
+## Der Controller stylte ihn bei jedem Auffrischen zurück; Mindestgröße und StyleBox-Objekte wechselten so ständig.
+func _mission_shell_hud_owns_all_fireteams_button() -> bool:
+	return get_node_or_null("../TacticalUI/MissionShellHud") != null
 
 
 func _apply_dynamic_button_base_style(button: Button, is_active: bool) -> void:

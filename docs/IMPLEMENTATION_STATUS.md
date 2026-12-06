@@ -1,5 +1,35 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-06 – HUD-Durchgang im Einsatz günstiger; „Alle Trupps“ mit einem Stil-Besitzer
+
+[Task](tasks/HUD_DURCHGANG_KOSTEN_2026_12_06.md).
+
+Zuvor gemessene 16–60 ms gingen zum Teil auf den veralteten Importcache zurück: Fehlende Symbole wurden bei jedem Durchgang vergeblich geladen. Mit vollständigem Cache kosteten der leichte Durchgang 14,4 ms und `primary_secondary` 16,0 ms (p50).
+
+Umsetzung:
+
+- Der Knopfvertrag des Truppfelds lief je Durchgang dreimal. Jetzt läuft er gebündelt einmal am Ende, mit gleichem Endzustand.
+- Der periodische leichte Durchgang baut den verborgenen Befehls- und Trupp-Statustext (Quellen des Detailfensters) nur bei sichtbarem Label oder offenem Detailfenster. Befehls-Leichtdurchgang und schwerer Durchgang bauen ihn weiter; die Türzeile läuft immer.
+
+Messung (Vulkan 1920×1080, echte Kampagne, Ruhe):
+
+- leicht p50 14,4 → 9,6 ms (max 17,8 → 10,5)
+- `primary_secondary` p50 16,0 → 13,7 ms (max 28,3 → 22,5)
+- HUD pixelgleich
+
+Eigener Commit, Hinweis aus dem UI-Baukasten: Mit `MissionShellHud` stylt nur noch der Rahmen „Alle Trupps“. Vorher stylten Controller und Rahmen ihn abwechselnd, mit neuen StyleBox-Objekten bei jedem Auffrischen. Im Bild stand er zu groß über dem Kartenrahmen.
+
+Prüfer:
+
+- neu `hud_durchgang_kosten_verifier` 14/0
+- neu `alle_trupps_stil_besitz_verifier` 5/0 (vor dem Fix rot)
+- `runtime_hitches_r4_…_periodic_hud_queue_verifier` 59/0
+- `mission_hud_o10_verifier` 300/0
+- `playtest_20261105_mission_hud_groups_verifier` 231/0
+- `funk_schalter_20261128_verifier` 200/0
+- weitere HUD-Nachbarn unverändert (siehe Task)
+- vorbestehend und vorher gleich: `task_698` 29/2, `task_702` 21/1, `task_718` 29/1, `ui_a5_native_hud_verifier` 24 Fehler, `ui_native_r3` 2, `ui_a5_reference_groups` 6, `task_257` 19
+
 ## 2026-12-06 – Kartenstück-Wechsel: Nebel-Zusammenführen im Decal-Modus erst bei Bedarf
 
 [Task](tasks/KARTENSTUECKE_ZOOM_RUCKELN_2026_12_06.md).
