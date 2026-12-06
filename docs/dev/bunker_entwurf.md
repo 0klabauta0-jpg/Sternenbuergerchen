@@ -246,7 +246,7 @@ Jedes Paket endet spielbar und hat eigene Prüfer. Zahlen sind grobe Schätzunge
 | **P1 Pilot-Gelände** | Ein Bunker auf **Windbruch** an einem Kandidaten mit Wand ≥ 4 Stufen, das Kulissenmodell wird ersetzt. Felder herausschneiden, Wand und Deckrand sperren, Dachknoten über `gebaeude_innenraum.json` mit `gebaeude_dach.gd`. Tür fest zu. Platzhalter aus Kenney und Felsen. | Man sieht den Bunker. Rand und Decke sind nicht begehbar. Ein Prüfer öffnet die Tür und stellt eine Figur hinein: Das Dach verschwindet. | 1–2 |
 | **P2 Pilot-Auftrag** | `hillside_bunker` in `side_jobs.json` mit drei Stufen, Stufenwahl beim Annehmen und Speicherung im Kampagnenzustand. Bunkerszenario mit Tür (`breach`), Gegnergruppen je Stufe, Hagel/Donnerkeil über `air_defense_approach_plan`, Beutekiste. | Ganzer Ablauf von Annahme bis Belohnung auf Windbruch, in drei Stufen spielbar | 2–3 |
 | **P3 Bunker-Assets** | 2D-Ziel, Tripo-Tür mit Rahmen und Innenbausatz, Einbau, Bildbeleg im Spielwinkel | Bunker im Stil der Pumpstation | 1–2 |
-| **P4 Verallgemeinerung** | `place_bunker_sites.py` für alle auswählbaren Bodenkarten außer Polisa. Bunkerszenario als Überlagerung: Stufeninhalt wird in das Ortsszenario eingemischt, damit es nicht 5 × 3 Szenariodateien gibt. Je Ort ein Bunkerauftrag. | Fast jede Karte hat einen Bunker | 2–3 |
+| **P4 Verallgemeinerung** | `place_bunker_sites.py` für die Kampagnen-Bodenkarten Freihafen, Aschental und GM02 (ohne Polisa und GM01). Bunkerszenario als Überlagerung: Stufeninhalt wird in das Ortsszenario eingemischt, damit es nicht 5 × 3 Szenariodateien gibt. Je Ort ein Bunkerauftrag. | Fast jede Karte hat einen Bunker | 2–3 |
 | **P5 Feinschliff** | Editorwerkzeug, weiche Dachblende, mehrere Räume und Innentüren, Grundrissvarianten | — | nach Bedarf |
 
 Für P1 und P2 empfehle ich Windbruch als Pilotkarte. Gründe:
@@ -265,10 +265,10 @@ Für P1 und P2 empfehle ich Windbruch als Pilotkarte. Gründe:
 - **Türlaufzeit unter `scripts/tests/`**: Sie ist der produktive Missionspfad als Legacy-Brücke. Ein Umzug ist nicht Teil dieses Vorhabens.
 - **Alte Spielstände**: Die Stufe im Auftragszustand ist eine Formatänderung. Alte Stände verfallen, wie bisher entschieden.
 
-## Fragen an Björn zur Abnahme
+## Entscheidungen Björn (06.12.2026)
 
-- **F1** Deckschicht nur für die Kamera ausblenden, der Sichtnebel bleibt unverändert (2.4)? *Empfehlung: ja.*
-- **F2** Stufe beim Annehmen wählen (ein wiederholbarer Bunkerauftrag je Ort) statt fester Stufe je Bunker? *Empfehlung: wählen.*
-- **F3** Nach dem Räumen: Tür wieder zu und der Auftrag kehrt nach einer Abklingzeit zurück, oder bleibt der Bunker leer und offen? *Empfehlung: Abklingzeit, Bunker neu besetzt.*
-- **F4** Pilotkarte Windbruch?
-- **F5** Polisa ohne Bunker, GM01 nur, wenn der Platz reicht?
+- **F1 angenommen:** Die Deckschicht wird nur für die Kamera ausgeblendet. Wo man hineinsieht, muss der Nebel weg sein. Das regelt die Sichtlinie: Sobald eine eigene Figur drin ist, werden die Felder in ihrer Sichtlinie frei. Räume hinter Wänden oder geschlossenen Innentüren bleiben im Nebel. Am Nebel selbst ändert sich nichts.
+- **F2 angenommen:** Die Stufe wird beim Annehmen gewählt. Je Ort gibt es einen wiederholbaren Bunkerauftrag.
+- **F3 angenommen:** Nach dem Räumen kehrt der Auftrag nach einer Abklingzeit zurück, mit neuer Besatzung. Bis dahin ist die Tür wieder zu.
+- **F5 angenommen:** Bunker gibt es nur auf Bodenkarten. Polisa und andere Raumstationen bekommen keinen. Es muss nicht jede Karte einen haben; GM01 (die kleine Frontier-Standardkarte für Rasterkampf und FOB-Transfer, kein Kampagnenort) wird übersprungen. Ziel sind die Kampagnen-Bodenkarten Windbruch, Freihafen, Aschental und GM02.
+- **F4 offen:** Pilotkarte Windbruch. Gilt als Vorgabe, solange Björn nichts anderes sagt.
