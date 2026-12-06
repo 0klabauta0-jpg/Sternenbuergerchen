@@ -5,6 +5,7 @@
   "map_file_path": "res://maps/polisa_station.json",
   "time_limit_seconds": 0.0,
   "mission_slot_count_override": 4,
+  "peaceful_station": true,
   "win_condition": "objective_capture",
   "objective": {
     "marker_id": "objective_point",

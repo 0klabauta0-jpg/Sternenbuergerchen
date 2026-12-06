@@ -20,13 +20,20 @@ TRIPO_CLINIC = os.environ.get("SB_POLISA_TRIPO_CLINIC_FITOUT") == "1"
 TRIPO_NETWORK = TRIPO_CLINIC or os.environ.get("SB_POLISA_TRIPO_NETWORK") == "1"
 TRIPO_PRODUCTION = TRIPO_NETWORK or bool(os.environ.get("SB_POLISA_TRIPO_PRODUCTION_FACTS"))
 ADOPT_FIELD = os.environ.get("SB_POLISA_ADOPT_FIELD") == "1"
+# Weltraum P4: the wreck station reuses this tile rule with its own layout and checks
+# (art/wrackstation_20261206/finish_wrack_map.py). Every Polisa branch stays as it was.
+WRACK = os.environ.get("SB_WRACKSTATION") == "1"
+if WRACK and any((FIELD, TRIPO_PRODUCTION, ADOPT_FIELD)):
+ raise ValueError("SB_WRACKSTATION cannot be combined with Polisa build flags")
 PRODUCTION_VARIANT = "tripo_clinic" if TRIPO_CLINIC else "tripo_network" if TRIPO_NETWORK else "tripo_production"
 if TRIPO_PRODUCTION:
  if not SHOPS_EXTRA:
   raise ValueError("The Tripo production candidate requires the five-shop layout")
  OUT = OUT / PRODUCTION_VARIANT
+if WRACK:
+ OUT = ROOT/'output/native_glut_maps/wrackstation_20261206'
 OUT.mkdir(parents=True,exist_ok=True)
-SOURCE=ART/(f'layout_{PRODUCTION_VARIANT}.json' if TRIPO_PRODUCTION else 'layout_shops_extra.json' if SHOPS_EXTRA else 'layout_shops.json' if SHOPS else 'layout_clinic.json' if CLINIC else 'layout_administration.json' if ADMINISTRATION else 'layout_field.json' if FIELD else 'layout.json')
+SOURCE=ROOT/'art/wrackstation_20261206/layout_wrack.json' if WRACK else ART/(f'layout_{PRODUCTION_VARIANT}.json' if TRIPO_PRODUCTION else 'layout_shops_extra.json' if SHOPS_EXTRA else 'layout_shops.json' if SHOPS else 'layout_clinic.json' if CLINIC else 'layout_administration.json' if ADMINISTRATION else 'layout_field.json' if FIELD else 'layout.json')
 L=json.loads(SOURCE.read_text(encoding='utf-8'))
 PRODUCTION_VISUAL = f"res://scenes/terrain/polisa_station_{PRODUCTION_VARIANT}_visual.tscn"
 if TRIPO_PRODUCTION and ADOPT_FIELD:
@@ -108,7 +115,7 @@ for r in range(top,bottom+1):
   allgrids.add(g)
   if not blocked:walk.add(g)
 
-start=nearest(world(L['markers']['trade_service']),walk);seen={start};queue=deque([start])
+start=nearest(world(L['markers'][L.get('reachability_marker','trade_service')]),walk);seen={start};queue=deque([start])
 while queue:
  g=queue.popleft()
  for dx,dy in D:
@@ -134,6 +141,12 @@ if TRIPO_NETWORK:
   if (grid['x'],grid['y']) in enclosed:
    tile['walkable']=False
  walk-=enclosed
+if WRACK:
+ import runpy
+ runpy.run_path(str(ROOT/'art/wrackstation_20261206/finish_wrack_map.py'), run_name='__main__',
+  init_globals={'L':L,'SOURCE':SOURCE,'OUT':OUT,'ROOT':ROOT,'tiles':tiles,'walk':walk,'seen':seen,'allgrids':allgrids,
+   'plane':plane,'world':world,'wr':wr,'nearest':nearest,'inside':inside,'rect':rect})
+ raise SystemExit(0)
 # Frozen R03 candidate is provenance, never the concurrently changed production map.
 baseline=ROOT/'art/polisa_r08_20261111/baseline_r04/polisa_station_candidate.json'
 data=json.loads(baseline.read_text(encoding='utf-8'))

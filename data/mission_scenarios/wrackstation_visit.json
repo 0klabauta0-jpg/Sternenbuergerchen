@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "scenario_id": "wrackstation_visit",
+  "display_name": "Wrackstation / Trümmergürtel",
+  "map_file_path": "res://maps/wrackstation.json",
+  "time_limit_seconds": 0.0,
+  "mission_slot_count_override": 4,
+  "peaceful_station": true,
+  "win_condition": "objective_capture",
+  "objective": {
+    "marker_id": "objective_point",
+    "capture_radius": 80.0
+  },
+  "enemy_groups": [],
+  "wave_config": {
+    "wave_delay_seconds": 0.0,
+    "wave_count": 0,
+    "first_wave_delay_seconds": 0.0,
+    "units_per_wave": 1
+  },
+  "patrol_bindings": [],
+  "briefing": {
+    "summary": "An der verlassenen Wrackstation andocken und die Decks zu Fuß erkunden: Frachtraum, Verwaltungsgang und Verwaltung. Vorsicht an den fehlenden Deckplatten. Rückflug über das eigene Schiff.",
+    "minimap_mode": "terrain_only",
+    "objectives": [
+      {
+        "target_id": "wrack_explore",
+        "text": "Station erkunden"
+      },
+      {
+        "target_id": "ship_return",
+        "text": "Rückflug zur Heimatbasis"
+      }
+    ],
+    "title": "WRACKSTATION"
+  },
+  "vertical_slice": {
+    "scenario_kind": "singleplayer_visit",
+    "team_slots": [
+      {
+        "role": "recovery",
+        "player_assignable_modes": [
+          "singleplayer"
+        ],
+        "spawn_marker_id": "spawn_alpha",
+        "team_id": "team_alpha",
+        "npc_owned": false
+      }
+    ],
+    "play_modes": [
+      "singleplayer"
+    ],
+    "contract_version": 1,
+    "interaction_points": [
+      {
+        "gate_id": "wrack_explore",
+        "step_id": "wrack_explore",
+        "duration_seconds": 1.0,
+        "required_state": "wrack_explored",
+        "interaction_type": "computer",
+        "required_order": "take",
+        "asset_hint": "station_computer",
+        "radius_world": 128.0,
+        "required_team": "team_alpha",
+        "display_name": "Wrackstation / Quergang",
+        "interaction_id": "wrack_explore",
+        "marker_id": "objective_point"
+      }
+    ],
+    "flow_steps": [
+      {
+        "step_id": "wrack_explore",
+        "min_hold_seconds": 1.0,
+        "objective_type": "interaction_use",
+        "required_state": "wrack_explored",
+        "target_marker_id": "objective_point"
+      },
+      {
+        "objective_type": "location_return",
+        "requires_step_id": "wrack_explore",
+        "step_id": "visit_return",
+        "required_state": "visit_returned",
+        "min_hold_seconds": 0.0,
+        "target_marker_id": "ship_return"
+      }
+    ]
+  },
+  "notes": [
+    "Weltraum P4: peaceful visit of the wreck station, no enemies and no loot yet (P5 adds crew, loot and jobs W1/W2).",
+    "Enemy and loot marker anchors (wrack_enemy_*, wrack_loot_*) exist on the map but are unused here.",
+    "Not bound to the star map yet; P5 adds the location and the docking gate in orbit."
+  ]
+}

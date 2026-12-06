@@ -14,11 +14,24 @@ static func receipt_pad_compatible(model_id: String, pad_id: String) -> bool:
 static func iso_to_plane(position: Vector2) -> Vector2:
 	return Vector2(position.x / 128.0 + position.y / 64.0, position.y / 64.0 - position.x / 128.0)
 
+## Ausstieg an der Gangkante des Decks statt an der Deckmitte: Polisa (über die Ortskennung)
+## und jede Station, die ihre Pads aus einem eigenen Ortslayout liest (Weltraum P4).
+static func uses_walkway_exit(map: RefCounted, location_id: String) -> bool:
+	if location_id == "polisa": return true
+	if map == null: return false
+	var presentation: Dictionary = map.call("get_place_presentation")
+	return bool(presentation.get("field_craft_scale", false)) and not String(presentation.get("station_layout_facts", "")).is_empty()
+
 static func station_pads(map: RefCounted) -> Array:
 	var result: Array = []
 	if map == null: return result
 	var presentation: Dictionary = map.call("get_place_presentation")
 	var layout_path := FIELD_LAYOUT_PATH if bool(presentation.get("field_craft_scale", false)) else LAYOUT_PATH
+	# Weltraum P4: a station map may name its own compiled layout (Wrackstation).
+	# Polisa sets no such field and keeps the historical layout above.
+	var location_layout := String(presentation.get("station_layout_facts", ""))
+	if location_layout.begins_with("res://") and location_layout.ends_with(".json") and FileAccess.file_exists(location_layout):
+		layout_path = location_layout
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(layout_path))
 	if not parsed is Dictionary: return result
 	var origin: Array = parsed.get("origin_plane", [])

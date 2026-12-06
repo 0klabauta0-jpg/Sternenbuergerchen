@@ -1,0 +1,210 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="PackedScene" path="res://Assets/curated/polisar_r09_20261114/polisar_tripo_deck_tile.glb" id="1"]
+[ext_resource type="PackedScene" path="res://Assets/curated/polisar_r09_20261114/polisar_tripo_railing.glb" id="2"]
+[ext_resource type="PackedScene" path="res://Assets/curated/polisar_r09_20261114/polisar_tripo_landing_pad.glb" id="3"]
+[ext_resource type="PackedScene" path="res://Assets/curated/polisar_r09_20261114/polisar_tripo_axle.glb" id="4"]
+[ext_resource type="PackedScene" path="res://Assets/curated/polisar_r09_20261114/polisar_tripo_klinik_fitout.glb" id="5"]
+[ext_resource type="PackedScene" path="res://Assets/curated/polisar_r09_20261114/polisar_tripo_kreuzung.glb" id="6"]
+[ext_resource type="PackedScene" path="res://Assets/curated/polisa_raeume_20261201/gang_begehbar.glb" id="7"]
+[ext_resource type="PackedScene" path="res://Assets/curated/polisar_r09_20261114/polisar_tripo_verwaltungsgang.glb" id="8"]
+
+[node name="WrackstationAssembly" type="Node3D"]
+
+[node name="Deck_concourse_0_0" parent="." instance=ExtResource("1")]
+transform = Transform3D(1.84142857, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 1.09735000, -34.73571429, 0.01600000, 24.23205000)
+
+[node name="Deck_concourse_1_0" parent="." instance=ExtResource("1")]
+transform = Transform3D(1.84142857, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 1.09735000, -23.80714286, -0.02000000, 24.23205000)
+
+[node name="Deck_supplies_0_0" parent="." instance=ExtResource("1")]
+transform = Transform3D(1.35333333, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 1.35333333, -30.00000000, 0.00800000, 6.00000000)
+
+[node name="Deck_supplies_0_1" parent="." instance=ExtResource("1")]
+transform = Transform3D(1.35333333, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 1.35333333, -30.00000000, -0.02800000, 14.00000000)
+
+[node name="Deck_supplies_1_0" parent="." instance=ExtResource("1")]
+transform = Transform3D(1.35333333, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 1.35333333, -22.00000000, -0.02800000, 6.00000000)
+
+[node name="Deck_supplies_1_1" parent="." instance=ExtResource("1")]
+transform = Transform3D(1.35333333, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 1.35333333, -22.00000000, 0.00800000, 14.00000000)
+
+[node name="Deck_administration_corridor_0_0" parent="." instance=ExtResource("1")]
+transform = Transform3D(1.02000000, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 1.81166667, -37.00000000, -0.08400000, -16.62500000)
+
+[node name="Deck_administration_corridor_0_1" parent="." instance=ExtResource("1")]
+transform = Transform3D(1.02000000, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 1.81166667, -37.00000000, -0.12000000, -5.87500000)
+
+[node name="Deck_administration_corridor_0_2" parent="." instance=ExtResource("1")]
+transform = Transform3D(1.02000000, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 1.81166667, -37.00000000, -0.08400000, 4.87500000)
+
+[node name="Deck_administration_corridor_0_3" parent="." instance=ExtResource("1")]
+transform = Transform3D(1.02000000, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 1.81166667, -37.00000000, -0.12000000, 15.62500000)
+
+[node name="Deck_administration_threshold_0_0" parent="." instance=ExtResource("1")]
+transform = Transform3D(0.74000000, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 0.31333333, -37.00000000, 0.01400000, -22.88000000)
+
+[node name="Deck_administration_interior_0_0" parent="." instance=ExtResource("1")]
+transform = Transform3D(1.95333333, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 1.31833333, -37.00000000, 0.01700000, -35.50500000)
+
+[node name="Deck_administration_interior_0_1" parent="." instance=ExtResource("1")]
+transform = Transform3D(1.95333333, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 1.31833333, -37.00000000, -0.01900000, -27.71500000)
+
+[node name="Deck_administration_0_0" parent="." instance=ExtResource("1")]
+transform = Transform3D(1.32000000, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 1.68666667, -40.90000000, -0.20200000, -37.00000000)
+
+[node name="Deck_administration_0_1" parent="." instance=ExtResource("1")]
+transform = Transform3D(1.32000000, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 1.68666667, -40.90000000, -0.23800000, -27.00000000)
+
+[node name="Deck_administration_1_0" parent="." instance=ExtResource("1")]
+transform = Transform3D(1.32000000, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 1.68666667, -33.10000000, -0.23800000, -37.00000000)
+
+[node name="Deck_administration_1_1" parent="." instance=ExtResource("1")]
+transform = Transform3D(1.32000000, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 1.68666667, -33.10000000, -0.20200000, -27.00000000)
+
+[node name="Deck_Versorgungsteg_0_0" parent="." instance=ExtResource("1")]
+transform = Transform3D(0.77000000, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 0.53666667, -26.00000000, 0.01400000, 19.55000000)
+
+[node name="Railing_0_0" parent="." instance=ExtResource("2")]
+transform = Transform3D(0.74166667, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 1.00000000, -37.97500000, 0.01200000, 27.46400000)
+
+[node name="Railing_1_0" parent="." instance=ExtResource("2")]
+transform = Transform3D(0.95833333, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 1.00000000, -30.37500000, 0.01200000, 27.46400000)
+
+[node name="Railing_2_0" parent="." instance=ExtResource("2")]
+transform = Transform3D(0.95833333, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 1.00000000, -16.37500000, 0.01200000, 27.46400000)
+
+[node name="Railing_10_0" parent="." instance=ExtResource("2")]
+transform = Transform3D(0.10000000, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 0.56000000, -39.90000000, 0.01200000, 21.00000000)
+
+[node name="Railing_11_0" parent="." instance=ExtResource("2")]
+transform = Transform3D(0.52916667, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 0.56000000, -32.81250000, 0.01200000, 21.00000000)
+
+[node name="Railing_11_1" parent="." instance=ExtResource("2")]
+transform = Transform3D(0.52916667, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 0.56000000, -29.63750000, 0.01200000, 21.00000000)
+
+[node name="Railing_12_0" parent="." instance=ExtResource("2")]
+transform = Transform3D(0.52083333, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 0.56000000, -22.38750000, 0.01200000, 21.00000000)
+
+[node name="Railing_12_1" parent="." instance=ExtResource("2")]
+transform = Transform3D(0.52083333, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 0.56000000, -19.26250000, 0.01200000, 21.00000000)
+
+[node name="Railing_18_0" parent="." instance=ExtResource("2")]
+transform = Transform3D(0.00000000, 0.00000000, -0.56000000, 0.00000000, 1.00000000, 0.00000000, 0.53867500, 0.00000000, 0.00000000, -40.20000000, 0.01200000, 22.61602500)
+
+[node name="Railing_18_1" parent="." instance=ExtResource("2")]
+transform = Transform3D(0.00000000, 0.00000000, -0.56000000, 0.00000000, 1.00000000, 0.00000000, 0.53867500, 0.00000000, 0.00000000, -40.20000000, 0.01200000, 25.84807500)
+
+[node name="Tripo_wrack_pad_01" parent="." instance=ExtResource("3")]
+transform = Transform3D(0.84375000, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 0.97368421, -34.50000000, 0.02000000, 36.71410000)
+
+[node name="Tripo_wrack_pad_02" parent="." instance=ExtResource("3")]
+transform = Transform3D(0.84375000, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 0.97368421, -20.50000000, 0.02000000, 36.71410000)
+
+[node name="Axle_03" parent="." instance=ExtResource("4")]
+transform = Transform3D(0.98809524, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 1.00000000, -41.50000000, -2.20000000, 24.00000000)
+
+[node name="Axle_04" parent="." instance=ExtResource("4")]
+transform = Transform3D(0.98809524, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 1.00000000, -29.64285714, -2.20000000, 24.00000000)
+
+[node name="Axle_05" parent="." instance=ExtResource("4")]
+transform = Transform3D(0.98809524, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 1.00000000, -17.78571429, -2.20000000, 24.00000000)
+
+[node name="DeckSaddle_0" parent="." instance=ExtResource("4")]
+transform = Transform3D(0.33333333, 0.00000000, 0.00000000, 0.00000000, 0.13437500, 0.00000000, 0.00000000, 0.00000000, 0.13437500, -40.00000000, -0.51000000, 24.00000000)
+
+[node name="DeckSaddle_1" parent="." instance=ExtResource("4")]
+transform = Transform3D(0.33333333, 0.00000000, 0.00000000, 0.00000000, 0.13437500, 0.00000000, 0.00000000, 0.00000000, 0.13437500, -30.00000000, -0.51000000, 24.00000000)
+
+[node name="DeckSaddle_2" parent="." instance=ExtResource("4")]
+transform = Transform3D(0.33333333, 0.00000000, 0.00000000, 0.00000000, 0.13437500, 0.00000000, 0.00000000, 0.00000000, 0.13437500, -20.00000000, -0.51000000, 24.00000000)
+
+[node name="TripoServiceFitout" parent="." instance=ExtResource("5")]
+transform = Transform3D(1.00000000, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000)
+
+[node name="TripoKreuzung_Anleger_01_Verwaltung" parent="." instance=ExtResource("6")]
+transform = Transform3D(1.00000000, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 1.00000000, -35.75000000, 0.04000000, 24.23205000)
+
+[node name="TripoKreuzung_Versorgung" parent="." instance=ExtResource("6")]
+transform = Transform3D(0.71875000, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 1.00000000, -26.00000000, 0.04000000, 24.23205000)
+
+[node name="TripoKreuzung_Anleger_02" parent="." instance=ExtResource("6")]
+transform = Transform3D(0.71875000, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 1.00000000, -20.50000000, 0.04000000, 24.23205000)
+
+[node name="TripoKreuzung_Westlicher_Zugang" parent="." instance=ExtResource("6")]
+transform = Transform3D(0.62500000, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 1.00000000, -15.50000000, 0.04000000, 24.23205000)
+
+[node name="TripoGang_Quergang_1" parent="." instance=ExtResource("7")]
+transform = Transform3D(0.00000000, 0.00000000, 0.35416667, 0.00000000, 1.00000000, 0.00000000, -1.00062539, 0.00000000, 0.00000000, -30.42500000, 0.04500000, 24.23205000)
+
+[node name="TripoGang_Versorgungsteg" parent="." instance=ExtResource("7")]
+transform = Transform3D(0.70356473, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, -0.00000000, 0.00000000, 0.25267083, -26.00000000, 0.04500000, 19.51602500)
+
+[node name="TripoGang_administration_corridor" parent="." instance=ExtResource("8")]
+transform = Transform3D(0.93808630, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, -0.00000000, 0.00000000, 1.00000000, -37.00000000, 0.04500000, -0.50000000)
+
+[node name="Deck_wrack_steg_0_0" parent="." instance=ExtResource("1")]
+transform = Transform3D(0.32617845, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 0.54411616, -12.53125000, 0.02000000, 22.61602500)
+
+[node name="Deck_wrack_steg_0_1" parent="." instance=ExtResource("1")]
+transform = Transform3D(0.32617845, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 0.54411616, -12.53125000, -0.02000000, 25.84807500)
+
+[node name="Deck_wrack_steg_1_0" parent="." instance=ExtResource("1")]
+transform = Transform3D(0.32617845, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 0.54411616, -10.59375000, -0.02000000, 22.61602500)
+
+[node name="Deck_wrack_steg_1_1" parent="." instance=ExtResource("1")]
+transform = Transform3D(0.32617845, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 0.54411616, -10.59375000, 0.02000000, 25.84807500)
+
+[node name="Deck_wrack_steg_2_1" parent="." instance=ExtResource("1")]
+transform = Transform3D(0.32617845, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 0.54411616, -8.65625000, -0.02000000, 25.84807500)
+
+[node name="Deck_wrack_steg_3_1" parent="." instance=ExtResource("1")]
+transform = Transform3D(0.32617845, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 0.54411616, -6.71875000, 0.02000000, 25.84807500)
+
+[node name="Deck_wrack_steg_4_0" parent="." instance=ExtResource("1")]
+transform = Transform3D(0.32617845, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 0.54411616, -4.78125000, 0.02000000, 22.61602500)
+
+[node name="Deck_wrack_steg_4_1" parent="." instance=ExtResource("1")]
+transform = Transform3D(0.32617845, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 0.54411616, -4.78125000, -0.02000000, 25.84807500)
+
+[node name="Deck_wrack_steg_5_0" parent="." instance=ExtResource("1")]
+transform = Transform3D(0.32617845, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 0.54411616, -2.84375000, -0.02000000, 22.61602500)
+
+[node name="Deck_wrack_steg_5_1" parent="." instance=ExtResource("1")]
+transform = Transform3D(0.32617845, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 0.54411616, -2.84375000, 0.02000000, 25.84807500)
+
+[node name="Deck_wrack_steg_6_0" parent="." instance=ExtResource("1")]
+transform = Transform3D(0.32617845, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 0.54411616, -0.90625000, 0.02000000, 22.61602500)
+
+[node name="Deck_wrack_steg_7_0" parent="." instance=ExtResource("1")]
+transform = Transform3D(0.32617845, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 0.54411616, 1.03125000, -0.02000000, 22.61602500)
+
+[node name="Railing_wrack_steg_0_hinten" parent="." instance=ExtResource("2")]
+transform = Transform3D(0.32291667, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 1.00000000, -12.53125000, 0.01000000, 21.00000000)
+
+[node name="Railing_wrack_steg_0_vorn" parent="." instance=ExtResource("2")]
+transform = Transform3D(0.32291667, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 1.00000000, -12.53125000, 0.01000000, 27.46410000)
+
+[node name="Railing_wrack_steg_1_hinten" parent="." instance=ExtResource("2")]
+transform = Transform3D(0.32291667, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 1.00000000, -10.59375000, 0.01000000, 21.00000000)
+
+[node name="Railing_wrack_steg_2_vorn" parent="." instance=ExtResource("2")]
+transform = Transform3D(0.32291667, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 1.00000000, -8.65625000, 0.01000000, 27.46410000)
+
+[node name="Railing_wrack_steg_3_vorn" parent="." instance=ExtResource("2")]
+transform = Transform3D(0.32291667, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 1.00000000, -6.71875000, 0.01000000, 27.46410000)
+
+[node name="Railing_wrack_steg_4_hinten" parent="." instance=ExtResource("2")]
+transform = Transform3D(0.32291667, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 1.00000000, -4.78125000, 0.01000000, 21.00000000)
+
+[node name="Railing_wrack_steg_4_vorn" parent="." instance=ExtResource("2")]
+transform = Transform3D(0.32291667, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 1.00000000, -4.78125000, 0.01000000, 27.46410000)
+
+[node name="Railing_wrack_steg_5_vorn" parent="." instance=ExtResource("2")]
+transform = Transform3D(0.32291667, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 1.00000000, -2.84375000, 0.01000000, 27.46410000)
+
+[node name="Railing_wrack_steg_6_hinten" parent="." instance=ExtResource("2")]
+transform = Transform3D(0.32291667, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 1.00000000, -0.90625000, 0.01000000, 21.00000000)
+
+[node name="Railing_wrack_steg_7_hinten" parent="." instance=ExtResource("2")]
+transform = Transform3D(0.32291667, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 0.00000000, 0.00000000, 0.00000000, 1.00000000, 1.03125000, 0.01000000, 21.00000000)

@@ -32,7 +32,8 @@ const LABELS := {"MoveButton": "Bewegen", "TakeButton": "Nehmen", "HoldButton": 
 const ICON_IDS := {"MoveButton": "move", "TakeButton": "take", "HoldButton": "defend", "FlankButton": "flank", "TargetButton": "order_target", "ClearTargetButton": "order_clear", "DeleteOrderButton": "order_delete", "SortCommandMatrixButton": "order_sort", "GoCommandMatrixButton": "order_go"}
 const CHARACTER_OVERLAY_Z := 64
 ## Usability E4: friedlicher Stationsbesuch. Dort fehlen Feuerregel und Kampfbefehle; Bewegen, Ausführen und Löschen bleiben.
-const PEACEFUL_STATION_SCENARIOS: PackedStringArray = ["polisa_visit"]
+## Weltraum P4: Szenariofeld `peaceful_station` (polisa_visit, wrackstation_visit) statt ID-Liste.
+const PEACEFUL_STATION := preload("res://scripts/mission/peaceful_station_contract.gd")
 const STATION_HIDDEN_ACTIONS: PackedStringArray = ["HoldButton", "FlankButton", "TakeButton", "TargetButton", "ClearTargetButton"]
 const FIRE_CODES: PackedStringArray = ["hold", "return", "free", "suppress"]
 const FIRE_NAMES: PackedStringArray = ["Feuer halten", "Antwortfeuer", "Feuer frei", "Unterdrücken"]
@@ -610,7 +611,7 @@ static func build_player_readout(context: Dictionary) -> Dictionary:
 		mission_heading="HANDELSBESUCH"
 		mission_text="Händler aufsuchen"
 		if bool(Dictionary(confirmed.get("trade_service",{})).get("complete",false)): mission_text="Handel freigeschaltet · Versorgung / Rückflug"
-	elif PEACEFUL_STATION_SCENARIOS.has(scenario_id):
+	elif PEACEFUL_STATION.is_peaceful(scenario_id):
 		mission_heading="STATIONSBESUCH"
 		mission_text="Verwaltung aufsuchen"
 		if bool(Dictionary(confirmed.get("trade_service",{})).get("complete",false)): mission_text="Verwaltung erledigt · zurück zum Schiff"
@@ -726,9 +727,14 @@ static func _player_command_feedback(raw: String) -> String:
 	return ""
 
 
+## Friedlicher Stationsbesuch laut Szenariofeld; derselbe Wert sperrt im Controller die Kampftasten.
+static func is_peaceful_station(context: Dictionary) -> bool:
+	return PEACEFUL_STATION.is_peaceful(String(context.get("singleplayer_scenario_id", "")))
+
+
 static func refresh_player_readout(controller: Node, context: Dictionary) -> void:
 	var model := build_player_readout(context)
-	_apply_station_mode(controller, PEACEFUL_STATION_SCENARIOS.has(String(context.get("singleplayer_scenario_id", ""))))
+	_apply_station_mode(controller, is_peaceful_station(context))
 	for spec in [[IDENTITY + "/A5MissionHeading", "mission_heading"], [IDENTITY + "/A5MissionState", "mission_text"], [STRATEGIC + "/A5TransportHeading", "transport_heading"], [STRATEGIC + "/A5TransportState", "transport_text"], ["../TacticalUI/A5TargetOrderPanel/Contents/Target", "target"], ["../TacticalUI/A5TargetOrderPanel/Contents/Order", "order"], ["../TacticalUI/A5TargetOrderPanel/Contents/Feedback", "feedback"]]:
 		var label := controller.get_node_or_null(String(spec[0])) as Label
 		if label != null:

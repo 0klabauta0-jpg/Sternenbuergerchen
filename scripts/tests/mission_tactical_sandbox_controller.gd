@@ -15383,14 +15383,14 @@ func _can_request_mission_dropship_return(card: Dictionary) -> bool:
 
 
 ## Usability E4: Beim friedlichen Stationsbesuch sind die Kampfknöpfe ausgeblendet; ihre Tasten 2/3/4 geben dann ebenfalls keinen Befehl.
-## Gleiches Szenarioflag wie die Anzeige (NATIVE_A5_HUD_LAYOUT_SCRIPT.PEACEFUL_STATION_SCENARIOS); Bewegen bleibt.
+## Gleiches Szenariofeld `peaceful_station` wie die Anzeige (NATIVE_A5_HUD_LAYOUT_SCRIPT.is_peaceful_station); Bewegen bleibt.
 func _is_station_blocked_order_key(key_event: InputEventKey) -> bool:
 	if not (key_event.is_action_pressed(ACTION_ISSUE_DEFEND) or key_event.is_action_pressed(ACTION_ISSUE_FLANK) or key_event.is_action_pressed(ACTION_ISSUE_TAKE)):
 		return false
 	if not _should_keep_campaign_dropship_landed():
 		return false
 	var scenario_id := String(Dictionary(get_parent().get_meta("singleplayer_mission_identity", {})).get("scenario_id", ""))
-	return NATIVE_A5_HUD_LAYOUT_SCRIPT.PEACEFUL_STATION_SCENARIOS.has(scenario_id)
+	return NATIVE_A5_HUD_LAYOUT_SCRIPT.is_peaceful_station({"singleplayer_scenario_id": scenario_id})
 
 
 func _should_keep_campaign_dropship_landed() -> bool:
@@ -35516,10 +35516,10 @@ var _station_walkway_positions: Dictionary = {}
 
 func _hex_ship_unload_anchor(registry: Node, lz: Vector2, approach: String) -> Vector2:
 	var ordinary_anchor := lz + _get_unload_offset(0, approach)
-	if registry == null or String(get_parent().get_meta("location_id", "")) != "polisa":
+	if registry == null:
 		return ordinary_anchor
 	var map: TerrainMapData = _get_active_mission_terrain_map_data_for_readability()
-	if map == null:
+	if map == null or not POLISA_CRAFT.uses_walkway_exit(map, String(get_parent().get_meta("location_id", ""))):
 		return ordinary_anchor
 	if _station_walkway_map != map:
 		_station_walkway_map = map

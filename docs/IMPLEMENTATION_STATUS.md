@@ -1,5 +1,24 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-06 – Weltraum P4: Wrackstation als Karte
+
+[Task](tasks/WELTRAUM_P4_WRACKSTATION_2026_12_06.md), Paket P4 aus [Weltraum-Einsätze](dev/weltraum_einsaetze_entwurf.md).
+
+Zweite, kleinere Raumstation als Ortskarte: landen, aussteigen, durch die Station laufen. Gegner und Aufträge folgen in P5.
+
+Umsetzung:
+
+- `maps/wrackstation.json` (512×256, 1.254 begehbare Felder, gut ein Drittel von Polisa) ist der Westteil des Polisa-Layouts an denselben Koordinaten: zwei M-Decks, verkürzter Quergang, Frachtraum, Verwaltungsgang, Verwaltung. Gebaut mit `tools/build_wrackstation.py` über den neuen Modus `SB_WRACKSTATION=1` von `build_candidate.py`; der Polisa-Bau bleibt byte-gleich.
+- Kaputte Stellen: zwei Löcher im Steg (gesperrt, ohne Deckkachel), Geländerlücken, abgebrochenes Quergang-Ende, treibender Ring ohne Achse, angedocktes Cutlass-Wrack. Marker für 5 Gegnerstarts und 4 Beuteplätze, nur Marker.
+- Optik: `wrackstation_visual.tscn` mit Polisa-Bauteilen, Verfallsshader (Rost, Ruß, Risse, Entsättigung), 6 Flackerlichter an einem Takt, Trümmer und Asteroiden als MultiMesh ohne Kollision und Schatten.
+- Landevertrag: Kartenfeld `station_layout_facts` nennt das eigene Layout; `station_pads()` liest dort. Ausstieg an der Gangkante gilt jetzt für Polisa und jede Station mit eigenem Layout (`uses_walkway_exit`). Ohne das blieb der Trupp auf dem Wrackdeck in einer Randtasche stecken.
+- Friedlich: Szenariofeld `peaceful_station` statt der ID-Liste; `polisa_visit` und das neue `wrackstation_visit` setzen es. Anzeige und Tastensperre lesen denselben Wert.
+- Karte in `PLAYABLE`, nicht in `SELECTABLE` (erscheint erst mit P5 in Listen).
+
+Prüfung: `wrackstation_p4_verifier` HEAD 7/8 → 59/0. Polisa-Nachbarn (Kollision, Ausstieg, tote Räume, Produktion, Verwaltung, Landen-Knopf, Pad-Reservierung) und Usability unverändert grün. Vorbestehend rot und unverändert: `review_completion_maps` 2, `review_n1` 2, `review_r02` 6, `homebase_pads_testmaps` 1, `satellite_recovery` 7. Bilder 1280×720 und 1920×1080 Polisa gegen Wrack. Messung Stationsszene 1920×1080: Spielblick GPU p50 Wrack 0,27 ms (ohne Asteroiden 0,22), Polisa 1,0–1,14 ms; Laden 1,0 s (0,79 ohne Asteroiden), Polisa 1,67 s.
+
+Offen: Ortsanbindung und Andocken (P1/P2/P5), Gegner und Beute (P5), echte Bruchkanten und leere Läden nur mit Tripo-Freigabe, Flackerlicht im Spiel ansehen.
+
 ## 2026-12-06 – Weltraum P1: Trümmergürtel mit Kollision
 
 [Task](tasks/WELTRAUM_P1_ASTEROIDENFELD_2026_12_06.md), Entwurf [Weltraum-Einsätze](dev/weltraum_einsaetze_entwurf.md) Abschnitte 1, 2, 7.
