@@ -13192,3 +13192,57 @@ Task `docs/tasks/HAUPTMENUE_LESBARKEIT_GEFECHT_FELD_2026_12_05.md`, Zweig `claud
   - Sternkarten-Leiste und Kopfzeile an den UI-Baukasten übergeben (geteilte Bausteine).
   - Anflugknöpfe erst nach dem Merge der Anflugkarte.
   - Schwäche: Löschen ist bei 20 px unruhig.
+
+## Nebel „bekanntes Gelände“ als Decal (06.12.2026)
+
+- Im Modus `known_terrain` legt die 3D-Einsatzkarte auf Hexkarten ein einziges Decal von oben über die ganze Karte. Die MultiMesh-Haut aus Sechseckplatten entfällt für diesen Fall.
+- Sichtmaske: `FORMAT_LA8`, ein Texel je Hexfeld in axialen Koordinaten. Das Decal hat eine schräge Basis, sodass jede Texelmitte auf ihrer Feldmitte liegt. Die lineare Filterung gibt eine weiche Kante von etwa einer Feldbreite.
+- Die Maske wird einmal je Karte gebaut: Aschental 639×256, 131072 Felder, etwa 100 ms. Danach schreibt die Ansicht nur bei Sichtänderung über ein Dirty-Flag die geänderten Felder, höchstens einmal je Bild (gemessen 415 Felder in 0,5 ms). Zoom und Schwenk bauen nichts neu.
+- Felsfüße und Canyonwände werden jetzt gleichmäßig mitgedunkelt. Der helle Fleck und die Sechseckzähne am Pfad sind weg.
+- `unexplored_blackout` und Quadratkarten bleiben beim MultiMesh. Die Gameplay-Sicht (`fog_of_war_system.gd`) ist unverändert.
+- Neu `scripts/terrain/fow_known_terrain_decal.gd`, `get_fow_known_decal_snapshot()`, Messschalter `fow_known_decal_enabled` (nur für A/B in der Probe).
+
+### Bildbeleg
+
+Notizordner des Dirigenten, `nebel_decal/`. Vulkan, 1920×1080, gleiche Mission und Kamera, Felsstelle `tile_29_-15` in Aschental:
+- `vorher_felsstelle_multimesh.png`
+- `nachher_felsstelle_decal.png`
+- `vergleich_ausschnitt.png`
+- Zoom-Bildfolgen `zoom_*`
+
+Die Bildmitte ist mit dem Decal etwa 8 % dunkler als vorher (Luminanz 127 → 117). Ein Teil davon sind die weggefallenen hellen Stellen.
+
+### Zoom ohne Verschwinden
+
+In der Bildfolge sind beim Decal 0 Bilder ohne Abdunklung (heraus 62, hinein 79 Bilder). Die Helligkeit der Bildmitte springt zwischen Nachbarbildern nicht (größter Sprung 0,000).
+
+### Frame-ms (alt → Decal)
+
+Zwei Läufe in entgegengesetzter Reihenfolge (`karten_zoom_flecken_probe`, `SB_ZOOM_TIMING=1`, Varianten `alt`/`decal`). Werte als p50 / p95:
+
+| Phase | alt | Decal |
+|---|---|---|
+| Zoom heraus | 21–27 / 82–85 | 10–14 / 44–60 |
+| Zoom hinein | 14–24 / 85–129 | 4–6 / 28–55 |
+| Schwenk weit | 19–34 / 94–114 | 6–19 / 55–100 |
+
+- Die Nebelarbeit in langen Bildern sinkt von 57–149 ms auf 0–1,8 ms je Phase.
+- In Ruhe sind beide gleich.
+
+### Prüfer
+
+- `nebel_decal_verifier` 36/0 (neu)
+- `review7_fow_view_verifier` 30/0
+- `review7_fow_moving_view_verifier` 38/0
+- `task_224_fog_of_war_tile_visibility_height_cover_runtime` 25/0
+- `karten_ansicht_einsatz_verifier` 36/0: Punkt 1 prüft das Halten des alten Overlays jetzt im MultiMesh-Weg `unexplored_blackout`.
+- `gm01_frontier_map_edge_verifier` 58/0
+- `gm01_frontier_hex_fow_verifier` 47/1 (vorher 51/1): Der Durchlauf `known_terrain` prüft jetzt das Decal. Rot ist nur „Actual Hex edges are visible by default“; das war vorher schon so.
+- `grafikpass_r123_surface_verifier` 76/46 (vorher 80/68): Die Phase `known` prüft jetzt das Decal (3 neue Prüfungen grün). Die übrigen Fehlschläge bestanden schon vorher.
+
+### Offen
+
+- Das Decal dunkelt alles im Projektionskasten ab, auch Markierungen und Einheiten in bekanntem, aber nicht sichtbarem Gelände. Bei Bedarf über `cull_mask` ausnehmen.
+- Die Helligkeit lässt sich über das Alpha von `FOW_KNOWN_DIM_COLOR` nachstimmen, falls 8 % dunkler zu viel ist.
+
+Task: `docs/tasks/NEBEL_DECAL_2026_12_06.md`.
