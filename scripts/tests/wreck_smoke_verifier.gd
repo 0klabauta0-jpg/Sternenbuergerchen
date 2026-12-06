@@ -49,6 +49,8 @@ func _behaviour(smoke, rules: Dictionary) -> void:
 		var mat := parts.mesh.material as StandardMaterial3D
 		check(parts.direction.y > 0.9 and parts.gravity.y >= 0.0, id + " rises upward, gravity not downward")
 		check(mat != null and mat.billboard_mode == BaseMaterial3D.BILLBOARD_PARTICLES and mat.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED and mat.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA, id + " material billboard unshaded alpha")
+		# 06.12.2026: ohne billboard_keep_scale verwirft der Shader size_start/size_end (jedes Teilchen ~1 Einheit).
+		check(mat != null and mat.billboard_keep_scale, id + " material keeps particle scale (size_start/size_end wirken)")
 		check(mat != null and mat.vertex_color_use_as_albedo and mat.vertex_color_is_srgb, id + " vertex colours are sRGB")
 		var rise: float = float(rules.presets[id].speed) * float(rules.presets[id].lifetime)
 		check(rise >= (2.0 if id == "grey" else 4.0) and rise <= (3.0 if id == "grey" else 5.0), id + " rise height in range (%.2f)" % rise)

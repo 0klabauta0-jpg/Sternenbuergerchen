@@ -2,6 +2,7 @@ extends SceneTree
 ## Bildbeleg (Playtest 06.12.2026, Punkt 14): Rauchsaeule ueber dem Satellitenwrack in der echten 3D-Kartenansicht des Satellitenorts.
 ## "fern": Blick vom Landepad, Landepad und Satellit im Bild (wie der Spieler nach dem Absetzen); "nah": am Satelliten.
 ## --variant=before tauscht die Saeule gegen die alte kleine Wolke "grey" (Stand vor der Aenderung), --variant=after zeigt die Saeule.
+## --preset=<id> --keep_scale=0|1 zeigt ein anderes Preset an derselben Stelle (Bildvergleich grey/black); Dateiname traegt den variant-Text.
 ## godot --rendering-method forward_plus --path . -s res://scripts/tests/wreck_smoke_column_capture_probe.gd -- --out=<ordner> --variant=after
 ## Kein HUD, keine Einheiten; Ablauf und Beschriftungen prueft satellite_direct_polisa_verifier.
 
@@ -18,10 +19,12 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	var output := ""; var variant := "after"
+	var output := ""; var variant := "after"; var preset := ""; var keep_scale := -1
 	for arg: String in OS.get_cmdline_user_args():
 		if arg.begins_with("--out="): output = arg.trim_prefix("--out=")
 		if arg.begins_with("--variant="): variant = arg.trim_prefix("--variant=")
+		if arg.begins_with("--preset="): preset = arg.trim_prefix("--preset=")
+		if arg.begins_with("--keep_scale="): keep_scale = int(arg.trim_prefix("--keep_scale="))
 	if output.is_empty() or DisplayServer.get_name() == "headless":
 		push_error("Fenster und --out=<ordner> noetig."); quit(2); return
 	DirAccess.make_dir_recursive_absolute(output)
@@ -39,9 +42,13 @@ func _run() -> void:
 	print("SMOKE_CAPTURE variant=%s column=%s grey=%d pad=%s satellite=%s" % [variant, str(smoke != null), grey_count, pad, satellite])
 	if smoke == null: push_error("Keine Rauchsaeule am Satelliten (Modell nicht geladen?)"); quit(3); return
 	print("SMOKE_CAPTURE scale=%s global_pos=%s camera_unit_px=%.1f" % [smoke.global_transform.basis.get_scale(), smoke.global_position, 720.0 / maxf((view.get("_camera") as Camera3D).size, 0.001)])
-	if variant == "before":
-		var old := SMOKE.build("grey", SMOKE.load_rules()); old.transform = smoke.transform
-		smoke.get_parent().add_child(old); smoke.free()
+	# --preset=<id> [--keep_scale=0|1]: an derselben Stelle ein anderes Preset zeigen (Vergleich grey/black alt und neu).
+	if variant == "before" and preset.is_empty(): preset = "grey"
+	if not preset.is_empty():
+		var rules: Dictionary = SMOKE.load_rules()
+		if keep_scale >= 0: rules.presets[preset]["keep_scale"] = keep_scale == 1
+		var other := SMOKE.build(preset, rules); other.transform = smoke.transform
+		smoke.get_parent().add_child(other); smoke.free()
 	view.frame_world_positions([pad, satellite], 6.0, 18.0, 1.0e9)
 	await _settle(view, 200)
 	var ok := _save(view, output.path_join("rauch_fern_%s.png" % variant))

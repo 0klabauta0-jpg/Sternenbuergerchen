@@ -85,8 +85,8 @@ static func build(preset_id: String, rules: Dictionary) -> Node3D:
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	material.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES; material.vertex_color_use_as_albedo = true; material.vertex_color_is_srgb = true
 	material.albedo_texture = puff; material.cull_mode = BaseMaterial3D.CULL_DISABLED; material.disable_receive_shadows = true
-	# Optional "keep_scale": Billboard behaelt die Teilchengroesse (size_start/size_end wirken). Ohne den Schalter rendert jedes Teilchen ~1 Einheit gross.
-	if bool((p as Dictionary).get("keep_scale", false)): material.billboard_keep_scale = true
+	# "keep_scale" (Standard an): Billboard behaelt die Teilchengroesse, sonst verwirft der Shader size_start/size_end und jedes Teilchen ist ~1 Einheit gross.
+	material.billboard_keep_scale = bool((p as Dictionary).get("keep_scale", true))
 	quad.material = material; parts.mesh = quad
 	parts.emitting = true
 	root.add_child(parts)

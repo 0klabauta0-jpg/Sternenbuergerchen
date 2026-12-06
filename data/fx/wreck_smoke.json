@@ -1,14 +1,14 @@
 {
   "version": 1,
-  "unit_note": "Laengen in Welteinheiten; 1.0 = ein Hexfeld breit. Steighoehe ca. speed x lifetime. size_* = Kantenlaenge eines Rauchteilchens; size_end ist die Groesse am Ende der Lebensdauer. Farben als Hex; Alpha 0..1. Optional: alpha_hold = Anteil der Lebensdauer mit voller Grunddeckkraft; puff_core = voll deckender Kern des Teilchens (Anteil des Radius). keep_scale = Billboard behaelt die Teilchengroesse (sonst ~1 Einheit je Teilchen).",
+  "unit_note": "Laengen in Welteinheiten; 1.0 = ein Hexfeld breit. Steighoehe ca. speed x lifetime. size_* = Kantenlaenge eines Rauchteilchens; size_end ist die Groesse am Ende der Lebensdauer. Farben als Hex; Alpha 0..1. Optional: alpha_hold = Anteil der Lebensdauer mit voller Grunddeckkraft; puff_core = voll deckender Kern des Teilchens (Anteil des Radius). keep_scale (Standard true) = Billboard behaelt die Teilchengroesse; false nur fuer Vergleiche.",
   "fallback_height": 1.2,
   "presets": {
     "grey": {
       "amount": 24,
       "lifetime": 4.0,
       "speed": 0.65,
-      "size_start": 0.35,
-      "size_end": 1.1,
+      "size_start": 0.7,
+      "size_end": 1.6,
       "spread_deg": 14.0,
       "radius": 0.18,
       "drift": 0.12,
@@ -45,8 +45,7 @@
       "color_tip": "b0aba6",
       "alpha_tip": 0.0,
       "alpha_hold": 0.5,
-      "puff_core": 0.45,
-      "keep_scale": true
+      "puff_core": 0.45
     }
   },
   "column_note": "column: Rauchsaeule ueber dem Satellitenwrack, von weit sichtbar (Playtest 06.12.2026, Punkt 14). Steighoehe ca. 22 Welteinheiten; dunkler als der Boden, damit sie sich abhebt."
