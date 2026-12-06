@@ -101,6 +101,8 @@ func _init() -> void:
 	_time_chip = _make_chip("Zeit", "Kommendes")
 	_time_chip.custom_minimum_size = Vector2(UiTokens.H_COMPACT, HELP_SIZE)
 	var time_icon: TextureRect = STYLE.ICONS.icon_rect("termine", 20, UiTokens.TEXT)
+	time_icon.name = "Zeichen"
+	_use_color_icon(time_icon, "kommendes")
 	time_icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	time_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_time_chip.add_child(time_icon)
@@ -380,6 +382,8 @@ func _open(kind: String) -> void:
 	_popover_kind = kind
 	_popover_signature = ""
 	_popover_icon.texture = STYLE.ICONS.get_icon("kasse" if kind == KIND_CASH else "termine")
+	_popover_icon.modulate = UiTokens.TEAL
+	_use_color_icon(_popover_icon, "credits" if kind == KIND_CASH else "kommendes")
 	_popover_title.text = "Kasse" if kind == KIND_CASH else "Kommendes"
 	_refresh_popover()
 	_popover.visible = true
@@ -389,6 +393,16 @@ func _open(kind: String) -> void:
 	set_process_input(true)
 	_refresh_timer.start(REFRESH_SECONDS)
 	_update_chip_styles()
+
+
+## Farbiges Icon aus dem Icon-Satz (ab 20 px lesbar), ungefaerbt; fehlt die Datei, bleibt das Strichzeichen.
+## Die 16-px-Muenze an den Credits bleibt Strich (unter 20 px nicht lesbar).
+func _use_color_icon(rect: TextureRect, id: String) -> void:
+	var texture: Texture2D = CommandIconSet.get_icon(id)
+	if texture == null:
+		return
+	rect.texture = texture
+	rect.modulate = CommandIconSet.tint(false)
 
 
 func _build_popover() -> void:

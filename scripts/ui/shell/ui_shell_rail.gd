@@ -7,6 +7,8 @@ extends PanelContainer
 ##   icon        Texture2D (z. B. UiShellIcons.get_icon("base")); die Farbe setzt die Leiste über modulate.
 ##   parent_id   macht den Eintrag zum Unterpunkt (16 eingerückt, sonst gleich).
 ##   new_group   setzt 12 zusätzlichen Abstand davor (zu den 4 Abstand zwischen Einträgen).
+##   full_color  farbiges Icon (CommandIconSet): nicht umfärben, aktiv voll, sonst 72 % deckend. Vorbereitet für die
+##               gerenderten Icons; die Leiste bleibt beim Strich, bis Karte, Reichweite und Auge vorliegen (UI_BAUKASTEN, 2c).
 ## set_badge(id, text)   set_label(id, text)   set_active(id)   Signale entry_pressed(id), collapsed_changed(collapsed).
 ## Aktiv = Grund SURFACE_3, Rand AMBER, Schrift TEXT; sonst Grund SURFACE_1, Rand LINE, Schrift und Zeichen TEXT_MUTED.
 ## Kein Streifen, kein Vollrahmen in Amber außer dem Rand des aktiven Eintrags. set_active ruft kein entry_pressed auf.
@@ -47,6 +49,9 @@ var _toggle: Button
 var _list: VBoxContainer
 
 
+## Farbige Icons (full_color) im Ruhezustand: gedaempft ueber Deckkraft statt Umfaerben.
+const FULL_COLOR_IDLE_ALPHA: float = 0.72
+
 func _init() -> void:
 	name = "UiShellRail"
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -73,7 +78,7 @@ func _init() -> void:
 	_apply_state()
 
 
-func add_entry(id: String, icon: Texture2D, label: String, badge: String = "", parent_id: String = "", new_group: bool = false) -> void:
+func add_entry(id: String, icon: Texture2D, label: String, badge: String = "", parent_id: String = "", new_group: bool = false, full_color: bool = false) -> void:
 	if _entries.has(id):
 		return
 	var wrapper := MarginContainer.new()
@@ -128,7 +133,7 @@ func add_entry(id: String, icon: Texture2D, label: String, badge: String = "", p
 	_list.add_child(wrapper)
 	_order.append(id)
 	_entries[id] = {"wrapper": wrapper, "button": button, "row": row, "icon": icon_rect, "name": name_label, "badge": badge_label, "dot": dot,
-		"label": label, "badge_text": badge, "parent": parent_id, "group": new_group}
+		"label": label, "badge_text": badge, "parent": parent_id, "group": new_group, "full_color": full_color}
 	_apply_state()
 
 
@@ -238,7 +243,10 @@ func _apply_state() -> void:
 		button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER if _collapsed else Control.SIZE_EXPAND_FILL
 		(entry["name"] as Label).visible = not _collapsed
 		(entry["name"] as Label).add_theme_color_override("font_color", UiTokens.TEXT if active else UiTokens.TEXT_MUTED)
-		(entry["icon"] as TextureRect).modulate = UiTokens.TEXT if active else UiTokens.TEXT_MUTED
+		if bool(entry.get("full_color", false)):
+			(entry["icon"] as TextureRect).modulate = Color.WHITE if active else Color(1, 1, 1, FULL_COLOR_IDLE_ALPHA)
+		else:
+			(entry["icon"] as TextureRect).modulate = UiTokens.TEXT if active else UiTokens.TEXT_MUTED
 		var badge_label := entry["badge"] as Label
 		badge_label.text = String(entry["badge_text"])
 		badge_label.visible = has_badge and not _collapsed
