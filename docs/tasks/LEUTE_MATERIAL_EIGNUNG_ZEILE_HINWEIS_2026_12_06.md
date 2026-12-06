@@ -13,7 +13,7 @@ Quelle: Playtest-Befunde des Nutzers zur exe 53acf8ac7, Punkte 4, 5 und 6, dazu 
 
 ## Umfang
 - 4: Die Eignungszeichen stehen in der neuen Zeile `PrimaryRoleLine` direkt rechts neben „Hauptrolle: …“. Die Figurenvorschau beginnt frühestens 6 px unter dieser Zeile. Bei gestapeltem Layout (schmale Spalte) stand die Figur schon vorher unter dem Kopfblock.
-- 5: In der Heimatbasis (`detach_storage`) entfällt die Leiste. Die Hinweiszeile lautet „Gegenstand ziehen · mit Umschalt nur 1 Stück“. Zwei Funktionen gab es nur in der Leiste. Sie gehen jetzt per Ziehen (dem Dirigenten am 06.12. vorgelegt):
+- 5: In der Heimatbasis (`detach_storage`) entfällt die Leiste. Die Hinweiszeile lautet „Gegenstand ziehen · mit Umschalt nur 1 Stück“. Zwei Funktionen gab es nur in der Leiste. Sie gehen jetzt per Ziehen (vom Dirigenten am 06.12. bestätigt):
   - Rucksack anlegen: einen Rucksack aus einem Lager auf den Stauraum neben der Figur ziehen.
   - Rucksack ablegen: den getragenen, leeren Rucksack-Block in ein Lager ziehen.
   - Beides nutzt denselben Befehl wie vorher: `inventory_equip` mit Fach `backpack`, Gegenstand `backpack` bzw. `none`.
