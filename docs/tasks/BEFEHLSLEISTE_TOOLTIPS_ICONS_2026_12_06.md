@@ -33,7 +33,9 @@ Playtest-Wunsch des Nutzers. Drei Teile, je ein Commit.
 - Erste Zeile = Spielername (+ Taste, falls belegt); zweite Zeile = Erklärung.
 - Ziel, Leeren, Löschen, Ordnen und Aufsitzen beschreiben das Verhalten aus dem Code.
 
-**Prüfung.** `scripts/tests/befehlsleiste_tooltip_verifier.gd`; Nachbarn `ui_mission_r2_verifier`, `ui_native_r3_mission_readout_verifier`. Bildbeleg: `scripts/tests/befehlsleiste_bild_probe.gd` (Vorher/Nachher im Notizordner).
+**Nachtrag Bildrand.** Zeilen über 64 Zeichen brechen um (`wrap_tooltip_line`). Akzeptanz: Kein Tooltip ist breiter als nötig; das Fenster von Aufsitzen, Unterdrücken und GO liegt bei 1920×1080 und 1280×720 ganz im Bild. Godot hängt das Tooltip-Fenster intern an den Knopf; headless setzt es nicht in den Bildschirm, deshalb prüft nur der gerenderte Lauf die Position.
+
+**Prüfung.** `scripts/tests/befehlsleiste_tooltip_verifier.gd` (headless und gerendert mit `--resolution`); Nachbarn `ui_mission_r2_verifier`, `ui_native_r3_mission_readout_verifier`. Bildbeleg: `scripts/tests/befehlsleiste_bild_probe.gd` (Vorher/Nachher im Notizordner).
 
 ## Teil 2 · Knöpfe statt Auswahl
 

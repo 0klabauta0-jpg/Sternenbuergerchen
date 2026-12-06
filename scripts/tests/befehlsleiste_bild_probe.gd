@@ -63,8 +63,16 @@ func _run() -> void:
 		await create_timer(1.2).timeout
 		await RenderingServer.frame_post_draw
 		var shot := root.get_texture().get_image()
-		var area := Rect2i(Vector2i(maxi(0, int(center.x) - 360), maxi(0, int(center.y) - 260)), Vector2i(760, 360))
-		area = area.intersection(Rect2i(Vector2i.ZERO, Vector2i(1920, 1080)))
+		# Ausschnitt um Knopf und das echte Tooltip-Fenster, damit der Ausschnitt nie selbst etwas abschneidet.
+		var tip := find_tooltip_rect(root, control)
+		var area := Rect2i(control.get_global_rect().grow(24.0))
+		if tip.has_area():
+			area = area.merge(Rect2i(tip.grow(24.0)))
+			var screen := Rect2(Vector2.ZERO, Vector2(root.size))
+			lines.append("%s_tooltip_rect	%s	im_bild=%s" % [spec[0], str(tip), str(screen.encloses(tip))])
+		else:
+			lines.append("%s_tooltip_rect	(kein Tooltip gefunden)" % spec[0])
+		area = area.intersection(Rect2i(Vector2i.ZERO, root.size))
 		shot.get_region(area).save_png(out_dir.path_join("%s_tip_%s.png" % [prefix, spec[0]]))
 		var away := InputEventMouseMotion.new()
 		away.position = Vector2(960, 200)
@@ -77,3 +85,15 @@ func _run() -> void:
 	f.close()
 	print("BEFEHLSLEISTE_BILD_OK ", out_dir)
 	quit(0)
+
+
+## Sichtbares Tooltip-Fenster (eingebettetes Popup). Godot hängt es intern an den Knopf; leeres Rechteck sonst.
+static func find_tooltip_rect(window: Window, owner_control: Control = null) -> Rect2:
+	var candidates: Array[Node] = window.get_children(true)
+	if owner_control != null:
+		candidates = owner_control.get_children(true) + candidates
+	for child in candidates:
+		var popup := child as PopupPanel
+		if popup != null and popup.visible:
+			return Rect2(Vector2(popup.position), Vector2(popup.size))
+	return Rect2()

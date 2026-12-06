@@ -84,7 +84,33 @@ static func build_player_tooltip(action_id: String, extra_line: String = "", dis
 		lines.append(extra_line.strip_edges())
 	if not disabled_reason.strip_edges().is_empty():
 		lines.append("Gerade nicht möglich: %s" % disabled_reason.strip_edges())
-	return "\n".join(lines)
+	# Lange Zeilen umbrechen: Das Tooltip-Fenster bleibt schmal und auch am Bildrand im Bild (Godot bricht Tooltips nicht selbst um).
+	var wrapped: PackedStringArray = PackedStringArray()
+	for line in "\n".join(lines).split("\n"):
+		wrapped.append_array(wrap_tooltip_line(line))
+	return "\n".join(wrapped)
+
+
+const TOOLTIP_LINE_LIMIT: int = 64
+
+
+## Bricht eine Zeile an Wortgrenzen auf höchstens TOOLTIP_LINE_LIMIT Zeichen.
+static func wrap_tooltip_line(line: String) -> PackedStringArray:
+	var result: PackedStringArray = PackedStringArray()
+	if line.length() <= TOOLTIP_LINE_LIMIT:
+		result.append(line)
+		return result
+	var current := ""
+	for word in line.split(" ", false):
+		if current.is_empty():
+			current = word
+		elif current.length() + 1 + word.length() <= TOOLTIP_LINE_LIMIT:
+			current += " " + word
+		else:
+			result.append(current)
+			current = word
+	result.append(current)
+	return result
 
 
 static func get_group_order() -> PackedStringArray:
