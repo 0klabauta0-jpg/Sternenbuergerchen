@@ -35,6 +35,13 @@ static func _register_roof(root: Node3D, holder: Array, path: String, index: int
 	if holder.is_empty():
 		var ctrl: Node=DACH.new(); ctrl.name="GebaeudeDach"; root.add_child(ctrl); holder.append(ctrl)
 	holder[0].call("add_building",{"id":"%s_%d"%[String(entry.get("id","")),index],"entry":entry,"center":Vector2(float(center[0]),float(center[1])),"scale":scale_factor,"rotation_deg":rotation_deg},model)
+## Absturz Anflug 06.12.2026: Ein Modell, das nicht laedt (z. B. fehlende Texturen in der .pck), liefert null. Die Release-exe
+## stuerzt bei instantiate() auf null ab (0xc0000005), die Editorversion meldet nur. Darum hier pruefen, melden und ueberspringen.
+static func _instance_or_null(path: String) -> Node3D:
+	var scene := load(path) as PackedScene
+	var node: Node3D = scene.instantiate() as Node3D if scene != null else null
+	if node == null: push_error("Ortsausstattung: Modell nicht ladbar, uebersprungen: " + path)
+	return node
 static func build(parent: Node3D, presentation: Dictionary) -> Dictionary:
 	var root:=Node3D.new(); root.name="PlaceReferenceDressing"; parent.add_child(root)
 	var blockers: Array=[]
@@ -53,7 +60,9 @@ static func build(parent: Node3D, presentation: Dictionary) -> Dictionary:
 		var model_path:=String(spec.get("model",""))
 		if model_path!="" and ResourceLoader.exists(model_path) and (spec.has("model_scale") or spec.has("model_rotation_y_deg") or bool(spec.get("field_metres",false))):
 			var model_scale: float=PLACE_SCALE.world_scale(spec,"model_scale","model")
-			var placed: Node3D=(load(model_path) as PackedScene).instantiate(); placed.name=String(spec.get("id","Building")); root.add_child(placed)
+			var placed: Node3D=_instance_or_null(model_path)
+			if placed==null: continue
+			placed.name=String(spec.get("id","Building")); root.add_child(placed)
 			placed.position=Vector3(float(center[0]),elevation,float(center[1]))
 			placed.rotation_degrees.y=float(spec.get("model_rotation_y_deg",0.0))
 			placed.scale=Vector3.ONE*model_scale
@@ -69,7 +78,9 @@ static func build(parent: Node3D, presentation: Dictionary) -> Dictionary:
 			blockers.append(placed_box)
 			continue
 		if model_path!="" and ResourceLoader.exists(model_path):
-			var model: Node3D=(load(model_path) as PackedScene).instantiate(); model.name=String(spec.get("id","Building")); root.add_child(model)
+			var model: Node3D=_instance_or_null(model_path)
+			if model==null: continue
+			model.name=String(spec.get("id","Building")); root.add_child(model)
 			model.position=Vector3(float(center[0]),elevation,float(center[1]))
 			var sign:=Label3D.new(); sign.name="ExteriorIdentification"; sign.text=String(spec.get("name",""))
 			sign.font_size=48; sign.pixel_size=size.x*0.00040; sign.outline_size=0; sign.modulate=Color("3a4a4c")
@@ -85,8 +96,9 @@ static func build(parent: Node3D, presentation: Dictionary) -> Dictionary:
 		index+=1
 		var path:=String(spec.get("path",""))
 		if not ResourceLoader.exists(path): continue
-		var scene: PackedScene=load(path)
-		var prop: Node3D=scene.instantiate(); root.add_child(prop)
+		var prop: Node3D=_instance_or_null(path)
+		if prop==null: continue
+		root.add_child(prop)
 		var position: Array=spec.get("center",[0,0])
 		prop.position=Vector3(float(position[0]),float(spec.get("elevation",0.0)),float(position[1]))
 		# Katalogmass (field_metres) oder Altbestand der Karte: place_model_scale.gd (model_scale_contract.md).

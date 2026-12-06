@@ -65,10 +65,12 @@ static func build(parent: Node3D, saved_ground_grids = null, field_layout: bool 
 	var ground := _ground(root, profile, saved_ground_grids)
 
 	if field_fixtures:
-		anchors["habitat"] = _add_field_building(root, "FieldHomePod", FIELD_HOME,
+		var habitat_anchor := _add_field_building(root, "FieldHomePod", FIELD_HOME,
 			Vector2(-11.0, -9.0), 0.0, 13.6, blockers, assets)
-		anchors["hall"] = _add_field_building(root, "FieldWarehouse", FIELD_WAREHOUSE,
+		if not habitat_anchor.is_empty(): anchors["habitat"] = habitat_anchor
+		var hall_anchor := _add_field_building(root, "FieldWarehouse", FIELD_WAREHOUSE,
 			Vector2(8.0, -14.5), 90.0, FIELD_SCALE.UNITS_PER_METER, blockers, assets)
+		if not hall_anchor.is_empty(): anchors["hall"] = hall_anchor
 	else:
 		_add_structure(root, "habitat_cutaway_01", Vector2(8.3, 6.2), blockers, anchors, assets)
 		_add_structure(root, "freihafen_hall_01", Vector2(13.2, 6.2), blockers, anchors, assets)
@@ -375,9 +377,19 @@ static func _add_structure(root: Node3D, model: String, plane: Vector2,
 		true, _object_height(solid_bounds.end.y), 80, "building")
 
 
+## Absturz Anflug 06.12.2026: nicht ladbares Modell (z. B. fehlende Texturen in der .pck) -> null mit Meldung statt Absturz der
+## Release-exe bei instantiate() auf null. Der Aufrufer laesst das Stueck dann weg.
+static func _instance_or_null(path: String) -> Node3D:
+	var scene := load(path) as PackedScene
+	var node: Node3D = scene.instantiate() as Node3D if scene != null else null
+	if node == null: push_error("GM01-Ausstattung: Modell nicht ladbar, uebersprungen: " + path)
+	return node
+
+
 static func _add_field_building(root: Node3D, id: String, path: String, plane: Vector2,
 		yaw: float, scale_value: float, blockers: Array, assets: Array) -> Dictionary:
-	var visual: Node3D = (load(path) as PackedScene).instantiate()
+	var visual := _instance_or_null(path)
+	if visual == null: return {}
 	visual.name = id
 	visual.position = Vector3(plane.x, 0.0, plane.y)
 	visual.rotation_degrees.y = yaw
@@ -423,8 +435,9 @@ static func _extend_supply_country(root: Node3D, profile, geology: Node3D,
 
 	var supply_anchors: Dictionary = {}
 	if field_fixtures:
-		supply_anchors["hall"] = _add_field_building(root, "FieldWarehouseEast", FIELD_WAREHOUSE,
+		var hall_anchor := _add_field_building(root, "FieldWarehouseEast", FIELD_WAREHOUSE,
 			Vector2(60.0, 31.0), 180.0, FIELD_SCALE.UNITS_PER_METER, blockers, assets)
+		if not hall_anchor.is_empty(): supply_anchors["hall"] = hall_anchor
 	else:
 		_add_structure(root, "freihafen_hall_01", Vector2(31.0, 23.0), blockers,
 			supply_anchors, assets, "supply_hall_east", "VERSORGUNG  04")
@@ -479,7 +492,8 @@ static func _relocate(group: Node3D, envelope: Rect2, id: String, plateaus: Dict
 
 
 static func _install_field_generator(root: Node3D, blockers: Array, assets: Array) -> void:
-	var generator: Node3D = (load(FIELD_GENERATOR) as PackedScene).instantiate()
+	var generator := _instance_or_null(FIELD_GENERATOR)
+	if generator == null: return
 	generator.name = "FieldServiceGenerator"
 	generator.position = Vector3(29.0, 0.0, 10.0)
 	generator.scale = Vector3.ONE * FIELD_SCALE.UNITS_PER_METER
@@ -497,7 +511,8 @@ static func _install_field_yard_props(root: Node3D, blockers: Array, assets: Arr
 		_supply_container(root, positions[index], index, blockers, assets, true,
 			"YardContainer", 2 if index == 0 and not compact else 1, compact,
 			2.0 if field_props_revised and index == 0 else 1.0)
-	var mast: Node3D = (load(FIELD_MAST) as PackedScene).instantiate()
+	var mast := _instance_or_null(FIELD_MAST)
+	if mast == null: return
 	mast.name = "FieldCommunicationsMast"
 	mast.position = Vector3(26.0, 0.0, 21.0)
 	mast.scale = Vector3.ONE * FIELD_SCALE.UNITS_PER_METER
@@ -513,8 +528,8 @@ static func _supply_container(root: Node3D, centre: Vector2, index: int,
 		blockers: Array, assets: Array, field_layout: bool, group_name: String = "SupplyContainer",
 		levels: int = 1, compact: bool = false, size_multiplier: float = 1.0) -> void:
 	var path := FIELD_CARGO if field_layout else "res://Assets/curated/kenney/space_station/models/container-wide.glb"
-	var scene := load(path) as PackedScene
-	var visual := scene.instantiate() as Node3D
+	var visual := _instance_or_null(path)
+	if visual == null: return
 	visual.name = "%s_%02d" % [group_name, index]
 	visual.scale = Vector3.ONE * (FIELD_SCALE.UNITS_PER_METER if field_layout else 0.43)
 	visual.position = Vector3(centre.x, 0.0, centre.y)
