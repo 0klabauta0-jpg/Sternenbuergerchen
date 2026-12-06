@@ -13179,8 +13179,8 @@ Task `docs/tasks/HAUPTMENUE_LESBARKEIT_GEFECHT_FELD_2026_12_05.md`, Zweig `claud
 
 - Tripo-Silhouetten ohne Textur, ein Material, ein Licht, Akzent je Gruppe (Renderer), Petrol-Kontur: 18 gerenderte Icons (PNG 128 px, `.import` mit Mipmaps) unter `Assets/curated/ui_icons_render/`, Zugriff `CommandIconSet`. 10 SVG-Zeichen (Feuer, Haltung, Anflug) mit `.import` in `UiShellIcons.PARAMETER_IDS`.
 - Eingebaut: Befehlskacheln zeigen das gerenderte Icon ohne Wort (Name im Tooltip und in `a5_player_label`), die Kacheln sind dadurch echte 64-px-Quadrate. Feuer- und Haltungsreihe zeigen Strichzeichen 16 px ohne Wort. Truppkarte und Haltungsreihe teilen das Haltungszeichen (`_get_tactical_stance_segment_icon`, Rückfall auf die alten Zeichen ohne Import). Sternkarten-Filterchips Aus mit gerendertem Icon 20 px, Ein weiter mit Haken (O9).
-- Mit nachgeholt: `.svg.import` für `Assets/curated/smart_mobile_icons/` (inspect, orbit_map). Sie fehlten in git, ohne sie scheitert in einem frischen Checkout die Sternkarten-Navigation am `preload`.
-- Credits: 22 Modelle × 15 = 330 (Richtwert), Freigabe 465. Fünf Aufträge hängen in „admitting“ (Aufsitzen, Auge, Karte, Reichweite, Trupp), bis zu 75 offen. Sie wurden nicht neu geschickt.
+- Nachgebessert ohne neue Credits: Bewegen ohne Cyan-X, Basis als Hütte mit Antenne ohne Kreuz (Renderer-Optionen `#drop` und `#cut`).
+- Credits: 22 Modelle × 15 = 330 (Richtwert), Freigabe 465. Fünf Aufträge hängen in „admitting“ (Aufsitzen, Auge, Karte, Reichweite, Trupp), bis zu 75 offen. Sie werden nicht neu geschickt (Entscheidung Dirigent), Task-Datei nennt die Kennungen.
 - Prüfung in einer Prüfkopie mit eigenem Cache für die neuen Importe:
   - neu: `befehlsleiste_icons_verifier` 11/0
   - grün: `befehlsleiste_tooltip_verifier` 89/0, `befehlsleiste_knopfreihen_verifier` 28/0, `reference_polish_r3_20261106_native_labels_verifier` 90/0, `reference_polish_r3_20261106_command_style_owner_verifier` 142/0, `ui_mission_r2_verifier` 86/0, `ui_shell_icons_import_verifier` 4/0 (75 SVGs)
@@ -13189,6 +13189,6 @@ Task `docs/tasks/HAUPTMENUE_LESBARKEIT_GEFECHT_FELD_2026_12_05.md`, Zweig `claud
   - `ui_a5_native_hud_verifier` 24 statt 32 Fehler
 - Bildbeleg: Notizordner `befehlsleiste_icons/teil3_vergleich.png`, `teil3/`.
 - Offen:
-  - Sternkarten-Leiste und Kopfzeile nicht umgestellt; geteilte Bausteine, Entscheidung mit dem UI-Baukasten.
+  - Sternkarten-Leiste und Kopfzeile an den UI-Baukasten übergeben (geteilte Bausteine).
   - Anflugknöpfe erst nach dem Merge der Anflugkarte.
-  - Schwächen: Basis, Löschen, Cyan-X bei Bewegen.
+  - Schwäche: Löschen ist bei 20 px unruhig.

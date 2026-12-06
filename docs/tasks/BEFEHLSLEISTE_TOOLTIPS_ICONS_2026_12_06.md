@@ -104,13 +104,25 @@ Summe: 22 Modelle × 15 = 330 Credits, dazu eine Reserve von 9 Wiederholungen ×
 - Sternkarte, Filterchips Aufträge, Handel, Erreichbar: gerendertes Icon 20 px im Zustand Aus. Ein zeigt weiter den Haken (O9: Zustand nicht nur über Farbe).
 - Merkmal `release_firefight_command_matrix_readable`: Lesbar heißt jetzt Wort **oder** Icon plus Tooltip.
 
+**Hängende Tripo-Aufträge (Entscheidung Dirigent, 06.12.2026: nicht erneut schicken, nur vermerken).** Status „admitting“, `admission_unconfirmed`, seit 09:47:
+- aufsitzen `01a24ac0-253c-7caa-8e54-c1058c9d92e1`
+- auge `01a24ac0-2733-71fd-a80b-6365ee7c225a`
+- karte `01a24ac0-292f-7693-a981-60ec53cff50d`
+- reichweite `01a24ac0-2b39-73e9-a369-9cf67cfa4f6e`
+- trupp `01a24ac0-2d28-7ad4-8412-8fd6fc95572a`
+
+Schlüssel `sb-iconsatz-20261206-<name>-1`. Ob Tripo sie berechnet, ist offen, höchstens 75 Credits. Läuft einer doch noch durch, liegt das Modell im Konto bereit (Export als FBX, Preset blender).
+
+**Nachbesserung ohne neue Credits (06.12.2026).** Der Renderer kann lose Teile weglassen (`name=pfad#drop=2`) und Flächen oberhalb einer Höhe in einem Streifen abschneiden (`#cut=zmin,ymin,ymax`).
+- Bewegen: Das Cyan-X neben dem Stiefel ist weg (`bewegen_2.fbx#drop=2`).
+- Basis: Statt des Marktstands steht jetzt der erste Versuch (Hütte mit Kuppel und Antenne) ohne das Kreuz auf dem Dach (`basis_1.fbx#cut=0.76,-0.12,0.12`). Die Teile des zweiten Versuchs wegzulassen hat nicht getragen: Dabei kippt die dünnste Achse und mit ihr der Blickwinkel.
+
 **Nicht eingebaut (bewusst).**
-- Sternkarten-Leiste (Basis, Trupp, Karte, Reichweite, OM-Karte): Sie ist derselbe Baustein wie in der Heimatbasis und färbt per modulate. Farbige Icons nur auf der Sternkarte würden die beiden Leisten auseinanderbringen. Das braucht eine Entscheidung mit dem UI-Baukasten.
-- Kopfzeile (Credits, Kommendes, Sprit) ist bildschirmübergreifend, gleicher Grund.
+- Sternkarten-Leiste (Basis, Trupp, Karte, Reichweite, OM-Karte) und Kopfzeile (Credits, Kommendes, Sprit): an den UI-Baukasten übergeben (Notiz `ui_baukasten/UEBERGABE_ICONS_LEISTE_KOPFZEILE.md`). Die Bausteine nutzen Sternkarte und Heimatbasis gemeinsam, und die Leiste färbt ihre Zeichen per modulate.
 - Sturmvogel: Das Kartensymbol macht die Sitzung Sternkarte. Das UI-Icon liegt bereit.
 - Anflugknöpfe: erst nach dem Merge der Sitzung Anflugkarte, die Zeichen liegen bereit.
 
-**Schwächen nach eigener Sicht (kein Nutzertest).** Basis wirkt auch im zweiten Versuch wie ein Marktstand. Löschen (X mit Ecken) ist bei 20 px unruhig. Bei Bewegen steht neben dem Stiefel ein Cyan-X statt eines Pfeils.
+**Schwächen nach eigener Sicht (kein Nutzertest).** Löschen (X mit Ecken) ist bei 20 px unruhig. Basis und Bewegen sind nachgebessert (siehe oben).
 
 **Prüfung.** `befehlsleiste_icons_verifier` (neu): Kacheln, Reihen, Bestand, `.import`, Tastenkappe, Sperre. `star_map_o9_verifier` (Chips). `ui_shell_icons_import_verifier` (75 SVGs). Angepasst an die neue Darstellung: `befehlsleiste_tooltip_verifier`, `reference_polish_r3_20261106_native_labels_verifier`. Läufe in einer Prüfkopie mit eigenem Cache für die neuen Bilder (gemeinsamer Cache nur lesend als Hardlinks, die neuen Importe aus der isolierten Importkopie).
 

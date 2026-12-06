@@ -12,6 +12,37 @@ OUT = argv[0]
 import os
 VIEW_SIGN = float(os.environ.get("ICON_VIEW_SIGN", "1"))
 JOBS = [a.split("=", 1) for a in argv[1:]]
+# Nachbesserung ohne neue Tripo-Credits: name=pfad#drop=2,3 laesst lose Teile weg (Inseln nach Groesse, 0 = groesste);
+# name=pfad#cut=zmin,ymin,ymax schneidet Flaechen oberhalb zmin in einem Streifen weg.
+
+
+def drop_islands(mesh, indices):
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bm.faces.ensure_lookup_table()
+    seen = set()
+    islands = []
+    for face in bm.faces:
+        if face.index in seen:
+            continue
+        stack = [face]
+        seen.add(face.index)
+        island = []
+        while stack:
+            f = stack.pop()
+            island.append(f)
+            for edge in f.edges:
+                for other in edge.link_faces:
+                    if other.index not in seen:
+                        seen.add(other.index)
+                        stack.append(other)
+        islands.append(island)
+    islands.sort(key=len, reverse=True)
+    doomed = [f for i in indices if i < len(islands) for f in islands[i]]
+    bmesh.ops.delete(bm, geom=doomed, context="FACES")
+    bm.to_mesh(mesh)
+    bm.free()
+    print("DROP", indices, "flaechen", len(doomed))
 
 BONE = (0.776, 0.672, 0.485, 1.0)   # UiKit.TITLE #e4d6b9 linear
 # Akzent je Gruppe (UI-Baukasten 06.12.2026, Laempchenfarben aus UiKit.LAMP_COLORS, linear).
@@ -125,11 +156,36 @@ def light(name, kind, energy, rot, color=(1, 1, 1)):
 
 for job_id, path in JOBS:
     scene = reset()
+    drop = []
+    cut = None
+    if "#cut=" in path:
+        path, spec = path.split("#cut=", 1)
+        cut = [float(x) for x in spec.split(",")]
+    if "#drop=" in path:
+        path, spec = path.split("#drop=", 1)
+        drop = [int(x) for x in spec.split(",") if x]
     if path.lower().endswith(".fbx"):
         bpy.ops.import_scene.fbx(filepath=path)
     else:
         bpy.ops.import_scene.gltf(filepath=path)
     meshes = [o for o in scene.objects if o.type == "MESH"]
+    if drop:
+        for o in meshes:
+            drop_islands(o.data, drop)
+    if cut:
+        # name=pfad#cut=zmin,ymin,ymax: Flaechen oberhalb zmin im Streifen ymin..ymax entfernen (z. B. ein Kreuz auf dem Dach).
+        for o in meshes:
+            bm = bmesh.new()
+            bm.from_mesh(o.data)
+            doomed = []
+            for f in bm.faces:
+                w = o.matrix_world @ f.calc_center_median()
+                if w.z > cut[0] and cut[1] < w.y < cut[2]:
+                    doomed.append(f)
+            bmesh.ops.delete(bm, geom=doomed, context="FACES")
+            bm.to_mesh(o.data)
+            bm.free()
+            print("CUT", cut, "flaechen", len(doomed))
     body = material("body", BONE)
     bpy.context.view_layer.update()
     pts = verts(meshes)
