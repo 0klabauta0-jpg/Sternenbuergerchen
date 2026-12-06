@@ -216,6 +216,11 @@ func _timing_frame(view: Node, sub: SubViewport, samples: Array, last_usec: int)
 		"fow_pending": bool(fow.get("pending", false)),
 		"fow_visible": bool(fow.get("overlay_visible", true)),
 	})
+	var pipe_now := 0
+	for monitor in [Performance.PIPELINE_COMPILATIONS_CANVAS, Performance.PIPELINE_COMPILATIONS_MESH, Performance.PIPELINE_COMPILATIONS_SURFACE, Performance.PIPELINE_COMPILATIONS_DRAW, Performance.PIPELINE_COMPILATIONS_SPECIALIZATION]:
+		pipe_now += int(Performance.get_monitor(monitor))
+	var pipe_delta: int = pipe_now - int(_frame_stats.get("pipe_last", pipe_now))
+	_frame_stats["pipe_last"] = pipe_now
 	var proc_ms := float(_frame_stats.get("proc_usec", 0)) / 1000.0
 	var phys_ms := float(_frame_stats.get("phys_usec", 0)) / 1000.0
 	var phys_ticks := int(_frame_stats.get("phys_ticks", 0))
@@ -227,7 +232,8 @@ func _timing_frame(view: Node, sub: SubViewport, samples: Array, last_usec: int)
 			"render_cpu_root": snappedf(RenderingServer.viewport_get_measured_render_time_cpu(root.get_viewport_rid()), 0.1),
 			"render_cpu_sub": snappedf(float(samples[-1].cpu_render_ms), 0.1), "gpu_sub": snappedf(float(samples[-1].gpu_ms), 0.1),
 			"pf": int(prof.get("process_frame", -1)), "now_pf": Engine.get_process_frames(), "scopes": scopes, "fow": fow.get("cursor", -1),
-			"fow_work_usec": Dictionary(prof.get("conditional_scopes_usec", {})).get("fow_work_usec", -1), "size": snappedf(float(samples[-1].size), 0.1)}))
+			"fow_work_usec": Dictionary(prof.get("conditional_scopes_usec", {})).get("fow_work_usec", -1), "size": snappedf(float(samples[-1].size), 0.1),
+			"pipelines": pipe_delta, "publish": view.get("_rc_publish_parts") if int(Dictionary(view.get("_rc_publish_parts")).get("frame", -9)) >= Engine.get_process_frames() - 1 else {}, "objects": int(Performance.get_monitor(Performance.OBJECT_COUNT)), "nodes": int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))}))
 	return now
 
 

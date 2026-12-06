@@ -1,5 +1,37 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-06 – Kartenstück-Wechsel: Nebel-Zusammenführen im Decal-Modus erst bei Bedarf
+
+[Task](tasks/KARTENSTUECKE_ZOOM_RUCKELN_2026_12_06.md).
+
+Ursache der Zoom-Spitzen: `_publish_regional_chunks` führte bei jedem Stückwechsel die Nebel-Render-Caches aller sichtbaren Stücke zusammen (41–49 ms). Im Modus „bekanntes Gelände“ liest das Nebel-Decal diese Caches nicht.
+
+Umsetzung:
+
+- Die Veröffentlichung merkt im Decal-Modus nur noch vor.
+- `_ensure_fow_overlay_regional_merge()` holt das Zusammenführen nach, sobald der MultiMesh-Weg es braucht: Moduswechsel, Vollaufbau, Schnappschuss, Sicherheitsdecke, Delta.
+- Neuer Cache und Leeren verwerfen die Vormerkung.
+- Dazu kommen Teilzeiten für Stückbau und Veröffentlichung, die nur bei eingeschalteter Bildzeit-Diagnose laufen.
+
+Messung (Vulkan 1920×1080, echte Kampagne, gleiche Zoomschritte):
+
+- Zoom heraus max 72 → 39 ms, Zoom hinein max 68 → 31 ms
+- Bilder über 50 ms aus der Veröffentlichung: 2 → 0
+- p50 und p95 unverändert
+- Bildvergleich: 0,00 % abweichende Pixel
+
+Prüfer:
+
+- neu `kartenstuecke_nebel_merge_verifier` 10/0
+- `nebel_decal_verifier` 36/0
+- `karten_ansicht_einsatz_verifier` 36/0
+- `review7_fow_view_verifier` 30/0
+- `review7_fow_moving_view_verifier` 38/0
+- `hud_spitzen_einsatz_verifier` 8/0
+- vorbestehend und mit unveränderter Ansicht ebenso: `gm01_frontier_hex_fow_verifier` 47/1 („Actual Hex edges are visible by default“)
+
+Hinweis: Dem gemeinsamen Importcache fehlen die neuen Symbole von `main`, darum lief die Messung mit eigenem Cache.
+
 ## 2026-12-06 – Anflugart und Haltung direkt auf der Fliegerkarte (Zeichenknöpfe), Kartengröße unverändert
 
 Playtest-Wunsch: Anflugart und Haltung bei der Landepunktwahl ohne „Details → Mehr“ wählen, nur Zeichen mit Namen im Hinweis, Karte gleich groß. Umsetzung, nur Darstellung: neue Komponente `scripts/ui/components/approach_profile_picker.gd`. Sie zeigt zwei Zeilen mit je drei selbst gezeichneten Strichzeichen (Tiefflug/Normal/Steil, Vorsichtig/Normal/Aggressiv) in den Farben aus `UiTokens`; die aktive Wahl ist amber gefüllt. Die Knöpfe ersetzen die Überschrift „Anflugrichtung“ links neben der Wahlscheibe in derselben Zeile (Höhe 56). Klick ruft `_on_mission_dropship_card_approach_path_pressed`/`_approach_style_pressed`, also denselben Weg wie das Detailfenster. Die Anzeige liest die Wahl bei jedem Auffrischen von Karte und Controller und hält keinen eigenen Zustand. Kartengröße vorher und nachher gleich: 304×206 / 320×219 / 376×239 (1280×720 / 1920×1080 / 3440×1440). Prüfer: neu `fliegerkarte_anflug_haltung_verifier` 156/0; Nachbarn `mission_a5_dichte_verifier` 185/0, `approach_profile_flow_verifier` 40/0, `air_defense_approach_landing_verifier` 26/0, `paket_f_kamera_zum_trupp_verifier` 52/0, `review_20261102_p2_dropship_hud_verifier` 27/0, `pilot_stays_aboard_20261127_verifier` 63/0. Vorbestehend und vorher wie nachher (mit dem alten Presenter gegengeprüft): `air_arrival_circle_verifier` 164/2, `ui_a5_reference_groups_verifier` 108/6, `ui_native_r3_mission_readout_verifier` 116 Prüfungen mit 4 Fehlern in Haltungsfeld und Startanweisung. Ohne Bezug: `tanker_emergency_ui_verifier` 49/3 (TankerCall fehlt im Sternkartenfeld, im gemeinsamen Importcache fehlen Sternkarten-SVG; dazu eine Ladezeitüberschreitung). Hover-Hinweis nur strukturell geprüft. Bildbeleg ohne Barlow-Schrift (nicht im Cache). [Task](tasks/ANFLUG_HALTUNG_FLIEGERKARTE_2026_12_06.md).

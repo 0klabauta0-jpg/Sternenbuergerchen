@@ -1629,19 +1629,37 @@ func _process(delta: float) -> void:
 		scopes_usec["pending_fow_usec"] = Time.get_ticks_usec() - scope_started_usec
 		scope_started_usec = Time.get_ticks_usec()
 	var prof_t0 := Time.get_ticks_usec()
+	_rc_debug_build_usec = 0
+	_rc_debug_build_max_usec = 0
+	_rc_debug_publish_usec = 0
+	_rc_debug_chunks = 0
 	_process_regional_pending_chunks()
+	if profile_enabled:
+		scopes_usec["rc_build_usec"] = _rc_debug_build_usec
+		scopes_usec["rc_build_max_usec"] = _rc_debug_build_max_usec
+		scopes_usec["rc_publish_usec"] = _rc_debug_publish_usec
+		scopes_usec["rc_chunks"] = _rc_debug_chunks
+		scopes_usec["rc_pending_usec"] = Time.get_ticks_usec() - prof_t0
+	var rc_mark := Time.get_ticks_usec()
 	_landscape_collect_stale_prep()
 	if _landscape_active and _regional_pending_chunks.is_empty():
 		_update_landscape_lod()
 	var prof_t1 := Time.get_ticks_usec()
+	if profile_enabled:
+		scopes_usec["rc_lod_usec"] = prof_t1 - rc_mark
 	_frame_chunk_usec = prof_t1 - prof_t0
 	if _landscape_active:
 		_update_landscape_clouds(delta)
 		_update_landscape_command_grid(delta)
 		_update_kulisse()
+		if profile_enabled:
+			scopes_usec["rc_clouds_grid_kulisse_usec"] = Time.get_ticks_usec() - prof_t1
+		rc_mark = Time.get_ticks_usec()
 		_landscape_start_overview_job()
 		if not _landscape_overview_built and _regional_overview_requested():
 			_landscape_overview_pump()
+		if profile_enabled:
+			scopes_usec["rc_overview_usec"] = Time.get_ticks_usec() - rc_mark
 	var prof_t2 := Time.get_ticks_usec()
 	_load_profile_add("frame_chunks_usec", prof_t1 - prof_t0)
 	_load_profile_add("frame_kulisse_usec", prof_t2 - prof_t1)
@@ -5610,6 +5628,12 @@ func _set_regional_loading_visible(show_loading: bool) -> void:
 		_regional_loading_label.visible = show_loading
 
 
+var _rc_debug_build_usec: int = 0
+var _rc_debug_build_max_usec: int = 0
+var _rc_debug_publish_usec: int = 0
+var _rc_debug_chunks: int = 0
+
+
 func _process_regional_pending_chunks() -> void:
 	if _regional_pending_chunks.is_empty() or _regional_overview_requested():
 		return
@@ -5629,12 +5653,18 @@ func _process_regional_pending_chunks() -> void:
 			_regional_pending_chunks.remove_at(pick)
 		else:
 			_regional_pending_chunks.pop_front()
+		var rc_build_started := Time.get_ticks_usec()
 		_build_regional_chunk(chunk)
+		var rc_build_cost := Time.get_ticks_usec() - rc_build_started
+		_rc_debug_build_usec += rc_build_cost
+		_rc_debug_build_max_usec = maxi(_rc_debug_build_max_usec, rc_build_cost)
+		_rc_debug_chunks += 1
 		# Newly loaded fog cells are revealed only after the overlay admits them.
 		_regional_chunk_nodes[chunk].visible = not _is_fog_of_war_visual_filter_active()
 		_regional_built_since_publish += 1
 		if _regional_pending_chunks.is_empty() or Time.get_ticks_usec() >= until:
 			break
+	var rc_publish_started := Time.get_ticks_usec()
 	if _regional_pending_chunks.is_empty():
 		_set_regional_loading_visible(false)
 		_publish_regional_chunks(_regional_requested_chunks)
@@ -5647,6 +5677,7 @@ func _process_regional_pending_chunks() -> void:
 			if _regional_chunk_nodes.has(requested_chunk):
 				built[requested_chunk] = true
 		_publish_regional_chunks(built)
+	_rc_debug_publish_usec = Time.get_ticks_usec() - rc_publish_started
 	_request_viewport_redraw()
 
 
@@ -6708,6 +6739,12 @@ func _remove_regional_chunk(chunk: Vector2i) -> void:
 	_landscape_meshes.erase(Vector3i(chunk.x, chunk.y, LANDSCAPE_MESH_SCRIPT.RES_NEAR))
 	_landscape_drop_prep([_landscape_prep_key(chunk, false), _landscape_prep_key(chunk, true)])
 	var retired: Node3D = _regional_chunk_nodes[chunk]
+	if _runtime_frame_timing_debug_enabled:
+		var frame := Engine.get_process_frames()
+		if int(_rc_publish_parts.get("frame", -1)) != frame:
+			_rc_publish_parts = {"frame": frame}
+		_rc_publish_parts["pruned_chunks"] = int(_rc_publish_parts.get("pruned_chunks", 0)) + 1
+		_rc_publish_parts["pruned_nodes"] = int(_rc_publish_parts.get("pruned_nodes", 0)) + retired.find_children("*", "", true, false).size()
 	_map_root.remove_child(retired)
 	retired.queue_free()
 	_regional_chunk_nodes.erase(chunk)
@@ -6731,15 +6768,31 @@ func _prune_regional_retained_chunks() -> void:
 		_remove_regional_chunk(oldest_first[index])
 
 
+## Nur Diagnose: Anteile der Veroeffentlichung je Bild (Summe ueber alle Aufrufe dieses Bilds, auch aus Kamera/Eingabe).
+var _rc_publish_parts: Dictionary = {}
+
+
+func _rc_publish_part(key: String, started_usec: int) -> int:
+	var now := Time.get_ticks_usec()
+	var frame := Engine.get_process_frames()
+	if int(_rc_publish_parts.get("frame", -1)) != frame:
+		_rc_publish_parts = {"frame": frame}
+	_rc_publish_parts[key] = int(_rc_publish_parts.get(key, 0)) + now - started_usec
+	return now
+
+
 func _publish_regional_chunks(next: Dictionary) -> void:
 	_regional_built_since_publish = 0
 	var publish_started_usec := Time.get_ticks_usec() if _runtime_frame_timing_debug_enabled else 0
+	var part_usec := publish_started_usec
 	for chunk: Vector2i in _regional_chunk_nodes.keys():
 		if next.has(chunk):
 			_regional_retained_chunks.erase(chunk)
 		else:
 			_retain_regional_chunk(chunk)
 	_prune_regional_retained_chunks()
+	if _runtime_frame_timing_debug_enabled:
+		part_usec = _rc_publish_part("retain_prune_usec", part_usec)
 	if next == _visual_streaming_active_chunks:
 		if _runtime_frame_timing_debug_enabled:
 			_runtime_regional_publish_timing_debug.record_sample(Engine.get_process_frames(), Time.get_ticks_usec() - publish_started_usec)
@@ -6756,11 +6809,26 @@ func _publish_regional_chunks(next: Dictionary) -> void:
 	_visual_streaming_skipped_tile_count = _map_total_tile_count - _map_tile_count
 	_visual_streaming_active_chunks = next
 	_visual_streaming_active_chunk_key = _build_visual_chunk_key(next)
-	_cache_fow_overlay_regional_chunks(next)
+	if _runtime_frame_timing_debug_enabled:
+		part_usec = _rc_publish_part("counts_key_usec", part_usec)
+	if _is_fow_known_decal_mode():
+		# Kartenstücke 06.12.2026: Das Decal liest den zusammengeführten Nebel-Zwischenspeicher nicht. Zusammenführen kostete je
+		# Stückwechsel 13-65 ms; es wird erst nachgeholt, wenn ein MultiMesh-Weg die Daten liest (_ensure_fow_overlay_regional_merge).
+		_fow_overlay_regional_merge_pending = next
+		_fow_overlay_regional_merge_deferred_count += 1
+	else:
+		_fow_overlay_regional_merge_pending = {}
+		_cache_fow_overlay_regional_chunks(next)
+	if _runtime_frame_timing_debug_enabled:
+		part_usec = _rc_publish_part("fow_cache_usec", part_usec)
 	# Kartenansicht 06.12.2026 Punkt 1: Beim Zoomen/Schwenken bleibt die bisherige Nebel-Abdunklung sichtbar, bis die neue fertig ist.
 	_rebuild_fog_of_war_visuals(true)
+	if _runtime_frame_timing_debug_enabled:
+		part_usec = _rc_publish_part("fow_rebuild_start_usec", part_usec)
 	for chunk in next:
 		_regional_chunk_nodes[chunk].show()
+	if _runtime_frame_timing_debug_enabled:
+		part_usec = _rc_publish_part("show_usec", part_usec)
 	_request_viewport_redraw()
 	if _runtime_frame_timing_debug_enabled:
 		_runtime_regional_publish_timing_debug.record_sample(Engine.get_process_frames(), Time.get_ticks_usec() - publish_started_usec)
@@ -9978,6 +10046,7 @@ func _rebuild_fog_of_war_visuals(keep_previous_until_ready: bool = false) -> voi
 		_rebuild_fow_known_terrain_decal()
 		return
 	_fow_known_decal.hide()
+	_ensure_fow_overlay_regional_merge()
 	var keep: Node = null
 	if keep_previous_until_ready and _fow_root != null and _is_fog_of_war_visual_filter_active():
 		if is_instance_valid(_fow_overlay_retained_instance):
@@ -10163,6 +10232,25 @@ func _build_fow_overlay_render_cache(tiles: Array) -> Dictionary:
 		"blackout_y": blackout_y + FOW_BLACKOUT_COVER_Y_OFFSET}
 
 
+## Nebel-Zwischenspeicher der veröffentlichten Kartenstücke, der im Decal-Modus noch nicht zusammengeführt ist (leer = aktuell).
+var _fow_overlay_regional_merge_pending: Dictionary = {}
+var _fow_overlay_regional_merge_deferred_count: int = 0
+var _fow_overlay_regional_merge_catchup_count: int = 0
+
+
+## Holt das aufgeschobene Zusammenführen nach. Jeder MultiMesh-Weg, der die zusammengeführten Nebel-Daten liest, ruft das zuerst.
+func _ensure_fow_overlay_regional_merge() -> void:
+	if _fow_overlay_regional_merge_pending.is_empty():
+		return
+	var chunks: Dictionary = {}
+	for chunk: Vector2i in _fow_overlay_regional_merge_pending:
+		if _regional_fow_render_cache.has(chunk):
+			chunks[chunk] = true
+	_fow_overlay_regional_merge_pending = {}
+	_fow_overlay_regional_merge_catchup_count += 1
+	_cache_fow_overlay_regional_chunks(chunks)
+
+
 func _cache_fow_overlay_regional_chunks(chunks: Dictionary) -> void:
 	var render_tiles: Array = []
 	var ids := PackedStringArray()
@@ -10194,6 +10282,7 @@ func _cache_fow_overlay_regional_chunks(chunks: Dictionary) -> void:
 
 
 func _install_fow_overlay_render_cache(cached: Dictionary) -> void:
+	_fow_overlay_regional_merge_pending = {}
 	_fow_overlay_render_tiles = cached.tiles
 	_fow_overlay_render_tile_ids = cached.ids
 	_fow_overlay_tile_by_id = cached.tile_by_id
@@ -10205,6 +10294,7 @@ func _install_fow_overlay_render_cache(cached: Dictionary) -> void:
 func _process_pending_fow_overlay_full_rebuild() -> void:
 	if not _fow_overlay_full_rebuild_pending:
 		return
+	_ensure_fow_overlay_regional_merge()
 	var end_cursor: int = mini(_fow_overlay_pending_cursor + FOW_OVERLAY_FULL_REBUILD_BATCH_SIZE, _fow_overlay_pending_tile_ids.size())
 	while _fow_overlay_pending_cursor < end_cursor:
 		var tile_id: String = String(_fow_overlay_pending_tile_ids[_fow_overlay_pending_cursor])
@@ -10220,6 +10310,7 @@ func _process_pending_fow_overlay_full_rebuild() -> void:
 
 
 func _apply_pending_fow_snapshot_changes(previous: Dictionary, current: Dictionary) -> void:
+	_ensure_fow_overlay_regional_merge()
 	# A moving observer may publish faster than the 512-cell initial batch.
 	# Compare complete snapshots, so skipped producer revisions cannot leave an
 	# already-built slot stale. The original batch cursor is never reset here.
@@ -10271,6 +10362,7 @@ func _finalize_fow_overlay_full_rebuild() -> void:
 
 
 func _create_fow_overlay_safety_cover() -> void:
+	_ensure_fow_overlay_regional_merge()
 	if _fow_root == null or _fow_overlay_render_tile_ids.is_empty():
 		return
 	# Known terrain is already public map knowledge. An all-black temporary
@@ -10310,6 +10402,7 @@ func _can_apply_fow_overlay_delta(next_fog_state: Dictionary) -> bool:
 
 
 func _apply_fow_overlay_delta(next_fog_state: Dictionary) -> bool:
+	_ensure_fow_overlay_regional_merge()
 	var delta: Dictionary = Dictionary(next_fog_state.get("visibility_delta", {}))
 	var changed_tiles: Array = Array(delta.get("changed_tiles", []))
 	var dirty_chunks: Dictionary = {}
@@ -10335,6 +10428,7 @@ func _apply_fow_overlay_delta(next_fog_state: Dictionary) -> bool:
 
 func _clear_fow_overlay_runtime_cache(preserve_render_tiles: bool = false) -> void:
 	if not preserve_render_tiles:
+		_fow_overlay_regional_merge_pending = {}
 		_fow_overlay_render_tiles.clear()
 		_fow_overlay_render_tile_ids = PackedStringArray()
 		_fow_overlay_tile_by_id.clear()
