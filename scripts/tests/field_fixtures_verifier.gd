@@ -16,7 +16,8 @@ const POLISA_LAYOUT_SOURCE := "res://art/polisar_r09_20261114/layout_tripo_clini
 const WRECK_ID := "freighter_wreck_01"
 const DIRECT_FIXTURES := {
 	ASCHENTAL: {"sat_wreck": [1.4 * SCALE.UNITS_PER_METER, 80], "freighter_hull": [SCALE.UNITS_PER_METER, 80]},
-	WINDBRUCH: {"freibeuter": [0.88, 65], "bunker": [SCALE.UNITS_PER_METER, 75]},
+	# Bunker P1 (06.12.2026): das Kulissenmodell "bunker" ist entfernt, der Klippenbunker hat eigene Felder (bunker_klippe_verifier).
+	WINDBRUCH: {"freibeuter": [0.88, 65]},
 	RELAISGRAT: {"hagel": [SCALE.UNITS_PER_METER, 65], "donnerkeil": [SCALE.UNITS_PER_METER, 65]},
 }
 const REGIONAL_STARTS := {

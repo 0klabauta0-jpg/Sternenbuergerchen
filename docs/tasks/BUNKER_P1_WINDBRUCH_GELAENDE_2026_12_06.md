@@ -23,6 +23,7 @@ Die Karte kennt je Feld nur eine Höhe. Deshalb wird der Bunker aus dem Plateau 
   - „Deckrand“: Brocken aus dem Felsen-Kit, immer sichtbar
 - **Tripo-Modelle** (Björn, 06.12.2026: „Bunkereingang von Tripo, Tür separat, Solarzellen neu und überall ersetzen“) unter `Assets/curated/bunker_solar_tripo_20261206/` mit `kit_manifest.json` (Aufträge, Maße, Bunkereingang als `bunkereingang_portal_01` / `bunkereingang_tuerblatt_01`).
 - **Solarfeld ersetzt:** `wb_solar_array.glb` → `solarfeld_01.glb` in Windbruch, Handelsposten, Absturzstelle, `data/terrain_3d_asset_mapping.json` (`bodenstation_solaranlage_01`) und `data/visual/editor_e4_modelle.json`. Gleiche Länge 2,6 m, Tiefe 0,81 m: die gesperrten Felder bleiben.
+- **Kulisse entfernt:** Das alte Kulissenmodell `wb_bunker_entrance` (rund 9 Felder entfernt, Stufe 2) nimmt das Werkzeug heraus und gibt seine 18 Sperrfelder frei (Dirigent im Auftrag Björns, 06.12.2026: zwei Bunkertüren verwirren).
 - **Daten** `data/visual/gebaeude_innenraum.json`: ein Eintrag `bunker_klippe` mit `door_locked: true`.
 - **Code** `scripts/terrain/gebaeude_innenraum.gd`: Bei `door_locked` bleiben die Türfelder gesperrt für Weg und Sicht. Der Innenraum wird trotzdem auf Stufe und Zugang geprüft.
 
@@ -33,7 +34,6 @@ Die Karte kennt je Feld nur eine Höhe. Deshalb wird der Bunker aus dem Plateau 
 - `Ground_Mission02_128x128.json`: trägt noch zwei alte Solarfelder; die Karte wird parallel umgebaut, der Pfadtausch folgt dort
 - Andere Karten (P4)
 - Keine Änderung an `terrain_map_3d_view.gd`, dort läuft die Nebelarbeit der Einsatzkarte-Sitzung
-- Das Kulissenmodell `wb_bunker_entrance` bleibt vorerst stehen. Es steht oben auf dem Plateau rund 11 Felder entfernt; über Entfernen oder Behalten entscheidet die Bildprüfung.
 
 ## Verträge und Dokumente
 

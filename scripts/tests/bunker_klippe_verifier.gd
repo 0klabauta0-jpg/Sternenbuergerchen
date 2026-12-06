@@ -114,6 +114,15 @@ func _run() -> void:
 		return
 	var props: Array = Array(Dictionary(map_data.call("get_place_presentation")).get("props", [])).filter(func(p: Dictionary) -> bool: return String(p.get("path", "")) == MODEL)
 	_check(props.size() == 1 and String(props[0].get("bunker_site_id", "")) == "bunker_01", "genau ein Bunkerrequisit bunker_01 (%d)" % props.size())
+	# Altes Kulissenmodell entfernt (zwei Bunkertueren 9 Felder auseinander verwirren); seine 18 Felder sind frei
+	var old_set: Array = Array(Dictionary(map_data.call("get_place_presentation")).get("props", [])).filter(func(p: Dictionary) -> bool: return String(p.get("path", "")).ends_with("/wb_bunker_entrance.glb"))
+	var freed: Array = []
+	for q in range(48, 54):
+		for r in range(22, 26):
+			var t = map_data.call("get_tile_at_grid", Vector2i(q, r))
+			if t != null and int(t.height_level) == 2 and bool(t.walkable) and String(t.object_type_id).is_empty():
+				freed.append(Vector2i(q, r))
+	_check(old_set.is_empty() and freed.size() >= 18, "Kulisse wb_bunker_entrance entfernt, Felder frei (%d Requisiten, %d freie Felder)" % [old_set.size(), freed.size()])
 	var building: Dictionary = _bunker(map_data)
 	_check(not building.is_empty() and bool(Dictionary(building.entry).get("door_locked", false)), "Eintrag bunker_klippe mit door_locked gefunden")
 	if building.is_empty():

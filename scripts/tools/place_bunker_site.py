@@ -25,7 +25,12 @@ FIELD_SCALE = Path("scripts/terrain/field_asset_scale.gd")
 
 # Je Karte genau eine Stelle: Tuerfeld in der Klippe und Vorplatzfeld davor (Klippensuche im Entwurf, Abschnitt 4).
 SITES = {
-    "windbruch_outpost": {"id": "bunker_01", "door": (61, 21), "apron": (60, 22), "apron_level": 0, "deck_level": 4},
+    "windbruch_outpost": {"id": "bunker_01", "door": (61, 21), "apron": (60, 22), "apron_level": 0, "deck_level": 4,
+        # Altes Kulissenmodell (Feldausstattung, place_field_fixtures.py): zwei Bunkertueren rund 9 Felder auseinander
+        # verwirren (Dirigent, 06.12.2026). Requisit raus, seine Sperrfelder frei wie clear() der Feldausstattung.
+        # Masse in Modellmetern (Godot x/z, gemessen in Blender), Rand 0,39 wie place_body().
+        "remove_props": [{"path": "res://Assets/curated/windbruch_kit_20261114/wb_bunker_entrance.glb",
+                          "limits_m": (-1.45, 1.45, -1.15, 1.464), "margin": 0.39, "cover": 75}]},
 }
 
 
@@ -115,6 +120,30 @@ def cells(item, center, rotation_deg, wall_inset, wall_outset, scale):
     return sorted(inner), sorted(wall), door
 
 
+def remove_set_pieces(data, tiles, site, scale):
+    """Entfernt Kulissenrequisiten der Stelle und gibt genau ihre Sperrfelder frei (Pruefung: alle gesperrt, Deckung passt)."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from place_field_scale_regional_assets import grid_cells, SOLID
+    props = data["place_presentation"]["props"]
+    freed = []
+    for item in site.get("remove_props", []):
+        matches = [p for p in props if p.get("path") == item["path"]]
+        if len(matches) != 1:
+            raise ValueError("Kulissenrequisit %s nicht genau einmal (%d)" % (item["path"], len(matches)))
+        spec = matches[0]
+        x0, x1, z0, z1 = (v * scale for v in item["limits_m"])
+        cells = grid_cells(spec["center"], (x0, x1, z0, z1), math.radians(spec.get("rotation_degrees", 0)), item["margin"])
+        for g in sorted(cells):
+            t = tiles.get(g)
+            if t is None or t.get("object_type_id") != SOLID or t.get("cover_value") != item["cover"]:
+                raise ValueError("Feld %s gehoert nicht zum Kulissenrequisit: %s" % (str(g), str(t)))
+            t.pop("object_type_id", None)
+            t.update(walkable=True, blocks_los=False, object_height=0, cover_value=0)
+        props.remove(spec)
+        freed += sorted(cells)
+    return freed
+
+
 def main(map_path):
     path = Path(map_path)
     data = json.loads(path.read_bytes())
@@ -132,6 +161,7 @@ def main(map_path):
     if site["door"] not in door or not inner:
         raise ValueError("Tuerfeld %s nicht getroffen (%s)" % (str(site["door"]), str(door)))
     tiles = {(t["grid_position"]["x"], t["grid_position"]["y"]): t for t in data["tiles"]}
+    freed = remove_set_pieces(data, tiles, site, scale)
     carved = set(inner) | set(wall) | set(door)
     apron = tiles[site["apron"]]
     if apron.get("height_level", 0) != site["apron_level"] or not apron.get("walkable", True) or carved & {site["apron"]}:
@@ -168,7 +198,7 @@ def main(map_path):
     props.append({"asset": "bunker_klippe", "bunker_site_id": site["id"], "path": MODEL, "center": [center[0], center[1]],
         "rotation_degrees": rotation, "elevation": round(site["apron_level"] * step, 4), "field_metres": True})
     path.write_bytes((json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8"))
-    print("Bunker %s: innen %d, Wand %d, Tuer %s, Deckrand %d, Mitte %s, Drehung %s" % (site["id"], len(inner), len(wall), str(door), len(rim), str(center), str(rotation)))
+    print("Bunker %s: innen %d, Wand %d, Tuer %s, Deckrand %d, Mitte %s, Drehung %s, Kulisse frei %d" % (site["id"], len(inner), len(wall), str(door), len(rim), str(center), str(rotation), len(freed)))
 
 
 if __name__ == "__main__":
