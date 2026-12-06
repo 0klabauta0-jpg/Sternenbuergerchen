@@ -147,8 +147,8 @@ func _check_mission(window_size: Vector2i, deep: bool) -> void:
 	var all_button := scene.get_node_or_null(TEAM_PATH + "/FireteamMargin/FireteamVBox/FireteamHeaderRow/AllFireteamsButton") as Button
 	if all_button != null:
 		for state in ["normal", "pressed"]:
-			var all_box := all_button.get_theme_stylebox(state) as StyleBoxFlat
-			_check(all_box != null and all_box.border_color != UiTokens.AMBER, p + "Knopf „Alle\" ohne Amber-Rand (%s)" % state)
+			# Kitplatte des Knopfs: neutral, gedrueckt die Druckplatte (keine Ockerkante).
+			_check(_no_amber_edge(all_button.get_theme_stylebox(state), "knopf_normal.svg" if state == "normal" else "knopf_gedrueckt.svg"), p + "Knopf „Alle\" ohne Amber-Rand (%s)" % state)
 	var team_corners := team.get_node_or_null("SelectionCorners") as Control
 	_check(team_corners != null and team_corners.visible and (team_corners as UiSelectionCorners).corner_color == UiTokens.AMBER, p + "gewählter Trupp: amberfarbene Eckwinkel statt Vollrahmen")
 	var team_id := String(controller.call("_get_selected_fireteam_id"))

@@ -869,13 +869,16 @@ static func _layout_selected_team_controls(controller: Node, team: PanelContaine
 	var camera_focus := team.get_node_or_null(CAMERA_FOCUS_BUTTON) as Button
 	if camera_focus != null:
 		_style_icon_button(camera_focus, "ziel")
+		UiKitHud.dress_button(camera_focus, "button")
 		_place(camera_focus, Rect2(rect.position + Vector2(rect.size.x - 8 - 4 * ICON_BUTTON - 12, 8), Vector2(ICON_BUTTON, 24)))
 	var details := team.get_node("A5DetailsButton") as Button
 	_style_icon_button(details, "details")
+	UiKitHud.dress_button(details, "button")
 	_place(details, Rect2(rect.position + Vector2(rect.size.x - 8 - 2 * ICON_BUTTON - 4, 8), Vector2(ICON_BUTTON, 24)))
 	var funk_switch := team.get_node_or_null(FUNK_UI.SWITCH_NAME) as Button
 	if funk_switch != null:
 		SHELL_HUD.style_funk_switch(funk_switch)
+		UiKitHud.dress_button(funk_switch, "button")
 		_place(funk_switch, Rect2(rect.position + Vector2(rect.size.x - 8 - 3 * ICON_BUTTON - 8, 8), Vector2(ICON_BUTTON, 24)))
 	var all := controller.get_node_or_null(BASE + "FireteamPanel/FireteamMargin/FireteamVBox/FireteamHeaderRow/AllFireteamsButton") as Button
 	if all != null:
@@ -885,6 +888,7 @@ static func _layout_selected_team_controls(controller: Node, team: PanelContaine
 	_place(portraits,Rect2(rect.position+Vector2(10,36),Vector2(rect.size.x-20,metrics.portrait_height)))
 	var board:=team.get_node("A5TeamBoard") as Button
 	board.add_theme_font_size_override("font_size",font_size)
+	UiKitHud.dress_button(board, "button")
 	_place(board,Rect2(params.position+Vector2(360,inset+30),Vector2(104,28)))
 	var status:=team.get_node("A5BoardStatus") as Label
 	# Runde 2: Schrift 14 statt 13 – höchstens zwei Zeilen, damit der Text im Feld bleibt (ganzer Satz im Tooltip).
@@ -1437,6 +1441,7 @@ static func _style_plan_mode_switch(go: Button) -> void:
 	if switch.self_modulate != Color.WHITE:
 		switch.self_modulate = Color.WHITE
 	if bool(switch.get_meta("o10_switch_styled", false)):
+		UiKitHud.dress_button(switch, "toggle")
 		return
 	switch.text = "Plan"
 	STYLE.style_button(switch, UiTokens.SURFACE_1, UiTokens.LINE, Vector4(UiTokens.SPACE_8, 0, UiTokens.SPACE_4, 0))
@@ -1451,6 +1456,7 @@ static func _style_plan_mode_switch(go: Button) -> void:
 		switch.add_theme_icon_override(state, on)
 	for state in ["unchecked", "unchecked_mirrored", "unchecked_disabled", "unchecked_disabled_mirrored"]:
 		switch.add_theme_icon_override(state, off)
+	UiKitHud.dress_button(switch, "toggle")
 
 
 ## Gewählter Trupp (O5d): Karte im Rahmenstil (Tafel SURFACE_1, Rand LINE). Die amberfarbenen Eckwinkel setzt der

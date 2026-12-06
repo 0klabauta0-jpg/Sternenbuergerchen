@@ -13335,3 +13335,19 @@ Task: `docs/tasks/UI_BAUKASTEN_2026_12_06.md` (Nebenbefund Paket 2b).
 - Noch nicht im Kit: der Knopf „Plan“, die Symbolknöpfe der Truppkarte und der Knopf „Aufsitzen“. Sie haben eigene Stilwege und kämen in Teil 3b.
 
 Task: `docs/tasks/UI_BAUKASTEN_2026_12_06.md`.
+
+## UI-Baukasten Paket 3b: Plan, Symbolknöpfe der Truppkarte, Alle Trupps, Aufsitzen (06.12.2026)
+
+- `UiKitHud.dress_button` kleidet Knöpfe, deren HUD-Stil nur einmal gesetzt wird. Betroffen sind „Plan“ (Umschalter: an mit Ockerkante), die Symbolknöpfe der großen Truppkarte (Kamera, Details, Funk), „Alle Trupps“ (im Lauf von `MissionShellHud`) und „Aufsitzen“. Die Funktion merkt sich die Originale, folgt einem Neu-Stylen des Besitzers und stellt ohne Kit die Originale wieder her. Größen und Lagen bleiben gleich.
+- Prüfer:
+  - `ui_kit_hud_verifier` 14/0 (mit `UI_KIT_HUD=0` 5/9)
+  - `mission_hud_o10_verifier` grün; die Prüfung „Alle“ ohne Amber-Rand ist kitfähig gemacht
+  - grün: `befehlsleiste_tooltip` 89/0, `funk_schalter_20261128` 200/0, `paket_f_kamera_zum_trupp` 52/0, `playtest_20261110_plan_mode`, `compact_fireteam_card`, `mission_a5_dichte`, `ui_mission_r2`, `hud_architecture_20261106_style`, `reference_polish_r3…command_style_owner` (ohne Skriptfehler), `befehlsleiste_knopfreihen` 28/0
+  - Vorbestehend rot, mit und ohne Kit gleich:
+    - `compact_team_actual_boarding` 91/6
+    - `task_257_button_reachability_and_interaction` 334/19
+    - `campaign_casualty_player_boarding` endet mit Zeitüberschreitung.
+- Nebenbefund (vorbestehend): „Alle Trupps“ wird vom Controller und von `MissionShellHud` in jedem `_update_ui` abwechselnd gestylt (Mindestgröße 28×24 ↔ 40×32, neue Stilobjekte je Lauf). Das gehört zur Aktualisierungslogik.
+- Bildbeleg: `ui_kit_hud_capture_probe` (1920×1080).
+
+Task: `docs/tasks/UI_BAUKASTEN_2026_12_06.md`.

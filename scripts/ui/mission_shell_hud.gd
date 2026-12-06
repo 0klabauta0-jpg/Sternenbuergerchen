@@ -411,12 +411,15 @@ func _refresh_funk_switches() -> void:
 	if all != null:
 		var normal := all.get_theme_stylebox("normal") as StyleBoxFlat
 		var pressed_now := all.get_theme_stylebox("pressed") as StyleBoxFlat
-		if normal == null or pressed_now == null or normal.border_color != UiTokens.LINE or pressed_now.border_color != UiTokens.LINE:
+		# UI-Baukasten 3b: Die neutrale Kitplatte (UiKitHud, ohne Amber) gilt ebenfalls als Rahmenstil.
+		var kit_plate: bool = all.get_theme_stylebox("normal").has_meta(UiKitHud.META_KIT) and all.get_theme_stylebox("pressed").has_meta(UiKitHud.META_KIT)
+		if not kit_plate and (normal == null or pressed_now == null or normal.border_color != UiTokens.LINE or pressed_now.border_color != UiTokens.LINE):
 			STYLE.style_button(all, UiTokens.SURFACE_1, UiTokens.LINE, Vector4.ZERO)
 			var pressed: StyleBoxFlat = STYLE.box(UiTokens.SURFACE_3, UiTokens.LINE, 1, Vector4.ZERO)
 			all.add_theme_stylebox_override("pressed", pressed)
 			all.add_theme_stylebox_override("hover_pressed", pressed)
 			all.add_theme_stylebox_override("focus", STYLE.box(UiTokens.SURFACE_1, UiTokens.LINE, 1, Vector4.ZERO))
+		UiKitHud.dress_button(all, "button")
 	for switch_variant in switches:
 		style_funk_switch(switch_variant as Button)
 

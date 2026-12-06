@@ -20,9 +20,12 @@ const FILES: Dictionary = {
 	"button": {"normal": "knopf_normal.svg", "hover": "knopf_hover.svg", "pressed": "knopf_gedrueckt.svg", "hover_pressed": "knopf_gedrueckt.svg", "disabled": "knopf_gesperrt.svg"},
 	# Gewaehlte Haltung/Feuerart/Kachel sind Umschaltknoepfe im Zustand pressed: dort ebenfalls die Ockerkante, nicht die Druckplatte.
 	"selected": {"normal": "knopf_gewaehlt.svg", "hover": "knopf_gewaehlt.svg", "pressed": "knopf_gewaehlt.svg", "hover_pressed": "knopf_gewaehlt.svg", "disabled": "knopf_gesperrt.svg"},
+	# Umschalter (Plan): aus = Metallplatte, an = Ockerkante wie die gewaehlte Haltung.
+	"toggle": {"normal": "knopf_normal.svg", "hover": "knopf_hover.svg", "pressed": "knopf_gewaehlt.svg", "hover_pressed": "knopf_gewaehlt.svg", "disabled": "knopf_gesperrt.svg"},
 	"primary": {"normal": "knopf_haupt.svg", "hover": "knopf_haupt_hover.svg", "pressed": "knopf_haupt_gedrueckt.svg", "hover_pressed": "knopf_haupt_gedrueckt.svg", "disabled": "knopf_gesperrt.svg"},
 }
 const META_KIT: StringName = &"ui_kit_hud"
+const META_ORIG: StringName = &"ui_kit_hud_orig"
 
 ## Stufe an/aus. Aus = Bestandsstil (fuer Vorher-Bild und Pruefer); set_enabled() setzt die Stil-Caches des HUD zurueck.
 ## Umgebungsvariable UI_KIT_HUD=0 startet ohne Stufe (Ausgangswerte der Nachbarpruefer ohne zweiten Checkout).
@@ -83,6 +86,32 @@ static func restyle_button(button: Button, kind: String) -> void:
 	for state: String in BUTTON_STATES:
 		var current: StyleBox = button.get_theme_stylebox(state) if button.has_theme_stylebox_override(state) else normal
 		button.add_theme_stylebox_override(state, box_like(String(files[state]), current, BUTTON_MARGIN))
+
+
+## Knopf, dessen HUD-Stil nur einmal gesetzt wird (Symbolknoepfe, Funk, „Plan“, „Aufsitzen“): im Layoutlauf direkt nach der
+## Stilfunktion aufrufen. Merkt sich die Stile des Besitzers (auch wenn er spaeter neu stylt), setzt an die Kitplatten und
+## aus wieder die Originale. Overrides werden nur bei Aenderung gesetzt; sonst nur ein paar Vergleiche je Lauf.
+static func dress_button(button: Button, kind: String) -> void:
+	if button == null:
+		return
+	var orig: Dictionary = button.get_meta(META_ORIG, {})
+	var files: Dictionary = FILES.get(kind, FILES["button"])
+	for state: String in BUTTON_STATES:
+		var current: StyleBox = button.get_theme_stylebox(state) if button.has_theme_stylebox_override(state) else null
+		if current == null or not current.has_meta(META_KIT):
+			orig[state] = current
+		var original: StyleBox = orig.get(state, null)
+		var target: StyleBox = original
+		if enabled:
+			var source: StyleBox = original if original != null else orig.get("normal", null)
+			target = box_like(String(files[state]), source, BUTTON_MARGIN)
+		if target == current:
+			continue
+		if target == null:
+			button.remove_theme_stylebox_override(state)
+		else:
+			button.add_theme_stylebox_override(state, target)
+	button.set_meta(META_ORIG, orig)
 
 
 ## Stufe umschalten und die Stil-Caches des HUD verwerfen, damit der naechste _update_ui alles neu setzt.

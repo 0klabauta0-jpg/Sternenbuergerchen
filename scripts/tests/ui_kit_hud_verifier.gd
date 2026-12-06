@@ -1,5 +1,5 @@
 extends SceneTree
-## UI_BAUKASTEN_2026_12_06, Paket 3 (Einsatz-HUD): Truppkarten, Befehlskacheln, Haltungs-/Feuerknoepfe und das Band unten
+## UI_BAUKASTEN_2026_12_06, Paket 3a/3b (Einsatz-HUD): Truppkarten, Befehlskacheln, Haltungs-/Feuerknoepfe und das Band unten
 ## tragen die Panzerplatte (UiKitHud, Stilquelle des HUD). Gewaehlte Wahl (auch im Zustand pressed) mit Ockerkante, Hauptkachel
 ## als Ockerplatte, gewaehlte Truppkarte mit Ockerlinie. Alle sichtbaren HUD-Controls sind mit und ohne Kit gleich gross und
 ## gleich platziert. Wiederholte _update_ui-Laeufe behalten dieselben Stilobjekte (kein Neubau pro Refresh).
@@ -132,8 +132,24 @@ func _run() -> void:
 			wrong_tiles.append("%s(%s)" % [tile.name, file])
 	_check(tiles.size() >= 6 and wrong_tiles.is_empty(), "Befehlskacheln in Metall-/Ockerplatten (%d Kacheln, falsch: %s)" % [tiles.size(), wrong_tiles])
 
+	# 3b: Knoepfe mit einmaligem Stilweg (Symbolknoepfe der Truppkarte, Funk, Alle Trupps, Aufsitzen, Plan).
+	var once: Array = []
+	var wrong_once: Array = []
+	for name: String in ["A5CameraFocusButton", "A5DetailsButton", "A5FunkSwitch", "AllFireteamsButton", "A5TeamBoard"]:
+		var button := layer.find_child(name, true, false) as Button
+		if button == null or not button.is_visible_in_tree():
+			continue
+		once.append(button)
+		if _file(button.get_theme_stylebox("normal")) != "knopf_normal.svg":
+			wrong_once.append("%s(%s)" % [name, _file(button.get_theme_stylebox("normal"))])
+	_check(once.size() >= 3 and wrong_once.is_empty(), "Symbolknoepfe, Funk, Alle Trupps, Aufsitzen als Metallplatte (%d Knoepfe, falsch: %s)" % [once.size(), wrong_once])
+	var plan := layer.find_child("PlanModeSwitch", true, false) as Button
+	_check(plan != null and _file(plan.get_theme_stylebox("normal")) == "knopf_normal.svg" and _file(plan.get_theme_stylebox("pressed")) == "knopf_gewaehlt.svg", "Plan: aus Metallplatte, an Ockerkante (%s/%s)" % [_file(plan.get_theme_stylebox("normal")) if plan != null else "-", _file(plan.get_theme_stylebox("pressed")) if plan != null else "-"])
+	if plan != null:
+		once.append(plan)
+
 	# Refresh: dieselben Stilobjekte (Zwischenspeicher), kein Neubau pro _update_ui.
-	var watched: Array = params + tiles + cards
+	var watched: Array = params + tiles + cards + once
 	var before: Array = []
 	for control: Control in watched:
 		before.append(control.get_theme_stylebox("panel" if control is PanelContainer else "normal"))
@@ -144,6 +160,11 @@ func _run() -> void:
 	for index in watched.size():
 		var control: Control = watched[index]
 		if is_instance_valid(control) and control.get_theme_stylebox("panel" if control is PanelContainer else "normal") != before[index]:
+			if control.name == "AllFireteamsButton":
+				# Vorbestehend, auch ohne Kit: Controller (style_tactical_button) und MissionShellHud stylen den Knopf in jedem
+				# Lauf abwechselnd mit verschiedenen Innenabstaenden (daher auch 28x24 <-> 40x32). Das Kit folgt nur.
+				print("INFO: AllFireteamsButton wechselt sein Stilobjekt je Lauf (zwei Besitzer, auch ohne Kit)")
+				continue
 			changed.append(control.name)
 	_check(changed.is_empty(), "Drei weitere _update_ui behalten dieselben Stilobjekte (geaendert: %s)" % [changed])
 
@@ -176,6 +197,11 @@ func _run() -> void:
 			print("INFO: %s Mindestgroesse kippt schon beim Ruecksetzen ohne Kit (%s / %s), Lage gleich" % [String(path).get_file(), b[1], Array(without_again[path])[1]])
 	_check(with_kit.size() == without_kit.size() and moved.is_empty(), "Alle %d sichtbaren HUD-Controls gleich gross und gleich platziert (ohne Kit %d; abweichend: %s)" % [with_kit.size(), without_kit.size(), moved.slice(0, 4)])
 	_check(band != null and _file(band.get_theme_stylebox("panel")) == "", "Ohne Kit: Band im Bestandsstil")
+	var kit_left: Array = []
+	for button: Button in once:
+		if _file(button.get_theme_stylebox("normal")) != "":
+			kit_left.append(button.name)
+	_check(kit_left.is_empty(), "Ohne Kit: Knoepfe mit einmaligem Stilweg wieder im Bestandsstil (noch Kit: %s)" % [kit_left])
 	UiKitHud.set_enabled(controller, true)
 	controller.call("_update_ui")
 	await _frames(4)
