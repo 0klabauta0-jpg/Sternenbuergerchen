@@ -5,6 +5,7 @@ const LAYOUT = preload("res://scripts/meta/drop_light_layout_contract.gd")
 const SHIPS = preload("res://scripts/terrain/frontier_ship_visuals.gd")
 const SHELL_STYLE = preload("res://scripts/ui/shell/ui_shell_style.gd")
 const HUD_LAYOUT = preload("res://scripts/ui/mission_a5_hud_layout.gd")
+const APPROACH_PROFILE_PICKER = preload("res://scripts/ui/components/approach_profile_picker.gd")
 const PANEL_PATH := "../TacticalUI/MissionDropshipPanel"
 const FULL_PATH := "../TacticalUI/A5DropshipDetailsPopup/Contents/Scroll/A5DropshipFullPanel"
 
@@ -89,11 +90,13 @@ static func ensure(controller: Node) -> Control:
 		box.add_child(actions)
 		var direction_row := HBoxContainer.new()
 		direction_row.name = "ApproachRow"
-		var heading := Label.new()
-		heading.text = "Anflugrichtung"
-		heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		direction_row.add_child(heading)
+		# Anflugart und Haltung als kleine Zeichenknoepfe links neben der Richtungsscheibe (statt der Ueberschrift "Anflugrichtung"):
+		# gleiche Zeilenhoehe, die Karte bleibt gleich gross. Befehle wie im Detailfenster ueber den Controller.
+		var picker: Control = APPROACH_PROFILE_PICKER.new()
+		picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		picker.path_selected.connect(func(path: String): controller.call("_on_mission_dropship_card_approach_path_pressed", String(controller.get("_mission_drop_craft_id")), path))
+		picker.style_selected.connect(func(style: String): controller.call("_on_mission_dropship_card_approach_style_pressed", String(controller.get("_mission_drop_craft_id")), style))
+		direction_row.add_child(picker)
 		var dial: Control = preload("res://scripts/ui/components/approach_dial.gd").new()
 		dial.name = "ApproachDial"
 		dial.direction_selected.connect(func(direction: String): controller.call("_on_mission_dropship_card_approach_pressed", String(controller.get("_mission_drop_craft_id")), direction))
@@ -327,6 +330,12 @@ static func refresh(controller: Node, entries: Array, tactical_visible: bool) ->
 	var approach_row := card.get_node("Contents/ApproachRow") as Control
 	approach_row.visible = not landed and not airborne and not selected_card.is_empty()
 	approach_row.get_node("ApproachDial").call("set_direction", String(selected_card.get("approach_angle", "NW")))
+	var picker := approach_row.get_node_or_null("ApproachProfilePicker")
+	if picker != null and not selected_card.is_empty():
+		var lz_open: bool = bool(controller.call("_can_request_mission_dropship_card_lz", selected_card))
+		var pilot_skill: float = float(controller.call("_mission_drop_pilot_skill_for_craft", craft_id)) if controller.has_method("_mission_drop_pilot_skill_for_craft") else -1.0
+		# Wie das Detailfenster: Kartenwert, sonst der aktuelle Plan des gewaehlten Schiffs.
+		picker.call("set_state", String(selected_card.get("approach_path", controller.get("_current_approach_path"))), String(selected_card.get("approach_style", controller.get("_current_approach_style"))), pending or not lz_open, pilot_skill)
 	_style_primary_action(card, int(hud_layout.body_font_size))
 	var feedback := card.get_node("Contents/MissionDropshipCardFeedbackLabel") as Label
 	feedback.text = "" if selected_card.is_empty() else String(controller.call("_get_mission_dropship_card_feedback_text", selected_card))
@@ -368,8 +377,6 @@ static func _apply_readable_geometry(panel: VBoxContainer, rect: Rect2i, metrics
 	var occupancy := card.get_node_or_null("Contents/A5TransportOccupancy") as Label
 	if occupancy != null:
 		THEME.style_label(occupancy, false, maxi(13, font_size - 2))
-	var approach_heading := card.get_node("Contents/ApproachRow").get_child(0) as Label
-	approach_heading.add_theme_font_size_override("font_size", font_size - 1)
 	var actions := card.get_node("Contents/Actions") as HBoxContainer
 	actions.add_theme_constant_override("separation", 4)
 	for action in ["set_lz", "drop", "board", "return", "pilot"]:
