@@ -78,6 +78,7 @@ func update_actor(actor:Node,loadout:Dictionary,identity:Dictionary={})->void:
 	# Kein Teamscheiben-Zylinder in der Vorschau (von der Seite ein roter Balken unter den Fuessen).
 	for child:Node in _model.get_children():
 		if child is MeshInstance3D and (child as MeshInstance3D).mesh is CylinderMesh:child.free()
+	_harden_fallback(_model)
 	var player:=_model.find_child("UnitVisualAnimationPlayer",true,false) as AnimationPlayer
 	_model.rotation_degrees.y=0.0
 	var idle_sampled := pose_mode == "idle" and _sample_idle(player)
@@ -137,6 +138,36 @@ func update_actor(actor:Node,loadout:Dictionary,identity:Dictionary={})->void:
 	set_meta("preview_unit_id",String(actor.call("get_unit_id")))
 	set_meta("preview_uses_existing_model",bool(_model.get_meta("uses_kenney_model",false)))
 	_render_once()
+
+## Fehlerzeichen der Einsatzkarte (pinker Block, Lesbarkeits-Kapsel, Warnpfeiler) gehoeren nicht in die Vorschau.
+## Ohne ladbares Modell steht dort eine ruhige Figur-Silhouette in gedecktem Grau; der Grund bleibt als Meta lesbar.
+const FALLBACK_MARKER_PREFIXES: PackedStringArray = ["MissingAsset_", "UnitBodyReadabilityCore", "ModelErrorMarker"]
+const FALLBACK_COLOR := Color(0.30, 0.34, 0.38)
+
+func _harden_fallback(model: Node3D) -> void:
+	var has_body := bool(model.get_meta("uses_kenney_model", false))
+	for child: Node in model.get_children():
+		for prefix: String in FALLBACK_MARKER_PREFIXES:
+			if String(child.name).begins_with(prefix):
+				model.remove_child(child)
+				child.free()
+				break
+	set_meta("preview_fallback", not has_body)
+	if has_body:
+		return
+	push_warning("Figurenvorschau ohne Modell: %s" % String(model.get_meta("unit_model_error_reason", "kein ladbares Modell")))
+	var silhouette := MeshInstance3D.new()
+	silhouette.name = "PreviewFallbackSilhouette"
+	var capsule := CapsuleMesh.new()
+	capsule.radius = 0.22
+	capsule.height = 1.8
+	silhouette.mesh = capsule
+	silhouette.position.y = 0.9
+	var material := StandardMaterial3D.new()
+	material.albedo_color = FALLBACK_COLOR
+	material.roughness = 0.9
+	silhouette.material_override = material
+	model.add_child(silhouette)
 
 func _sample_idle(player: AnimationPlayer) -> bool:
 	if player == null or not player.has_animation("idle"):
