@@ -3,8 +3,7 @@
 ## Zweck
 TASK_233 stellt einen stabilen Portrait-Katalog fuer das Start-Roster bereit.
 Seit dem Portraetpass 05.11.2026 zeigen die bestehenden 42 IDs ein gemeinsames
-illustriertes Frontier-Ensemble. Alte Originaldateien bleiben unter
-`res://Assets/Char/` erhalten. Produktive Bildreferenzen sind ausschliesslich
+illustriertes Frontier-Ensemble. Produktive Bildreferenzen sind ausschliesslich
 projektlokale `res://`-Pfade; UI-Skripte skalieren in feste Zielrechtecke.
 
 ## Aktive Atlasquellen, 05.11.2026
@@ -19,27 +18,11 @@ projektlokale `res://`-Pfade; UI-Skripte skalieren in feste Zielrechtecke.
 - Standardkatalog pro Prozess gecacht, Rueckgaben tief kopiert. Customkataloge
   lesen frisch; `clear_cache_for_tests()` setzt nur den abgeleiteten Cache zurueck.
 
-## Erhaltener Legacy-Scan
-- Quelle: `res://Assets/Char/`
-- PNG-Dateien gesamt: 99
-- Runtime-Katalog fuer Start-Roster: 42 Kandidaten
-- Mindestbedarf Start-Roster: 20 bis 30 NPCs
-- Lokale absolute Pfade: keine
-
-## Aufloesungen der erhaltenen Legacyquellen
-| Aufloesung | Anzahl |
-|---|---:|
-| 1024x1024 | 9 |
-| 1122x1402 | 7 |
-| 1184x864 | 67 |
-| 1200x896 | 1 |
-| 1254x1254 | 7 |
-| 1920x1920 | 8 |
-
-## Groessen-Diagnose der erhaltenen Legacyquellen
-- 8 Dateien sind groesser als 4 MB und/oder 1920x1920.
-- Der vorherige Katalog markierte grosse Quellen und die 12.-Mai-Portraits mit `large_source_png_use_scaled_texture_rect`. Der aktive Atlaspass weist auf gemeinsam genutzte Originalboegen mit `shared_source_atlas_exact_quadrant_use_scaled_texture_rect` hin.
-- Roster-Karten duerfen die Originalgroesse nicht als Layoutgroesse verwenden.
+## Porträts aus einem Guss, 06.12.2026
+- Neue Bögen `crew_m`, `crew_n`, `crew_o` unter `res://Assets/curated/portraits/frontier_20261206/` mit 12 IDs `char_portrait_049`–`060`. Sie sind im Stil von `crew_a` gemalt, Uniform und Hintergrund variieren nach Rolle.
+- Anja Voss trägt jetzt `049`, Tomas Ibarra `050`. Beide sind keine Rekrutierungskandidaten. Rekruten bevorzugen `051`–`060`.
+- Entfernt sind der Altbestand `res://Assets/Char/` (99 PNG), die gezeichnete Revision `crew_l_drawn_20261111.png` (IDs `045`–`048`) und alle `legacy_paths`. `resolve_legacy_path` gibt unbekannte Pfade unverändert zurück; alte Spielstände werden nach Projektregel verworfen.
+- Stilregeln, Herkunft und Verifier: `docs/tasks/PORTRAETS_EINHEITLICH_2026_12_06.md`, `art/portraits_20261206/manifest.json`, `scripts/tests/portrait_unified_style_verifier.gd`.
 
 ## UI-Vertrag
 | Nutzung | Zielgroesse | Verhalten |

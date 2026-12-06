@@ -8,8 +8,8 @@ const FRIENDLY_ROSTER: Array = [
 	{
 		"unit_id": "unit_alpha",
 		"display_name": "Anja Voss",
-		"portrait_id": "char_portrait_004",
-		"portrait_path": "res://Assets/curated/portraits/frontier_20261105/portraits/char_portrait_004.tres",
+		"portrait_id": "char_portrait_049",
+		"portrait_path": "res://Assets/curated/portraits/frontier_20261206/portraits/char_portrait_049.tres",
 		"callsign": "ROOK",
 		"role_name": "Field Captain",
 		"specialty_text": "Small-unit command and breach timing",
@@ -28,7 +28,8 @@ const FRIENDLY_ROSTER: Array = [
 	{
 		"unit_id": "unit_bravo",
 		"display_name": "Milo Saren",
-		"portrait_path": "res://Assets/Char/Use AI Image Apr 5, 2026, 22_30_03.png",
+		"portrait_id": "char_portrait_051",
+		"portrait_path": "res://Assets/curated/portraits/frontier_20261206/portraits/char_portrait_051.tres",
 		"callsign": "PATCH",
 		"role_name": "Combat Medic",
 		"specialty_text": "Trauma stabilization under fire",
@@ -49,7 +50,8 @@ const FRIENDLY_ROSTER: Array = [
 	{
 		"unit_id": "unit_charlie",
 		"display_name": "Leona Rhee",
-		"portrait_path": "res://Assets/Char/Use AI Image Apr 5, 2026, 22_31_30.png",
+		"portrait_id": "char_portrait_054",
+		"portrait_path": "res://Assets/curated/portraits/frontier_20261206/portraits/char_portrait_054.tres",
 		"callsign": "QUILL",
 		"role_name": "Recon Scout",
 		"specialty_text": "Route scouting and silent overwatch",
@@ -68,7 +70,8 @@ const FRIENDLY_ROSTER: Array = [
 	{
 		"unit_id": "unit_delta",
 		"display_name": "Darius Holt",
-		"portrait_path": "res://Assets/Char/Use AI Image Apr 6, 2026, 00_19_16.png",
+		"portrait_id": "char_portrait_055",
+		"portrait_path": "res://Assets/curated/portraits/frontier_20261206/portraits/char_portrait_055.tres",
 		"callsign": "RAM",
 		"role_name": "Breacher",
 		"specialty_text": "Close-entry shock actions",
@@ -87,7 +90,8 @@ const FRIENDLY_ROSTER: Array = [
 	{
 		"unit_id": "unit_echo",
 		"display_name": "Talia Mercer",
-		"portrait_path": "res://Assets/Char/Use AI Image Apr 5, 2026, 22_34_25.png",
+		"portrait_id": "char_portrait_059",
+		"portrait_path": "res://Assets/curated/portraits/frontier_20261206/portraits/char_portrait_059.tres",
 		"callsign": "VOX",
 		"role_name": "Comms Specialist",
 		"specialty_text": "Encrypted relay and threat calls",
@@ -106,7 +110,8 @@ const FRIENDLY_ROSTER: Array = [
 	{
 		"unit_id": "unit_foxtrot",
 		"display_name": "Kenzo Vale",
-		"portrait_path": "res://Assets/Char/Use AI Image Apr 5, 2026, 22_37_07.png",
+		"portrait_id": "char_portrait_053",
+		"portrait_path": "res://Assets/curated/portraits/frontier_20261206/portraits/char_portrait_053.tres",
 		"callsign": "NEEDLE",
 		"role_name": "Marksman",
 		"specialty_text": "Precision picks and lane denial",
@@ -125,7 +130,8 @@ const FRIENDLY_ROSTER: Array = [
 	{
 		"unit_id": "unit_golf",
 		"display_name": "Sabine Orlov",
-		"portrait_path": "res://Assets/Char/Use AI Image Apr 5, 2026, 22_41_47.png",
+		"portrait_id": "char_portrait_009",
+		"portrait_path": "res://Assets/curated/portraits/frontier_20261105/portraits/char_portrait_009.tres",
 		"callsign": "TORCH",
 		"role_name": "Combat Engineer",
 		"specialty_text": "Field repair and breach routing",
@@ -144,7 +150,8 @@ const FRIENDLY_ROSTER: Array = [
 	{
 		"unit_id": "unit_hotel",
 		"display_name": "Idris Kane",
-		"portrait_path": "res://Assets/Char/Use AI Image Apr 5, 2026, 22_42_41.png",
+		"portrait_id": "char_portrait_010",
+		"portrait_path": "res://Assets/curated/portraits/frontier_20261105/portraits/char_portrait_010.tres",
 		"callsign": "MASTIFF",
 		"role_name": "Heavy Gunner",
 		"specialty_text": "Suppression and anchor fire",
@@ -163,7 +170,8 @@ const FRIENDLY_ROSTER: Array = [
 	{
 		"unit_id": "unit_india",
 		"display_name": "Nika Sol",
-		"portrait_path": "res://Assets/Char/Use AI Image Apr 5, 2026, 22_43_50.png",
+		"portrait_id": "char_portrait_011",
+		"portrait_path": "res://Assets/curated/portraits/frontier_20261105/portraits/char_portrait_011.tres",
 		"callsign": "GLINT",
 		"role_name": "Drone Handler",
 		"specialty_text": "Remote scout and micro-surveillance",
@@ -182,7 +190,8 @@ const FRIENDLY_ROSTER: Array = [
 	{
 		"unit_id": "unit_juliet",
 		"display_name": "Pavel Dorn",
-		"portrait_path": "res://Assets/Char/Use AI Image Apr 5, 2026, 22_46_53.png",
+		"portrait_id": "char_portrait_012",
+		"portrait_path": "res://Assets/curated/portraits/frontier_20261105/portraits/char_portrait_012.tres",
 		"callsign": "LATCH",
 		"role_name": "Quartermaster",
 		"specialty_text": "Supply timing and fallback kits",
@@ -201,7 +210,8 @@ const FRIENDLY_ROSTER: Array = [
 	{
 		"unit_id": "unit_kilo",
 		"display_name": "Yasmin Arendt",
-		"portrait_path": "res://Assets/Char/Use AI Image Apr 5, 2026, 22_49_28.png",
+		"portrait_id": "char_portrait_013",
+		"portrait_path": "res://Assets/curated/portraits/frontier_20261105/portraits/char_portrait_013.tres",
 		"callsign": "CIPHER",
 		"role_name": "Signals Analyst",
 		"specialty_text": "Intercept triage and pattern reading",
@@ -220,7 +230,8 @@ const FRIENDLY_ROSTER: Array = [
 	{
 		"unit_id": "unit_lima",
 		"display_name": "Tomas Ibarra",
-		"portrait_path": "res://Assets/Char/Use AI Image Apr 5, 2026, 22_54_19.png",
+		"portrait_id": "char_portrait_050",
+		"portrait_path": "res://Assets/curated/portraits/frontier_20261206/portraits/char_portrait_050.tres",
 		"callsign": "WAKE",
 		"role_name": "Rover Pilot",
 		"specialty_text": "Extraction timing and route collapse",

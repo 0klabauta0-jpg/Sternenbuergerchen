@@ -1,0 +1,187 @@
+{
+  "schema_version": 1,
+  "package_id": "portrait_frontier_20261206",
+  "task": "res://docs/tasks/PORTRAETS_EINHEITLICH_2026_12_06.md",
+  "raster_processing": "none_original_pngs_copied_byte_identically",
+  "quadrant_order": [
+    "upper_left",
+    "upper_right",
+    "lower_left",
+    "lower_right"
+  ],
+  "sheets": [
+    {
+      "sheet": "m",
+      "path": "res://Assets/curated/portraits/frontier_20261206/sheets/crew_m.png",
+      "sha256": "7e6c8e1a0e68a570b3d730e2057123b3ef26aa5b81fdcd048441003747fd4668",
+      "bytes": 2432882,
+      "width": 1254,
+      "height": 1254,
+      "prompt_path": "res://art/portraits_20261206/atlas_m_prompt.txt",
+      "prompt_sha256": "5a93a3f7d2567e6506a37cda8da5316ed06b5dde14fdef2943b5c4e609446439",
+      "tool": "codex-cli 0.174.0 built-in image_gen",
+      "generated_original": "C:\\Users\\bjoer\\.codex\\generated_images\\01a24a8c-aca9-7933-9b6f-f42fd81b3d98\\exec-0862ad0e-bed7-4c23-b471-4973d54a2e92.png",
+      "style_reference": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_a.png"
+    },
+    {
+      "sheet": "n",
+      "path": "res://Assets/curated/portraits/frontier_20261206/sheets/crew_n.png",
+      "sha256": "0ce9562a797a4d5f445b2e4b54dd61c5eaa72988a7a2da0c899138f5a2072fcf",
+      "bytes": 2402543,
+      "width": 1254,
+      "height": 1254,
+      "prompt_path": "res://art/portraits_20261206/atlas_n_prompt.txt",
+      "prompt_sha256": "453518f09436a31d150d840d241666a00c620b14718406731c9ea727c5f412b6",
+      "tool": "codex-cli 0.174.0 built-in image_gen",
+      "generated_original": "C:\\Users\\bjoer\\.codex\\generated_images\\01a24a91-3582-7243-8c20-6f8b6217dd2c\\exec-832b2fe9-397f-4475-9787-32f8fbc2eeef.png",
+      "style_reference": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_a.png"
+    },
+    {
+      "sheet": "o",
+      "path": "res://Assets/curated/portraits/frontier_20261206/sheets/crew_o.png",
+      "sha256": "5f987f030025f4c40a343319d5285c0667f856167e618c576fe8216d5eb37ec7",
+      "bytes": 2644922,
+      "width": 1254,
+      "height": 1254,
+      "prompt_path": "res://art/portraits_20261206/atlas_o_prompt.txt",
+      "prompt_sha256": "baa21685b849ac3a7b5330a50e9107183dd39c093fdb2d4ceaa08ed75eb06499",
+      "tool": "codex-cli 0.174.0 built-in image_gen",
+      "generated_original": "C:\\Users\\bjoer\\.codex\\generated_images\\01a24a91-3528-7eb0-9c40-cb2d50f31fd9\\exec-ab8cbca3-8694-43ad-83fd-748e993adb5f.png",
+      "style_reference": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_a.png"
+    }
+  ],
+  "faces": [
+    {
+      "id": "char_portrait_049",
+      "sheet": "m",
+      "quadrant": "upper_left",
+      "presentation_group": "female",
+      "tags": [
+        "leader"
+      ],
+      "candidate": false,
+      "note": "Anja Voss: kupferrot, Sommersprossen, Truppführer-Winkel, Petrol"
+    },
+    {
+      "id": "char_portrait_050",
+      "sheet": "m",
+      "quadrant": "upper_right",
+      "presentation_group": "male",
+      "tags": [
+        "pilot"
+      ],
+      "candidate": false,
+      "note": "Tomas Ibarra: hager, blond, Headset, Fliegerjacke, Hangar"
+    },
+    {
+      "id": "char_portrait_051",
+      "sheet": "m",
+      "quadrant": "lower_left",
+      "presentation_group": "male",
+      "tags": [
+        "medic"
+      ],
+      "candidate": true,
+      "note": "Sanitäter, weiße Schulter, rostroter Kragenstreifen, Blaugrau"
+    },
+    {
+      "id": "char_portrait_052",
+      "sheet": "m",
+      "quadrant": "lower_right",
+      "presentation_group": "female",
+      "tags": [
+        "engineer"
+      ],
+      "candidate": true,
+      "note": "Technikerin, graue Kurzhaare, Graphitweste, Rostsand"
+    },
+    {
+      "id": "char_portrait_053",
+      "sheet": "n",
+      "quadrant": "upper_left",
+      "presentation_group": "male",
+      "tags": [
+        "shooter"
+      ],
+      "candidate": true,
+      "note": "Schütze, Bürstenschnitt, Petrol-Schulterband, Petrol"
+    },
+    {
+      "id": "char_portrait_054",
+      "sheet": "n",
+      "quadrant": "upper_right",
+      "presentation_group": "female",
+      "tags": [
+        "scout_sniper"
+      ],
+      "candidate": true,
+      "note": "Späherin, blonder Zopf, Olivhaube, Graugrün"
+    },
+    {
+      "id": "char_portrait_055",
+      "sheet": "n",
+      "quadrant": "lower_left",
+      "presentation_group": "male",
+      "tags": [
+        "heavy_support"
+      ],
+      "candidate": true,
+      "note": "Schwerer Schütze, Glatze, Graphitkragen, Rostsand"
+    },
+    {
+      "id": "char_portrait_056",
+      "sheet": "n",
+      "quadrant": "lower_right",
+      "presentation_group": "female",
+      "tags": [
+        "pilot"
+      ],
+      "candidate": true,
+      "note": "Pilotin, Pferdeschwanz, Headset, Fliegerjacke, Hangar"
+    },
+    {
+      "id": "char_portrait_057",
+      "sheet": "o",
+      "quadrant": "upper_left",
+      "presentation_group": "female",
+      "tags": [
+        "medic"
+      ],
+      "candidate": true,
+      "note": "Sanitäterin, grauer Bob, Brille, Blaugrau"
+    },
+    {
+      "id": "char_portrait_058",
+      "sheet": "o",
+      "quadrant": "upper_right",
+      "presentation_group": "male",
+      "tags": [
+        "engineer"
+      ],
+      "candidate": true,
+      "note": "Techniker, Schnauzbart, Graphitweste, Petrol"
+    },
+    {
+      "id": "char_portrait_059",
+      "sheet": "o",
+      "quadrant": "lower_left",
+      "presentation_group": "female",
+      "tags": [
+        "shooter"
+      ],
+      "candidate": true,
+      "note": "Schützin, Twists, Zahnlücke, Rostsand"
+    },
+    {
+      "id": "char_portrait_060",
+      "sheet": "o",
+      "quadrant": "lower_right",
+      "presentation_group": "male",
+      "tags": [
+        "scout_sniper"
+      ],
+      "candidate": true,
+      "note": "Späher, langes Haar, Olivhaube, Graugrün"
+    }
+  ]
+}

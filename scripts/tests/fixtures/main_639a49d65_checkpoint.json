@@ -413,7 +413,7 @@
 			"fireteam_id": "",
 			"homeworld": "Dustfall",
 			"loadout_summary": "Vehicle rig, machine pistol, emergency tow kit",
-			"portrait_path": "res://Assets/Char/Use AI Image Apr 5, 2026, 22_54_19.png",
+			"portrait_path": "res://Assets/curated/portraits/frontier_20261206/portraits/char_portrait_050.tres",
 			"role_id": "atv_recon_scout",
 			"role_name": "Dropship Pilot",
 			"roster_role_category": "pilot",

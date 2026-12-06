@@ -35,7 +35,7 @@ func run() -> void:
 	check(IDENTITY.resolve({}).is_empty(), "missing identity has no guessed appearance")
 	check(IDENTITY.material_for("char_portrait_004") == IDENTITY.material_for("char_portrait_004"), "material shared without per-frame recreation")
 	var catalog: Dictionary = PORTRAITS.load_catalog()
-	check(catalog.entries.size() == 46, "all active portrait identities reviewed")
+	check(catalog.entries.size() == 54, "all active portrait identities reviewed")
 	var material_ids: Dictionary = {}
 	for entry: Dictionary in catalog.entries:
 		var id := String(entry.id)
@@ -46,7 +46,7 @@ func run() -> void:
 		var material: ShaderMaterial = IDENTITY.material_for(id)
 		check(material != null and material == IDENTITY.material_for(id), "shared immutable material for " + id)
 		material_ids[material.get_instance_id()] = true
-	check(material_ids.size() == 46, "independent appearance material parameters cannot bleed into another person")
+	check(material_ids.size() == 54, "independent appearance material parameters cannot bleed into another person")
 	check(IDENTITY.material_for("char_portrait_004").get_shader_parameter("skin_color") != IDENTITY.material_for("char_portrait_027").get_shader_parameter("skin_color"), "dark and light source portrait colors remain distinct")
 	check(IDENTITY.material_for("char_portrait_004").get_shader_parameter("hair_color") != IDENTITY.material_for("char_portrait_006").get_shader_parameter("hair_color"), "dark and silver source hair remain distinct")
 	var view := VIEW.new()

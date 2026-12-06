@@ -41,9 +41,9 @@ func _run() -> void:
 		_check(_signature(roster) == String(item.signature), "Seed %s preserves every non-portrait profile field" % item.seed)
 		_check(bool(roster.valid), "Consistent generated roster remains valid")
 	var stock: Dictionary = PRESETS.get_homebase_roster()[0]
-	_check(String(stock.get("portrait_id", "")) == "char_portrait_004" and String(stock.portrait_path).ends_with("/char_portrait_004.tres"), "Stock Anja uses explicit authored woman commander portrait ID and path")
+	_check(String(stock.get("portrait_id", "")) == "char_portrait_049" and String(stock.portrait_path).ends_with("/char_portrait_049.tres"), "Stock Anja uses explicit authored red-haired commander portrait ID and path")
 	var campaign: Array = CAMPAIGN.new().call("_initial_roster")
-	_check(String(campaign[0].unit_id) == "campaign_leader" and String(campaign[0].get("portrait_id", "")) == "char_portrait_004", "New campaign receives corrected same-identity stock portrait")
+	_check(String(campaign[0].unit_id) == "campaign_leader" and String(campaign[0].get("portrait_id", "")) == "char_portrait_049", "New campaign receives corrected same-identity stock portrait")
 	var catalog_owner = CATALOG.new()
 	var generator_owner = GENERATOR.new()
 	if _check(catalog_owner.has_method("get_presentation_group") and generator_owner.has_method("get_authored_first_name_group"), "Authored presentation and synthetic name metadata are available"):

@@ -5,6 +5,9 @@ const GENERATOR = preload("res://scripts/meta/start_roster_generator.gd")
 const RELATIONSHIPS = preload("res://scripts/meta/roster_relationship_model.gd")
 const POINTS = preload("res://scripts/meta/skirmish_points_catalog.gd")
 const PRESET_IDS := ["early", "mid", "late"]
+## Rekrutenporträts im einheitlichen Stil (docs/tasks/PORTRAETS_EINHEITLICH_2026_12_06.md).
+const RECRUIT_PORTRAIT_FIRST := 51
+const RECRUIT_PORTRAIT_COUNT := 10
 const GROUND_MAPS = preload("res://scripts/mission/productive_ground_maps.gd")
 ## Karten fuer "Gefecht": nur spielbare Hex-Karten (Auswahlliste der Spielkarten) mit eigenem Einsatz.
 ## Absturzstelle und Handelsposten auf Bjoerns Wunsch (28.11.) trotz Einsatz ohne Gegner dabei; Polisa und Test-/Uebungskarten nicht.
@@ -90,7 +93,10 @@ func build_points_person(person: Dictionary, unit_id: String, used_portraits: Di
 	var catalog: Dictionary = portraits.load_catalog()
 	var preferred: Dictionary = catalog.entries_by_id.get(String(unit.portrait_id), {})
 	var group: String = GENERATOR.get_authored_first_name_group(String(unit.display_name).get_slice(" ", 0))
-	for number in range(45, 49):
+	# Neue Rekrutenporträts 051-060 (Bögen crew_n/crew_o, 06.12.2026) zuerst, Startpunkt je Person gestreut.
+	var offset: int = unit_id.hash() & 0x7fffffff
+	for step in range(RECRUIT_PORTRAIT_COUNT):
+		var number: int = RECRUIT_PORTRAIT_FIRST + (offset + step) % RECRUIT_PORTRAIT_COUNT
 		var candidate: Dictionary = catalog.entries_by_id.get("char_portrait_%03d" % number, {})
 		if not candidate.is_empty() and candidate.presentation_group == group and not used_portraits.has(candidate.id):
 			preferred = candidate

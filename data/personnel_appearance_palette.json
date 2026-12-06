@@ -675,14 +675,14 @@
         ]
       }
     },
-    "char_portrait_045": {
-      "skin": "#c68a52",
-      "hair": "#442c1d",
-      "cloth": "#53533a",
-      "plate": "#c5af86",
+    "char_portrait_049": {
+      "skin": "#e0a882",
+      "hair": "#b8401e",
+      "cloth": "#2e494a",
+      "plate": "#d6c7a6",
       "reference": {
-        "path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_l_drawn_20261111.png",
-        "sha256": "28fd56efd17fa7a197b4245f205cc99c2eb1eb64feeaf77047e6d4fa716f5cc5",
+        "path": "res://Assets/curated/portraits/frontier_20261206/sheets/crew_m.png",
+        "sha256": "7e6c8e1a0e68a570b3d730e2057123b3ef26aa5b81fdcd048441003747fd4668",
         "region": [
           0,
           0,
@@ -691,14 +691,14 @@
         ]
       }
     },
-    "char_portrait_046": {
-      "skin": "#8b5636",
-      "hair": "#827c70",
-      "cloth": "#324a4b",
-      "plate": "#476265",
+    "char_portrait_050": {
+      "skin": "#d9a07a",
+      "hair": "#b79457",
+      "cloth": "#4c5a58",
+      "plate": "#d1c4a6",
       "reference": {
-        "path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_l_drawn_20261111.png",
-        "sha256": "28fd56efd17fa7a197b4245f205cc99c2eb1eb64feeaf77047e6d4fa716f5cc5",
+        "path": "res://Assets/curated/portraits/frontier_20261206/sheets/crew_m.png",
+        "sha256": "7e6c8e1a0e68a570b3d730e2057123b3ef26aa5b81fdcd048441003747fd4668",
         "region": [
           627,
           0,
@@ -707,14 +707,14 @@
         ]
       }
     },
-    "char_portrait_047": {
-      "skin": "#c18b58",
-      "hair": "#2b2722",
-      "cloth": "#313e46",
-      "plate": "#59727b",
+    "char_portrait_051": {
+      "skin": "#9b6440",
+      "hair": "#1c1612",
+      "cloth": "#2e494a",
+      "plate": "#d6c7a6",
       "reference": {
-        "path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_l_drawn_20261111.png",
-        "sha256": "28fd56efd17fa7a197b4245f205cc99c2eb1eb64feeaf77047e6d4fa716f5cc5",
+        "path": "res://Assets/curated/portraits/frontier_20261206/sheets/crew_m.png",
+        "sha256": "7e6c8e1a0e68a570b3d730e2057123b3ef26aa5b81fdcd048441003747fd4668",
         "region": [
           0,
           627,
@@ -723,14 +723,142 @@
         ]
       }
     },
-    "char_portrait_048": {
-      "skin": "#bd8656",
-      "hair": "#b6a48b",
-      "cloth": "#193a36",
-      "plate": "#bda984",
+    "char_portrait_052": {
+      "skin": "#a8704c",
+      "hair": "#8e8a84",
+      "cloth": "#34332f",
+      "plate": "#d1c4a6",
       "reference": {
-        "path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_l_drawn_20261111.png",
-        "sha256": "28fd56efd17fa7a197b4245f205cc99c2eb1eb64feeaf77047e6d4fa716f5cc5",
+        "path": "res://Assets/curated/portraits/frontier_20261206/sheets/crew_m.png",
+        "sha256": "7e6c8e1a0e68a570b3d730e2057123b3ef26aa5b81fdcd048441003747fd4668",
+        "region": [
+          627,
+          627,
+          627,
+          627
+        ]
+      }
+    },
+    "char_portrait_053": {
+      "skin": "#c48a63",
+      "hair": "#1a1715",
+      "cloth": "#2e494a",
+      "plate": "#d6c7a6",
+      "reference": {
+        "path": "res://Assets/curated/portraits/frontier_20261206/sheets/crew_n.png",
+        "sha256": "0ce9562a797a4d5f445b2e4b54dd61c5eaa72988a7a2da0c899138f5a2072fcf",
+        "region": [
+          0,
+          0,
+          627,
+          627
+        ]
+      }
+    },
+    "char_portrait_054": {
+      "skin": "#e0b08e",
+      "hair": "#cdb27c",
+      "cloth": "#6c6a4e",
+      "plate": "#d1c4a6",
+      "reference": {
+        "path": "res://Assets/curated/portraits/frontier_20261206/sheets/crew_n.png",
+        "sha256": "0ce9562a797a4d5f445b2e4b54dd61c5eaa72988a7a2da0c899138f5a2072fcf",
+        "region": [
+          627,
+          0,
+          627,
+          627
+        ]
+      }
+    },
+    "char_portrait_055": {
+      "skin": "#4a2c1e",
+      "hair": "#1a120e",
+      "cloth": "#3a3835",
+      "plate": "#d1c4a6",
+      "reference": {
+        "path": "res://Assets/curated/portraits/frontier_20261206/sheets/crew_n.png",
+        "sha256": "0ce9562a797a4d5f445b2e4b54dd61c5eaa72988a7a2da0c899138f5a2072fcf",
+        "region": [
+          0,
+          627,
+          627,
+          627
+        ]
+      }
+    },
+    "char_portrait_056": {
+      "skin": "#b97a55",
+      "hair": "#2e1f17",
+      "cloth": "#4c5a58",
+      "plate": "#d1c4a6",
+      "reference": {
+        "path": "res://Assets/curated/portraits/frontier_20261206/sheets/crew_n.png",
+        "sha256": "0ce9562a797a4d5f445b2e4b54dd61c5eaa72988a7a2da0c899138f5a2072fcf",
+        "region": [
+          627,
+          627,
+          627,
+          627
+        ]
+      }
+    },
+    "char_portrait_057": {
+      "skin": "#d9a586",
+      "hair": "#9c958c",
+      "cloth": "#2e494a",
+      "plate": "#d6c7a6",
+      "reference": {
+        "path": "res://Assets/curated/portraits/frontier_20261206/sheets/crew_o.png",
+        "sha256": "5f987f030025f4c40a343319d5285c0667f856167e618c576fe8216d5eb37ec7",
+        "region": [
+          0,
+          0,
+          627,
+          627
+        ]
+      }
+    },
+    "char_portrait_058": {
+      "skin": "#a86a45",
+      "hair": "#8d8780",
+      "cloth": "#34332f",
+      "plate": "#d1c4a6",
+      "reference": {
+        "path": "res://Assets/curated/portraits/frontier_20261206/sheets/crew_o.png",
+        "sha256": "5f987f030025f4c40a343319d5285c0667f856167e618c576fe8216d5eb37ec7",
+        "region": [
+          627,
+          0,
+          627,
+          627
+        ]
+      }
+    },
+    "char_portrait_059": {
+      "skin": "#4e2e1f",
+      "hair": "#1a120e",
+      "cloth": "#2e494a",
+      "plate": "#d6c7a6",
+      "reference": {
+        "path": "res://Assets/curated/portraits/frontier_20261206/sheets/crew_o.png",
+        "sha256": "5f987f030025f4c40a343319d5285c0667f856167e618c576fe8216d5eb37ec7",
+        "region": [
+          0,
+          627,
+          627,
+          627
+        ]
+      }
+    },
+    "char_portrait_060": {
+      "skin": "#9c6440",
+      "hair": "#14110f",
+      "cloth": "#6c6a4e",
+      "plate": "#d1c4a6",
+      "reference": {
+        "path": "res://Assets/curated/portraits/frontier_20261206/sheets/crew_o.png",
+        "sha256": "5f987f030025f4c40a343319d5285c0667f856167e618c576fe8216d5eb37ec7",
         "region": [
           627,
           627,

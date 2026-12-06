@@ -3,14 +3,14 @@
   "catalog_id": "portrait_identity_catalog_v1",
   "source_root": "res://Assets/curated/portraits/frontier_20261105/",
   "source_inventory": {
-    "scanned_png_count": 12,
+    "scanned_png_count": 14,
     "dimension_distribution": {
-      "1254x1254": 12
+      "1254x1254": 14
     },
     "large_png_count": 0,
     "max_bytes": 2572870,
-    "atlas_region_count": 48,
-    "assigned_identity_count": 46,
+    "atlas_region_count": 56,
+    "assigned_identity_count": 54,
     "reserve_region_count": 2
   },
   "minimum_start_roster_candidates": 30,
@@ -49,9 +49,7 @@
       "diagnostics": [
         "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
       ],
-      "legacy_paths": [
-        "res://Assets/Char/Düsterer kybernetischer Arzt im Porträt.png"
-      ],
+      "legacy_paths": [],
       "sheet_path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_a.png",
       "sheet_sha256": "962f56cbba609e2520a07493f21b4d7c9d3f52fb15593baf535d23dedb66ed2e",
       "region": [
@@ -83,9 +81,7 @@
       "diagnostics": [
         "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
       ],
-      "legacy_paths": [
-        "res://Assets/Char/Futuristischer Medizin-Soldat im Pixel-Stil.png"
-      ],
+      "legacy_paths": [],
       "sheet_path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_a.png",
       "sheet_sha256": "962f56cbba609e2520a07493f21b4d7c9d3f52fb15593baf535d23dedb66ed2e",
       "region": [
@@ -117,9 +113,7 @@
       "diagnostics": [
         "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
       ],
-      "legacy_paths": [
-        "res://Assets/Char/Use AI Image Apr 5, 2026, 22_22_42.png"
-      ],
+      "legacy_paths": [],
       "sheet_path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_a.png",
       "sheet_sha256": "962f56cbba609e2520a07493f21b4d7c9d3f52fb15593baf535d23dedb66ed2e",
       "region": [
@@ -151,9 +145,7 @@
       "diagnostics": [
         "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
       ],
-      "legacy_paths": [
-        "res://Assets/Char/Use AI Image Apr 5, 2026, 22_30_03.png"
-      ],
+      "legacy_paths": [],
       "sheet_path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_a.png",
       "sheet_sha256": "962f56cbba609e2520a07493f21b4d7c9d3f52fb15593baf535d23dedb66ed2e",
       "region": [
@@ -185,9 +177,7 @@
       "diagnostics": [
         "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
       ],
-      "legacy_paths": [
-        "res://Assets/Char/Use AI Image Apr 5, 2026, 22_31_30.png"
-      ],
+      "legacy_paths": [],
       "sheet_path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_b.png",
       "sheet_sha256": "f42eb6ba4069f0c683d2f175c2aa0450b98cd9adc4f70124dcf6f9616ff8d8cc",
       "region": [
@@ -219,9 +209,7 @@
       "diagnostics": [
         "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
       ],
-      "legacy_paths": [
-        "res://Assets/Char/Use AI Image Apr 5, 2026, 23_41_44.png"
-      ],
+      "legacy_paths": [],
       "sheet_path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_b.png",
       "sheet_sha256": "f42eb6ba4069f0c683d2f175c2aa0450b98cd9adc4f70124dcf6f9616ff8d8cc",
       "region": [
@@ -253,9 +241,7 @@
       "diagnostics": [
         "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
       ],
-      "legacy_paths": [
-        "res://Assets/Char/Use AI Image Apr 5, 2026, 22_34_25.png"
-      ],
+      "legacy_paths": [],
       "sheet_path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_b.png",
       "sheet_sha256": "f42eb6ba4069f0c683d2f175c2aa0450b98cd9adc4f70124dcf6f9616ff8d8cc",
       "region": [
@@ -287,9 +273,7 @@
       "diagnostics": [
         "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
       ],
-      "legacy_paths": [
-        "res://Assets/Char/Use AI Image Apr 5, 2026, 22_37_07.png"
-      ],
+      "legacy_paths": [],
       "sheet_path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_b.png",
       "sheet_sha256": "f42eb6ba4069f0c683d2f175c2aa0450b98cd9adc4f70124dcf6f9616ff8d8cc",
       "region": [
@@ -322,9 +306,7 @@
       "diagnostics": [
         "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
       ],
-      "legacy_paths": [
-        "res://Assets/Char/Use AI Image Apr 5, 2026, 22_41_47.png"
-      ],
+      "legacy_paths": [],
       "sheet_path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_c.png",
       "sheet_sha256": "25b8bef849c6d1e5d5bf84902723de77302b1747ef2a4ebbde97b9ae6602200e",
       "region": [
@@ -356,9 +338,7 @@
       "diagnostics": [
         "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
       ],
-      "legacy_paths": [
-        "res://Assets/Char/Use AI Image Apr 5, 2026, 22_42_41.png"
-      ],
+      "legacy_paths": [],
       "sheet_path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_c.png",
       "sheet_sha256": "25b8bef849c6d1e5d5bf84902723de77302b1747ef2a4ebbde97b9ae6602200e",
       "region": [
@@ -390,9 +370,7 @@
       "diagnostics": [
         "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
       ],
-      "legacy_paths": [
-        "res://Assets/Char/Use AI Image Apr 5, 2026, 22_43_50.png"
-      ],
+      "legacy_paths": [],
       "sheet_path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_c.png",
       "sheet_sha256": "25b8bef849c6d1e5d5bf84902723de77302b1747ef2a4ebbde97b9ae6602200e",
       "region": [
@@ -424,9 +402,7 @@
       "diagnostics": [
         "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
       ],
-      "legacy_paths": [
-        "res://Assets/Char/Use AI Image Apr 5, 2026, 22_46_53.png"
-      ],
+      "legacy_paths": [],
       "sheet_path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_c.png",
       "sheet_sha256": "25b8bef849c6d1e5d5bf84902723de77302b1747ef2a4ebbde97b9ae6602200e",
       "region": [
@@ -458,9 +434,7 @@
       "diagnostics": [
         "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
       ],
-      "legacy_paths": [
-        "res://Assets/Char/Use AI Image Apr 5, 2026, 22_49_28.png"
-      ],
+      "legacy_paths": [],
       "sheet_path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_d.png",
       "sheet_sha256": "40e55b5c332dc1e18f50f355a224af20ae527c56eaed653667643df0560be9ef",
       "region": [
@@ -492,9 +466,7 @@
       "diagnostics": [
         "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
       ],
-      "legacy_paths": [
-        "res://Assets/Char/Use AI Image Apr 5, 2026, 22_54_19.png"
-      ],
+      "legacy_paths": [],
       "sheet_path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_d.png",
       "sheet_sha256": "40e55b5c332dc1e18f50f355a224af20ae527c56eaed653667643df0560be9ef",
       "region": [
@@ -526,9 +498,7 @@
       "diagnostics": [
         "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
       ],
-      "legacy_paths": [
-        "res://Assets/Char/Use AI Image Apr 5, 2026, 23_15_16.png"
-      ],
+      "legacy_paths": [],
       "sheet_path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_d.png",
       "sheet_sha256": "40e55b5c332dc1e18f50f355a224af20ae527c56eaed653667643df0560be9ef",
       "region": [
@@ -560,9 +530,7 @@
       "diagnostics": [
         "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
       ],
-      "legacy_paths": [
-        "res://Assets/Char/Use AI Image Apr 5, 2026, 23_24_54.png"
-      ],
+      "legacy_paths": [],
       "sheet_path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_d.png",
       "sheet_sha256": "40e55b5c332dc1e18f50f355a224af20ae527c56eaed653667643df0560be9ef",
       "region": [
@@ -594,9 +562,7 @@
       "diagnostics": [
         "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
       ],
-      "legacy_paths": [
-        "res://Assets/Char/Use AI Image Apr 5, 2026, 23_26_33.png"
-      ],
+      "legacy_paths": [],
       "sheet_path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_e.png",
       "sheet_sha256": "456714d746a4422d859617130e91378f78a4b2b8835eff053f44e559a2f1a1a2",
       "region": [
@@ -628,9 +594,7 @@
       "diagnostics": [
         "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
       ],
-      "legacy_paths": [
-        "res://Assets/Char/Use AI Image Apr 5, 2026, 23_28_24.png"
-      ],
+      "legacy_paths": [],
       "sheet_path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_e.png",
       "sheet_sha256": "456714d746a4422d859617130e91378f78a4b2b8835eff053f44e559a2f1a1a2",
       "region": [
@@ -662,9 +626,7 @@
       "diagnostics": [
         "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
       ],
-      "legacy_paths": [
-        "res://Assets/Char/Use AI Image Apr 5, 2026, 23_28_35.png"
-      ],
+      "legacy_paths": [],
       "sheet_path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_e.png",
       "sheet_sha256": "456714d746a4422d859617130e91378f78a4b2b8835eff053f44e559a2f1a1a2",
       "region": [
@@ -697,9 +659,7 @@
       "diagnostics": [
         "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
       ],
-      "legacy_paths": [
-        "res://Assets/Char/Use AI Image Apr 5, 2026, 23_29_21.png"
-      ],
+      "legacy_paths": [],
       "sheet_path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_e.png",
       "sheet_sha256": "456714d746a4422d859617130e91378f78a4b2b8835eff053f44e559a2f1a1a2",
       "region": [
@@ -731,9 +691,7 @@
       "diagnostics": [
         "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
       ],
-      "legacy_paths": [
-        "res://Assets/Char/Use AI Image Apr 5, 2026, 23_30_31.png"
-      ],
+      "legacy_paths": [],
       "sheet_path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_f.png",
       "sheet_sha256": "d508d4f16c9fd7f2bfeb88f5b52cfaa0c3e078b2957b9ca8ee1c2eeb6eb88528",
       "region": [
@@ -765,9 +723,7 @@
       "diagnostics": [
         "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
       ],
-      "legacy_paths": [
-        "res://Assets/Char/Use AI Image Apr 5, 2026, 23_32_20.png"
-      ],
+      "legacy_paths": [],
       "sheet_path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_f.png",
       "sheet_sha256": "d508d4f16c9fd7f2bfeb88f5b52cfaa0c3e078b2957b9ca8ee1c2eeb6eb88528",
       "region": [
@@ -799,9 +755,7 @@
       "diagnostics": [
         "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
       ],
-      "legacy_paths": [
-        "res://Assets/Char/Use AI Image Apr 5, 2026, 23_32_46.png"
-      ],
+      "legacy_paths": [],
       "sheet_path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_f.png",
       "sheet_sha256": "d508d4f16c9fd7f2bfeb88f5b52cfaa0c3e078b2957b9ca8ee1c2eeb6eb88528",
       "region": [
@@ -833,9 +787,7 @@
       "diagnostics": [
         "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
       ],
-      "legacy_paths": [
-        "res://Assets/Char/Use AI Image Apr 5, 2026, 23_33_31.png"
-      ],
+      "legacy_paths": [],
       "sheet_path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_f.png",
       "sheet_sha256": "d508d4f16c9fd7f2bfeb88f5b52cfaa0c3e078b2957b9ca8ee1c2eeb6eb88528",
       "region": [
@@ -867,9 +819,7 @@
       "diagnostics": [
         "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
       ],
-      "legacy_paths": [
-        "res://Assets/Char/Use AI Image Apr 5, 2026, 23_34_27.png"
-      ],
+      "legacy_paths": [],
       "sheet_path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_g.png",
       "sheet_sha256": "d0e841e58b9d4bcd4de7b3bd82529d8228cd1c24734837714850b50949dcaae6",
       "region": [
@@ -901,9 +851,7 @@
       "diagnostics": [
         "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
       ],
-      "legacy_paths": [
-        "res://Assets/Char/Use AI Image Apr 5, 2026, 23_36_59.png"
-      ],
+      "legacy_paths": [],
       "sheet_path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_g.png",
       "sheet_sha256": "d0e841e58b9d4bcd4de7b3bd82529d8228cd1c24734837714850b50949dcaae6",
       "region": [
@@ -935,9 +883,7 @@
       "diagnostics": [
         "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
       ],
-      "legacy_paths": [
-        "res://Assets/Char/Use AI Image Apr 5, 2026, 23_37_39.png"
-      ],
+      "legacy_paths": [],
       "sheet_path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_g.png",
       "sheet_sha256": "d0e841e58b9d4bcd4de7b3bd82529d8228cd1c24734837714850b50949dcaae6",
       "region": [
@@ -969,9 +915,7 @@
       "diagnostics": [
         "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
       ],
-      "legacy_paths": [
-        "res://Assets/Char/Use AI Image Apr 5, 2026, 23_38_10.png"
-      ],
+      "legacy_paths": [],
       "sheet_path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_g.png",
       "sheet_sha256": "d0e841e58b9d4bcd4de7b3bd82529d8228cd1c24734837714850b50949dcaae6",
       "region": [
@@ -1003,9 +947,7 @@
       "diagnostics": [
         "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
       ],
-      "legacy_paths": [
-        "res://Assets/Char/Use AI Image Apr 5, 2026, 23_39_22.png"
-      ],
+      "legacy_paths": [],
       "sheet_path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_h.png",
       "sheet_sha256": "458476b88968eda4499f84bbe84526777e01284f9b99f0e45c16688265ef59a7",
       "region": [
@@ -1037,9 +979,7 @@
       "diagnostics": [
         "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
       ],
-      "legacy_paths": [
-        "res://Assets/Char/Use AI Image Apr 5, 2026, 23_39_46.png"
-      ],
+      "legacy_paths": [],
       "sheet_path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_h.png",
       "sheet_sha256": "458476b88968eda4499f84bbe84526777e01284f9b99f0e45c16688265ef59a7",
       "region": [
@@ -1071,9 +1011,7 @@
       "diagnostics": [
         "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
       ],
-      "legacy_paths": [
-        "res://Assets/Char/ChatGPT Image 12. Mai 2026, 22_27_17.png"
-      ],
+      "legacy_paths": [],
       "sheet_path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_h.png",
       "sheet_sha256": "458476b88968eda4499f84bbe84526777e01284f9b99f0e45c16688265ef59a7",
       "region": [
@@ -1105,9 +1043,7 @@
       "diagnostics": [
         "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
       ],
-      "legacy_paths": [
-        "res://Assets/Char/ChatGPT Image 12. Mai 2026, 22_29_51.png"
-      ],
+      "legacy_paths": [],
       "sheet_path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_h.png",
       "sheet_sha256": "458476b88968eda4499f84bbe84526777e01284f9b99f0e45c16688265ef59a7",
       "region": [
@@ -1139,9 +1075,7 @@
       "diagnostics": [
         "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
       ],
-      "legacy_paths": [
-        "res://Assets/Char/ChatGPT Image 12. Mai 2026, 22_31_45.png"
-      ],
+      "legacy_paths": [],
       "sheet_path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_i.png",
       "sheet_sha256": "2130ab04c5edbfc4d593834708562160856f01d23b73478fbef6bb4b118f2a16",
       "region": [
@@ -1173,9 +1107,7 @@
       "diagnostics": [
         "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
       ],
-      "legacy_paths": [
-        "res://Assets/Char/ChatGPT Image 12. Mai 2026, 22_33_34.png"
-      ],
+      "legacy_paths": [],
       "sheet_path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_i.png",
       "sheet_sha256": "2130ab04c5edbfc4d593834708562160856f01d23b73478fbef6bb4b118f2a16",
       "region": [
@@ -1207,9 +1139,7 @@
       "diagnostics": [
         "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
       ],
-      "legacy_paths": [
-        "res://Assets/Char/ChatGPT Image 12. Mai 2026, 22_35_32.png"
-      ],
+      "legacy_paths": [],
       "sheet_path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_i.png",
       "sheet_sha256": "2130ab04c5edbfc4d593834708562160856f01d23b73478fbef6bb4b118f2a16",
       "region": [
@@ -1241,9 +1171,7 @@
       "diagnostics": [
         "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
       ],
-      "legacy_paths": [
-        "res://Assets/Char/ChatGPT Image 12. Mai 2026, 22_37_50.png"
-      ],
+      "legacy_paths": [],
       "sheet_path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_i.png",
       "sheet_sha256": "2130ab04c5edbfc4d593834708562160856f01d23b73478fbef6bb4b118f2a16",
       "region": [
@@ -1275,9 +1203,7 @@
       "diagnostics": [
         "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
       ],
-      "legacy_paths": [
-        "res://Assets/Char/ChatGPT Image 12. Mai 2026, 22_41_25.png"
-      ],
+      "legacy_paths": [],
       "sheet_path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_j.png",
       "sheet_sha256": "767b66fd59ba3e7e7aec37e4f6b7ba5b4dad2e5f9e0f2640c7e6d84bce6fade7",
       "region": [
@@ -1309,9 +1235,7 @@
       "diagnostics": [
         "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
       ],
-      "legacy_paths": [
-        "res://Assets/Char/ChatGPT Image 12. Mai 2026, 22_42_49.png"
-      ],
+      "legacy_paths": [],
       "sheet_path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_j.png",
       "sheet_sha256": "767b66fd59ba3e7e7aec37e4f6b7ba5b4dad2e5f9e0f2640c7e6d84bce6fade7",
       "region": [
@@ -1343,9 +1267,7 @@
       "diagnostics": [
         "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
       ],
-      "legacy_paths": [
-        "res://Assets/Char/ChatGPT Image 12. Mai 2026, 22_51_43.png"
-      ],
+      "legacy_paths": [],
       "sheet_path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_j.png",
       "sheet_sha256": "767b66fd59ba3e7e7aec37e4f6b7ba5b4dad2e5f9e0f2640c7e6d84bce6fade7",
       "region": [
@@ -1377,9 +1299,7 @@
       "diagnostics": [
         "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
       ],
-      "legacy_paths": [
-        "res://Assets/Char/ChatGPT Image 12. Mai 2026, 23_08_28.png"
-      ],
+      "legacy_paths": [],
       "sheet_path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_j.png",
       "sheet_sha256": "767b66fd59ba3e7e7aec37e4f6b7ba5b4dad2e5f9e0f2640c7e6d84bce6fade7",
       "region": [
@@ -1411,9 +1331,7 @@
       "diagnostics": [
         "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
       ],
-      "legacy_paths": [
-        "res://Assets/Char/ChatGPT Image 12. Mai 2026, 23_11_37.png"
-      ],
+      "legacy_paths": [],
       "sheet_path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_k.png",
       "sheet_sha256": "f8f48a23f13b1995b0c76628522dec1c674f5010e5b2e98d27a95031dd8c2921",
       "region": [
@@ -1445,9 +1363,7 @@
       "diagnostics": [
         "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
       ],
-      "legacy_paths": [
-        "res://Assets/Char/ChatGPT Image 12. Mai 2026, 23_13_45.png"
-      ],
+      "legacy_paths": [],
       "sheet_path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_k.png",
       "sheet_sha256": "f8f48a23f13b1995b0c76628522dec1c674f5010e5b2e98d27a95031dd8c2921",
       "region": [
@@ -1465,22 +1381,23 @@
       }
     },
     {
-      "id": "char_portrait_045",
-      "path": "res://Assets/curated/portraits/frontier_20261105/portraits/char_portrait_045.tres",
-      "file_name": "char_portrait_045.tres",
+      "id": "char_portrait_049",
+      "path": "res://Assets/curated/portraits/frontier_20261206/portraits/char_portrait_049.tres",
+      "file_name": "char_portrait_049.tres",
       "width": 627,
       "height": 627,
-      "bytes": 280,
-      "candidate": true,
+      "bytes": 257,
+      "candidate": false,
       "duplicate_group": "",
       "tags": [
-        "frontier",
-        "drawn_revision_20261111"
+        "leader"
       ],
-      "diagnostics": [],
+      "diagnostics": [
+        "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
+      ],
       "legacy_paths": [],
-      "sheet_path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_l_drawn_20261111.png",
-      "sheet_sha256": "28fd56efd17fa7a197b4245f205cc99c2eb1eb64feeaf77047e6d4fa716f5cc5",
+      "sheet_path": "res://Assets/curated/portraits/frontier_20261206/sheets/crew_m.png",
+      "sheet_sha256": "7e6c8e1a0e68a570b3d730e2057123b3ef26aa5b81fdcd048441003747fd4668",
       "region": [
         0,
         0,
@@ -1489,28 +1406,158 @@
       ],
       "presentation_group": "female",
       "presentation_source": {
-        "prompt_path": "res://art/portraits_20261111/drawn_revision/prompt.txt",
-        "authored_group": "female",
-        "policy": "authored_synthetic_character_intent"
+        "prompt_path": "res://art/portraits_20261206/atlas_m_prompt.txt",
+        "quadrant": "upper_left",
+        "policy": "authored_synthetic_character_intent",
+        "note": "Anja Voss: kupferrot, Sommersprossen, Truppführer-Winkel, Petrol"
       }
     },
     {
-      "id": "char_portrait_046",
-      "path": "res://Assets/curated/portraits/frontier_20261105/portraits/char_portrait_046.tres",
-      "file_name": "char_portrait_046.tres",
+      "id": "char_portrait_050",
+      "path": "res://Assets/curated/portraits/frontier_20261206/portraits/char_portrait_050.tres",
+      "file_name": "char_portrait_050.tres",
       "width": 627,
       "height": 627,
-      "bytes": 282,
+      "bytes": 259,
+      "candidate": false,
+      "duplicate_group": "",
+      "tags": [
+        "pilot"
+      ],
+      "diagnostics": [
+        "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
+      ],
+      "legacy_paths": [],
+      "sheet_path": "res://Assets/curated/portraits/frontier_20261206/sheets/crew_m.png",
+      "sheet_sha256": "7e6c8e1a0e68a570b3d730e2057123b3ef26aa5b81fdcd048441003747fd4668",
+      "region": [
+        627,
+        0,
+        627,
+        627
+      ],
+      "presentation_group": "male",
+      "presentation_source": {
+        "prompt_path": "res://art/portraits_20261206/atlas_m_prompt.txt",
+        "quadrant": "upper_right",
+        "policy": "authored_synthetic_character_intent",
+        "note": "Tomas Ibarra: hager, blond, Headset, Fliegerjacke, Hangar"
+      }
+    },
+    {
+      "id": "char_portrait_051",
+      "path": "res://Assets/curated/portraits/frontier_20261206/portraits/char_portrait_051.tres",
+      "file_name": "char_portrait_051.tres",
+      "width": 627,
+      "height": 627,
+      "bytes": 259,
       "candidate": true,
       "duplicate_group": "",
       "tags": [
-        "frontier",
-        "drawn_revision_20261111"
+        "medic"
       ],
-      "diagnostics": [],
+      "diagnostics": [
+        "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
+      ],
       "legacy_paths": [],
-      "sheet_path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_l_drawn_20261111.png",
-      "sheet_sha256": "28fd56efd17fa7a197b4245f205cc99c2eb1eb64feeaf77047e6d4fa716f5cc5",
+      "sheet_path": "res://Assets/curated/portraits/frontier_20261206/sheets/crew_m.png",
+      "sheet_sha256": "7e6c8e1a0e68a570b3d730e2057123b3ef26aa5b81fdcd048441003747fd4668",
+      "region": [
+        0,
+        627,
+        627,
+        627
+      ],
+      "presentation_group": "male",
+      "presentation_source": {
+        "prompt_path": "res://art/portraits_20261206/atlas_m_prompt.txt",
+        "quadrant": "lower_left",
+        "policy": "authored_synthetic_character_intent",
+        "note": "Sanitäter, weiße Schulter, rostroter Kragenstreifen, Blaugrau"
+      }
+    },
+    {
+      "id": "char_portrait_052",
+      "path": "res://Assets/curated/portraits/frontier_20261206/portraits/char_portrait_052.tres",
+      "file_name": "char_portrait_052.tres",
+      "width": 627,
+      "height": 627,
+      "bytes": 261,
+      "candidate": true,
+      "duplicate_group": "",
+      "tags": [
+        "engineer"
+      ],
+      "diagnostics": [
+        "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
+      ],
+      "legacy_paths": [],
+      "sheet_path": "res://Assets/curated/portraits/frontier_20261206/sheets/crew_m.png",
+      "sheet_sha256": "7e6c8e1a0e68a570b3d730e2057123b3ef26aa5b81fdcd048441003747fd4668",
+      "region": [
+        627,
+        627,
+        627,
+        627
+      ],
+      "presentation_group": "female",
+      "presentation_source": {
+        "prompt_path": "res://art/portraits_20261206/atlas_m_prompt.txt",
+        "quadrant": "lower_right",
+        "policy": "authored_synthetic_character_intent",
+        "note": "Technikerin, graue Kurzhaare, Graphitweste, Rostsand"
+      }
+    },
+    {
+      "id": "char_portrait_053",
+      "path": "res://Assets/curated/portraits/frontier_20261206/portraits/char_portrait_053.tres",
+      "file_name": "char_portrait_053.tres",
+      "width": 627,
+      "height": 627,
+      "bytes": 257,
+      "candidate": true,
+      "duplicate_group": "",
+      "tags": [
+        "shooter"
+      ],
+      "diagnostics": [
+        "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
+      ],
+      "legacy_paths": [],
+      "sheet_path": "res://Assets/curated/portraits/frontier_20261206/sheets/crew_n.png",
+      "sheet_sha256": "0ce9562a797a4d5f445b2e4b54dd61c5eaa72988a7a2da0c899138f5a2072fcf",
+      "region": [
+        0,
+        0,
+        627,
+        627
+      ],
+      "presentation_group": "male",
+      "presentation_source": {
+        "prompt_path": "res://art/portraits_20261206/atlas_n_prompt.txt",
+        "quadrant": "upper_left",
+        "policy": "authored_synthetic_character_intent",
+        "note": "Schütze, Bürstenschnitt, Petrol-Schulterband, Petrol"
+      }
+    },
+    {
+      "id": "char_portrait_054",
+      "path": "res://Assets/curated/portraits/frontier_20261206/portraits/char_portrait_054.tres",
+      "file_name": "char_portrait_054.tres",
+      "width": 627,
+      "height": 627,
+      "bytes": 259,
+      "candidate": true,
+      "duplicate_group": "",
+      "tags": [
+        "scout_sniper"
+      ],
+      "diagnostics": [
+        "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
+      ],
+      "legacy_paths": [],
+      "sheet_path": "res://Assets/curated/portraits/frontier_20261206/sheets/crew_n.png",
+      "sheet_sha256": "0ce9562a797a4d5f445b2e4b54dd61c5eaa72988a7a2da0c899138f5a2072fcf",
       "region": [
         627,
         0,
@@ -1519,28 +1566,30 @@
       ],
       "presentation_group": "female",
       "presentation_source": {
-        "prompt_path": "res://art/portraits_20261111/drawn_revision/prompt.txt",
-        "authored_group": "female",
-        "policy": "authored_synthetic_character_intent"
+        "prompt_path": "res://art/portraits_20261206/atlas_n_prompt.txt",
+        "quadrant": "upper_right",
+        "policy": "authored_synthetic_character_intent",
+        "note": "Späherin, blonder Zopf, Olivhaube, Graugrün"
       }
     },
     {
-      "id": "char_portrait_047",
-      "path": "res://Assets/curated/portraits/frontier_20261105/portraits/char_portrait_047.tres",
-      "file_name": "char_portrait_047.tres",
+      "id": "char_portrait_055",
+      "path": "res://Assets/curated/portraits/frontier_20261206/portraits/char_portrait_055.tres",
+      "file_name": "char_portrait_055.tres",
       "width": 627,
       "height": 627,
-      "bytes": 282,
+      "bytes": 259,
       "candidate": true,
       "duplicate_group": "",
       "tags": [
-        "frontier",
-        "drawn_revision_20261111"
+        "heavy_support"
       ],
-      "diagnostics": [],
+      "diagnostics": [
+        "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
+      ],
       "legacy_paths": [],
-      "sheet_path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_l_drawn_20261111.png",
-      "sheet_sha256": "28fd56efd17fa7a197b4245f205cc99c2eb1eb64feeaf77047e6d4fa716f5cc5",
+      "sheet_path": "res://Assets/curated/portraits/frontier_20261206/sheets/crew_n.png",
+      "sheet_sha256": "0ce9562a797a4d5f445b2e4b54dd61c5eaa72988a7a2da0c899138f5a2072fcf",
       "region": [
         0,
         627,
@@ -1549,28 +1598,158 @@
       ],
       "presentation_group": "male",
       "presentation_source": {
-        "prompt_path": "res://art/portraits_20261111/drawn_revision/prompt.txt",
-        "authored_group": "male",
-        "policy": "authored_synthetic_character_intent"
+        "prompt_path": "res://art/portraits_20261206/atlas_n_prompt.txt",
+        "quadrant": "lower_left",
+        "policy": "authored_synthetic_character_intent",
+        "note": "Schwerer Schütze, Glatze, Graphitkragen, Rostsand"
       }
     },
     {
-      "id": "char_portrait_048",
-      "path": "res://Assets/curated/portraits/frontier_20261105/portraits/char_portrait_048.tres",
-      "file_name": "char_portrait_048.tres",
+      "id": "char_portrait_056",
+      "path": "res://Assets/curated/portraits/frontier_20261206/portraits/char_portrait_056.tres",
+      "file_name": "char_portrait_056.tres",
       "width": 627,
       "height": 627,
-      "bytes": 284,
+      "bytes": 261,
       "candidate": true,
       "duplicate_group": "",
       "tags": [
-        "frontier",
-        "drawn_revision_20261111"
+        "pilot"
       ],
-      "diagnostics": [],
+      "diagnostics": [
+        "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
+      ],
       "legacy_paths": [],
-      "sheet_path": "res://Assets/curated/portraits/frontier_20261105/sheets/crew_l_drawn_20261111.png",
-      "sheet_sha256": "28fd56efd17fa7a197b4245f205cc99c2eb1eb64feeaf77047e6d4fa716f5cc5",
+      "sheet_path": "res://Assets/curated/portraits/frontier_20261206/sheets/crew_n.png",
+      "sheet_sha256": "0ce9562a797a4d5f445b2e4b54dd61c5eaa72988a7a2da0c899138f5a2072fcf",
+      "region": [
+        627,
+        627,
+        627,
+        627
+      ],
+      "presentation_group": "female",
+      "presentation_source": {
+        "prompt_path": "res://art/portraits_20261206/atlas_n_prompt.txt",
+        "quadrant": "lower_right",
+        "policy": "authored_synthetic_character_intent",
+        "note": "Pilotin, Pferdeschwanz, Headset, Fliegerjacke, Hangar"
+      }
+    },
+    {
+      "id": "char_portrait_057",
+      "path": "res://Assets/curated/portraits/frontier_20261206/portraits/char_portrait_057.tres",
+      "file_name": "char_portrait_057.tres",
+      "width": 627,
+      "height": 627,
+      "bytes": 257,
+      "candidate": true,
+      "duplicate_group": "",
+      "tags": [
+        "medic"
+      ],
+      "diagnostics": [
+        "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
+      ],
+      "legacy_paths": [],
+      "sheet_path": "res://Assets/curated/portraits/frontier_20261206/sheets/crew_o.png",
+      "sheet_sha256": "5f987f030025f4c40a343319d5285c0667f856167e618c576fe8216d5eb37ec7",
+      "region": [
+        0,
+        0,
+        627,
+        627
+      ],
+      "presentation_group": "female",
+      "presentation_source": {
+        "prompt_path": "res://art/portraits_20261206/atlas_o_prompt.txt",
+        "quadrant": "upper_left",
+        "policy": "authored_synthetic_character_intent",
+        "note": "Sanitäterin, grauer Bob, Brille, Blaugrau"
+      }
+    },
+    {
+      "id": "char_portrait_058",
+      "path": "res://Assets/curated/portraits/frontier_20261206/portraits/char_portrait_058.tres",
+      "file_name": "char_portrait_058.tres",
+      "width": 627,
+      "height": 627,
+      "bytes": 259,
+      "candidate": true,
+      "duplicate_group": "",
+      "tags": [
+        "engineer"
+      ],
+      "diagnostics": [
+        "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
+      ],
+      "legacy_paths": [],
+      "sheet_path": "res://Assets/curated/portraits/frontier_20261206/sheets/crew_o.png",
+      "sheet_sha256": "5f987f030025f4c40a343319d5285c0667f856167e618c576fe8216d5eb37ec7",
+      "region": [
+        627,
+        0,
+        627,
+        627
+      ],
+      "presentation_group": "male",
+      "presentation_source": {
+        "prompt_path": "res://art/portraits_20261206/atlas_o_prompt.txt",
+        "quadrant": "upper_right",
+        "policy": "authored_synthetic_character_intent",
+        "note": "Techniker, Schnauzbart, Graphitweste, Petrol"
+      }
+    },
+    {
+      "id": "char_portrait_059",
+      "path": "res://Assets/curated/portraits/frontier_20261206/portraits/char_portrait_059.tres",
+      "file_name": "char_portrait_059.tres",
+      "width": 627,
+      "height": 627,
+      "bytes": 259,
+      "candidate": true,
+      "duplicate_group": "",
+      "tags": [
+        "shooter"
+      ],
+      "diagnostics": [
+        "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
+      ],
+      "legacy_paths": [],
+      "sheet_path": "res://Assets/curated/portraits/frontier_20261206/sheets/crew_o.png",
+      "sheet_sha256": "5f987f030025f4c40a343319d5285c0667f856167e618c576fe8216d5eb37ec7",
+      "region": [
+        0,
+        627,
+        627,
+        627
+      ],
+      "presentation_group": "female",
+      "presentation_source": {
+        "prompt_path": "res://art/portraits_20261206/atlas_o_prompt.txt",
+        "quadrant": "lower_left",
+        "policy": "authored_synthetic_character_intent",
+        "note": "Schützin, Twists, Zahnlücke, Rostsand"
+      }
+    },
+    {
+      "id": "char_portrait_060",
+      "path": "res://Assets/curated/portraits/frontier_20261206/portraits/char_portrait_060.tres",
+      "file_name": "char_portrait_060.tres",
+      "width": 627,
+      "height": 627,
+      "bytes": 261,
+      "candidate": true,
+      "duplicate_group": "",
+      "tags": [
+        "scout_sniper"
+      ],
+      "diagnostics": [
+        "shared_source_atlas_exact_quadrant_use_scaled_texture_rect"
+      ],
+      "legacy_paths": [],
+      "sheet_path": "res://Assets/curated/portraits/frontier_20261206/sheets/crew_o.png",
+      "sheet_sha256": "5f987f030025f4c40a343319d5285c0667f856167e618c576fe8216d5eb37ec7",
       "region": [
         627,
         627,
@@ -1579,25 +1758,16 @@
       ],
       "presentation_group": "male",
       "presentation_source": {
-        "prompt_path": "res://art/portraits_20261111/drawn_revision/prompt.txt",
-        "authored_group": "male",
-        "policy": "authored_synthetic_character_intent"
+        "prompt_path": "res://art/portraits_20261206/atlas_o_prompt.txt",
+        "quadrant": "lower_right",
+        "policy": "authored_synthetic_character_intent",
+        "note": "Späher, langes Haar, Olivhaube, Graugrün"
       }
     }
   ],
-  "art_revision": "frontier_20261105",
+  "art_revision": "frontier_20261105+frontier_20261206",
   "provenance_manifest": "res://art/portraits_20261105/manifest.json",
   "legacy_source_inventory": {
-    "scanned_png_count": 99,
-    "dimension_distribution": {
-      "1024x1024": 9,
-      "1184x864": 67,
-      "1200x896": 1,
-      "1254x1254": 7,
-      "1122x1402": 7,
-      "1920x1920": 8
-    },
-    "large_png_count": 8,
-    "max_bytes": 6307311
+    "removed": "Assets/Char (99 PNG) am 06.12.2026 entfernt, siehe docs/tasks/PORTRAETS_EINHEITLICH_2026_12_06.md"
   }
 }

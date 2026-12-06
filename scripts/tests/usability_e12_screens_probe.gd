@@ -46,7 +46,7 @@ static func m1_result() -> Dictionary:
 	var roster: Array = PRESETS.get_homebase_roster()
 	var states: Array = [
 		{"unit_id": "campaign_leader", "display_name": "Anja Voss", "fireteam_id": "ft1", "vital_state": "fit", "health_points": 81, "portrait_path": String(Dictionary(roster[0]).get("portrait_path", ""))},
-		{"unit_id": "campaign_pilot", "display_name": "Tomas Ibarra", "fireteam_id": "", "vital_state": "fit", "health_points": 100, "portrait_path": "res://Assets/Char/Use AI Image Apr 5, 2026, 22_54_19.png"},
+		{"unit_id": "campaign_pilot", "display_name": "Tomas Ibarra", "fireteam_id": "", "vital_state": "fit", "health_points": 100, "portrait_path": "res://Assets/curated/portraits/frontier_20261206/portraits/char_portrait_050.tres"},
 	]
 	var updates: Array = [
 		{"unit_id": "campaign_leader", "display_name": "Anja Voss", "fireteam_id": "ft1", "xp_delta": 30, "skill_gains": {"accuracy": 0.004, "leadership": 0.003}},
@@ -112,7 +112,7 @@ func _test_intro_cards() -> void:
 	var roster: Array = PRESETS.get_homebase_roster()
 	var people: Array = [
 		{"name": "Anja Voss", "role": "Truppführerin", "portrait_path": String(Dictionary(roster[0]).get("portrait_path", ""))},
-		{"name": "Tomas Ibarra", "role": "Pilot des Dropships", "portrait_path": "res://Assets/Char/Use AI Image Apr 5, 2026, 22_54_19.png"},
+		{"name": "Tomas Ibarra", "role": "Pilot des Dropships", "portrait_path": "res://Assets/curated/portraits/frontier_20261206/portraits/char_portrait_050.tres"},
 	]
 	var intro: CanvasLayer = INTRO.new()
 	root.add_child(intro)
