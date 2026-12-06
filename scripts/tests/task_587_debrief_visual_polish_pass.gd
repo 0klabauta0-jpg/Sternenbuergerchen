@@ -78,9 +78,12 @@ func _test_debrief_visual_polish_snapshot() -> void:
 
 	var chips: Array = Array(snapshot.get("summary_chips", []))
 	var chip_text := _join_chip_text(chips)
-	_assert(chip_text.contains("VICTORY"), "Summary chips show result")
-	_assert(chip_text.contains("WIN TEAM_ALPHA"), "Summary chips show winning team")
-	_assert(chip_text.contains("TIME 3:05"), "Summary chips show compact duration")
+	_assert(chip_text.contains("Sieg"), "Summary chips show result in German")
+	_assert(chip_text.contains("Sieger: Team Alpha"), "Summary chips show winning team readably")
+	_assert(chip_text.contains("Zeit 3:05"), "Summary chips show compact duration")
+	_assert(chip_text.contains("Bedingung: Ziel einnehmen"), "Summary chips show the win condition in German")
+	for token in ["VICTORY", "WIN ", "TIME ", "COND "]:
+		_assert(not chip_text.contains(token), "Summary chips carry no English token " + token)
 	_assert(chip_text.contains("Ziel eingenommen") and not chip_text.contains("OBJ "), "Summary chips show the objective in German (no OBJ TAKEN/OPEN)")
 	_assert(String(snapshot.get("team_status_text", "")).contains("FIT 2"), "Team status shows fit count")
 	_assert(String(snapshot.get("team_status_text", "")).contains("WOUNDED 1"), "Team status shows wounded count")

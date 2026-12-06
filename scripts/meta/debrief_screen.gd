@@ -509,11 +509,11 @@ func _render_result() -> void:
 
 	if _mission_result.is_empty():
 		_render_summary_chips(summary_strip, [
-			{"id": "result", "text": "PENDING"},
-			{"id": "winner", "text": "WIN -"},
-			{"id": "duration", "text": "TIME -"},
-			{"id": "condition", "text": "COND -"},
-			{"id": "objective", "text": "OBJ -"},
+			{"id": "result", "text": "Ausstehend"},
+			{"id": "winner", "text": "Sieger –"},
+			{"id": "duration", "text": "Zeit –"},
+			{"id": "condition", "text": "Bedingung –"},
+			{"id": "objective", "text": "Ziel –"},
 		])
 		result_label.text = "Mission pending | Debrief data unavailable"
 		team_state_label.text = "Team: unavailable"
@@ -540,10 +540,10 @@ func _render_result() -> void:
 		winner_text = "unknown"
 
 	_render_summary_chips(summary_strip, [
-		{"id": "result", "text": result.to_upper()},
-		{"id": "winner", "text": "WIN %s" % winner_text.to_upper()},
-		{"id": "duration", "text": "TIME %ss" % _format_debrief_seconds(duration_seconds)},
-		{"id": "condition", "text": "COND %s" % _format_compact_token(win_condition_type, "unknown")},
+		{"id": "result", "text": _summary_result_text(result)},
+		{"id": "winner", "text": "Sieger: %s" % _summary_team_text(winner_team_id)},
+		{"id": "duration", "text": "Zeit %s" % _format_debrief_duration_chip(duration_seconds)},
+		{"id": "condition", "text": "Bedingung: %s" % _summary_condition_text(win_condition_type)},
 		{"id": "objective", "text": "Ziel eingenommen" if objective_captured else "Ziel offen"},
 	])
 	result_label.text = "Mission %s | %s | Winner %s | %s" % [
@@ -2323,6 +2323,44 @@ func _format_debrief_seconds(seconds: float) -> String:
 	if minutes <= 0:
 		return "%d" % remaining_seconds
 	return "%d:%02d" % [minutes, remaining_seconds]
+
+
+# Kopfzeilen-Chips der Nachbesprechung auf Deutsch (06.12.2026, statt RESULT/WIN/TIME/COND/OBJ).
+const SUMMARY_RESULT_TEXTS := {"victory": "Sieg", "defeat": "Niederlage", "draw": "Unentschieden", "aborted": "Abgebrochen", "ended": "Beendet"}
+const SUMMARY_CONDITION_TEXTS := {
+	"objective_capture": "Ziel einnehmen", "objective_defense": "Ziel halten", "elimination": "Gegner ausschalten",
+	"evacuation": "Evakuierung", "frontier_probe_cargo_extract": "Fracht bergen", "station_route_cargo_extract": "Fracht bergen",
+	"frontier_probe_objective_complete": "Auftrag erfüllen",
+}
+
+
+func _summary_result_text(result: String) -> String:
+	var key := result.strip_edges().to_lower()
+	return String(SUMMARY_RESULT_TEXTS.get(key, _readable_token(key, "Beendet")))
+
+
+func _summary_team_text(team_id: String) -> String:
+	return _readable_token(team_id, "unbekannt")
+
+
+func _summary_condition_text(condition: String) -> String:
+	var key := condition.strip_edges().to_lower()
+	return String(SUMMARY_CONDITION_TEXTS.get(key, _readable_token(key, "unbekannt")))
+
+
+func _format_debrief_duration_chip(seconds: float) -> String:
+	var text := _format_debrief_seconds(seconds)
+	return text if text.contains(":") else "%s s" % text
+
+
+func _readable_token(value: String, fallback: String) -> String:
+	var normalized := value.strip_edges()
+	if normalized.is_empty():
+		return fallback
+	var words := PackedStringArray()
+	for word in normalized.split("_", false):
+		words.append(word.capitalize())
+	return " ".join(words)
 
 
 func _format_compact_token(value: String, fallback: String) -> String:
