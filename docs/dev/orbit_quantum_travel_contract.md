@@ -69,6 +69,13 @@ die freie Flaeche (mit Rand), gleitet die Kamera mit gleichem Zoom auf das
 Schiff. Waehrend der Spieler zieht oder die Kamera schon gleitet, wird nicht
 nachgefuehrt; im Orbit und am Boden schaut der Spieler frei herum.
 
+Die Schiffsposition im Reise-Snapshot ist immer ein Systemkartenpunkt. Im
+lokalen Orbit- oder Anflugraum (`coordinate_frame = "local"`) meldet der
+Reise-Owner den Orbitmarker des aktuellen Orbits, nie die lokale
+Flugkoordinate; die Marke sitzt dort und nie unter Panels (Playtest 06.12.2026,
+Anflug Aschental). Jede Schiffsmarke zeigt unterwegs und am Ort die Draufsicht
+ihres Schiffstyps (`SHIP_TOP_SPRITES`), das Strichzeichen nur ohne Bild.
+
 `Glut` und `Glut I` sind vorlaeufige deutsche Namen. Die drei Datenplaetze
 unter `planet_orbit.encounter_slots` sind sichtbare Zukunftsmarkierungen,
 keine anfliegbaren Orte und keine neuen Quantum-Ziele. Raumkaempfe und

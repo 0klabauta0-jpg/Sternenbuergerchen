@@ -4,9 +4,13 @@ extends SceneTree
 ## (Mondorbit) nach Polisa. An mehreren Punkten der Strecke wird geprueft:
 ##  - die 2D-Schiffsmarke liegt in der freien Kartenflaeche und unter keinem Panel (Spalten, Leiste, Kopfzeile),
 ##  - das 3D-Schiffsmodell der Kartenwelt liegt auf der Schiffsmarke (nicht versetzt) und damit ebenfalls frei.
+## Playtest 06.12.2026 (zweiter Befund): Im Anflug auf Aschental stand die Marke links oben unter der Systemliste. Ursache:
+## Der Reise-Owner meldete im lokalen Orbit-/Anflugraum die lokale Flugposition als Kartenposition. Faelle 4 und 5 pruefen
+## den echten Owner (lokaler Flugrahmen, Orbit und Anflug): gemeldete Position = Orbitmarker, Marke dort und frei.
 ## SB_FLIEGER_BILD=<pfad.png> speichert (nur ohne --headless) ein Bild des ersten Prueftpunkts.
 const SCREEN = preload("res://scripts/ui/star_map_screen.gd")
 const GRID = preload("res://scripts/core/strategic_hex_grid.gd")
+const TRAVEL = preload("res://scripts/core/singleplayer_space_travel_state.gd")
 var passed := 0
 var failed := 0
 var state: Dictionary = {}
@@ -126,7 +130,82 @@ func _run() -> void:
 	canvas.call("pan_by", Vector2(-700.0, 0.0))
 	await _frames(2)
 	await _fly("Karte weggezogen", start, goal, free, "")
+	# Fall 4/5 (Playtest "Entermesser im Anflug versetzt"): echter Reise-Owner im lokalen Flugrahmen.
+	await _local_frame_case("Orbit Neralis (lokaler Orbitraum)", "orbit", "", free, "")
+	await _local_frame_case("Anflug Aschental", "approach", "satellite_crash", free, OS.get_environment("SB_ANFLUG_BILD"))
+	# Fall 6 (Playtest "Buccaneer ist so ein haessliches Dreieck"): Entermesser und zwei Buccaneer an der Heimatbasis.
+	await _home_symbols_case(OS.get_environment("SB_HEIMAT_BILD"))
 	_finish()
+
+
+func _home_symbols_case(image_path: String) -> void:
+	state["crafts"] = [{"craft_id": "dropship_1", "display_name": "Dropship 1", "craft_type": "dropship", "model_id": "cutlass"},
+		{"craft_id": "buccaneer_1", "display_name": "Buccaneer 1", "craft_type": "fighter", "model_id": "buccaneer"},
+		{"craft_id": "buccaneer_2", "display_name": "Buccaneer 2", "craft_type": "fighter", "model_id": "buccaneer"}]
+	var travel: Dictionary = state.space_travel.duplicate(true)
+	travel["phase"] = "grounded"
+	travel["location_id"] = "homebase"
+	travel["routes"] = {}
+	for id in ["dropship_1", "buccaneer_1", "buccaneer_2"]:
+		travel.routes[id] = {"phase": "grounded", "location_id": "homebase", "position": [0.5, 0.5], "heading": 0.0}
+	state["space_travel"] = travel
+	view.call("refresh")
+	canvas.call("set_travel_snapshot", travel)
+	canvas.call("zoom_to_body", "moon", 3.0, false)
+	await _frames(6)
+	if not image_path.is_empty() and DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		print("INFO Bild ", image_path, " ", root.get_texture().get_image().save_png(image_path))
+	var marks: Array = canvas.call("get_ship_marks")
+	_check(marks.size() == 3, "Heimatbasis: drei Schiffsmarken (%d)" % marks.size())
+	_check(canvas.call("ship_model_id", "buccaneer_1") == "buccaneer", "Heimatbasis: Buccaneer 1 hat den Typ buccaneer")
+	var top_buccaneer: Texture2D = canvas.call("ship_top_sprite", "buccaneer")
+	var top_cutlass: Texture2D = canvas.call("ship_top_sprite", "cutlass")
+	_check(top_buccaneer != null and top_cutlass != null and top_buccaneer != top_cutlass, "Buccaneer hat eine eigene Draufsicht (nicht die des Entermessers)")
+	for id in ["buccaneer_1", "buccaneer_2"]:
+		_check(canvas.call("ship_mark_symbol", id) == "buccaneer", "Heimatbasis: %s zeigt die Buccaneer-Draufsicht statt des Dreiecks" % id)
+	_check(canvas.call("ship_mark_symbol", "dropship_1") == "cutlass", "Heimatbasis: Entermesser zeigt seine Draufsicht")
+
+
+## Owner wie im Spiel nach dem Wechsel in den lokalen Orbit-/Anflugraum (simulation_root: coordinate_frame "local",
+## position_plane in lokalen Raumkoordinaten). Die Sternkarte bekommt den Owner-Snapshot unveraendert.
+func _local_frame_case(label: String, phase: String, location_id: String, free: Rect2, image_path: String) -> void:
+	var owner: RefCounted = TRAVEL.new()
+	_check(bool(owner.configure("dropship_1").get("ok", false)), "%s: Reise-Owner konfiguriert" % label)
+	var flight: RefCounted = owner.get_flight_state()
+	var local := {"position_plane": Vector2(-180.0, 60.0), "coordinate_frame": "local", "space_area_id": "orbit_approach:glut_1a", "motion_mode": "tactical", "heading_rad": 0.4}
+	_check(bool(flight.configure("dropship_1", local).get("ok", false)), "%s: lokaler Flugrahmen gesetzt" % label)
+	owner.set("_phase", phase)
+	owner.set("_craft_id", "dropship_1")
+	owner.set("_orbit_id", "glut_1a_orbit")
+	owner.set("_orbit_marker_id", "orbit_1")
+	owner.set("_location_id", location_id)
+	var snapshot: Dictionary = owner.get_snapshot()
+	var definition: Dictionary = snapshot.get("orbits", {})
+	var expected: Vector2 = GRID.normalized(GRID.cell_from_record(GRID.orbit_marker(definition["glut_1a_orbit"], "orbit_1")))
+	var reported: Vector2 = GRID.pair(snapshot.get("position", []))
+	_check(reported.distance_to(expected) < 0.0001, "%s: Owner meldet Kartenposition %s = Orbitmarker %s (nicht die lokale Flugposition)" % [label, reported, expected])
+	var travel := snapshot.duplicate(true)
+	travel["routes"] = {"dropship_1": snapshot.duplicate(true)}
+	state["space_travel"] = travel
+	canvas.call("set_travel_snapshot", travel)
+	canvas.call("show_overview", false)
+	await _frames(6)
+	var marks: Array = canvas.call("get_ship_marks")
+	_check(marks.size() == 1, "%s: genau eine Schiffsmarke" % label)
+	if marks.is_empty(): return
+	var origin: Vector2 = canvas.get_global_rect().position
+	var mark_point: Vector2 = Vector2(marks[0].point) + origin
+	var true_point: Vector2 = Vector2(canvas.call("map_to_screen", expected)) + origin
+	print("INFO %s Marke %s wahrer Ort %s" % [label, mark_point, true_point])
+	_check(mark_point.distance_to(true_point) <= 32.0, "%s: Marke %s sitzt am wahren Ort des Schiffs %s" % [label, mark_point, true_point])
+	_check(free.encloses(Rect2(mark_point - Vector2.ONE * 20.0, Vector2.ONE * 40.0)), "%s: Marke ganz in der freien Kartenflaeche %s" % [label, free])
+	var cover := _covered_by(mark_point, _panel_rects())
+	_check(cover.is_empty(), "%s: Marke unter keinem Panel (%s)" % [label, cover])
+	if not image_path.is_empty() and DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		print("INFO Bild ", image_path, " ", root.get_texture().get_image().save_png(image_path))
+
 
 
 func _fly(label: String, start: Vector2, goal: Vector2, free: Rect2, image_path: String) -> void:

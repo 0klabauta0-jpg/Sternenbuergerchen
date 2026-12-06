@@ -83,10 +83,11 @@ func get_quantum_progress() -> Dictionary:
 	return {"phase":_phase, "target_orbit_id":_target_orbit_id, "elapsed_seconds":_elapsed_seconds, "duration_seconds":_active_jump_duration_seconds, "revision":_revision}
 
 func get_snapshot() -> Dictionary:
-	return {"system_version": int(_definition.get("version", 1)), "hex": GRID.cell_at(_position),
+	var map_position := _map_position()
+	return {"system_version": int(_definition.get("version", 1)), "hex": GRID.cell_at(map_position),
 		"route_hexes": _route_hexes.duplicate(), "heading": _heading, "phase": _phase, "craft_id": _craft_id, "orbit_id": _orbit_id,
 		"orbit_marker_id": _orbit_marker_id, "target_orbit_marker_id": _target_orbit_marker_id,
-		"position": [_position.x, _position.y], "origin_position": [_origin_position.x, _origin_position.y],
+		"position": [map_position.x, map_position.y], "origin_position": [_origin_position.x, _origin_position.y],
 		"route_control": [_route_control.x, _route_control.y], "route_destination": [_route_destination.x, _route_destination.y],
 		"target_orbit_id": _target_orbit_id, "progress": _progress, "elapsed_seconds": _elapsed_seconds,
 		"duration_seconds": _active_jump_duration_seconds,
@@ -94,6 +95,19 @@ func get_snapshot() -> Dictionary:
 		"bodies": Dictionary(_definition.get("bodies", {})).duplicate(true),
 		"orbits": Dictionary(_definition.get("orbits", {})).duplicate(true),
 		"location_orbits": Dictionary(_definition.get("location_orbits", {})).duplicate(true)}
+
+## Kartenposition (normierter Systemraum) fuer Snapshot und Sternkarte. Im lokalen Orbit-/Anflugraum (coordinate_frame
+## "local") ist position_plane eine lokale Raumkoordinate und kein Systempunkt; dort steht das Schiff auf der Systemkarte am
+## Orbitmarker seines Orbits (wie nach _arrive). Playtest 06.12.2026: sonst lag die Marke im Anflug links unter der Systemliste.
+func _map_position() -> Vector2:
+	if String(_flight.get_snapshot().get("coordinate_frame", "strategic")) != "local": return _position
+	var orbits: Dictionary = _definition.get("orbits", {})
+	var orbit := _orbit_id if not _orbit_id.is_empty() else String(Dictionary(_definition.get("location_orbits", {})).get(_location_id, ""))
+	if orbits.has(orbit):
+		var marker: Dictionary = GRID.orbit_marker(orbits[orbit], _orbit_marker_id if not _orbit_marker_id.is_empty() else GRID.ORBIT_MARKER_IDS[0])
+		if not marker.is_empty(): return GRID.normalized(GRID.cell_from_record(marker))
+		return _orbit_position(orbit)
+	return _origin_position
 
 func apply_command(command: Dictionary, authority_context: Dictionary = {}) -> Dictionary:
 	if _flight.get_snapshot().get("motion_mode") == "tactical":

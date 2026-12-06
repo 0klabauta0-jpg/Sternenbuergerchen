@@ -951,8 +951,11 @@ func ship_sprite() -> Texture2D:
 
 ## Schiffsmarke unterwegs als kleine Draufsicht des echten Modells (Blender-Render, tools/render_starmap_ship_topview.py), Nase oben.
 ## Zuordnung Schiffstyp (model_id) -> Bild; weitere Typen hier eintragen. Unbekannter oder fehlender Typ: Entermesser.
-const SHIP_TOP_SPRITES := {"cutlass": "res://art/starmap_ships_20261205/cutlass_01_draufsicht.png"}
+const SHIP_TOP_SPRITES := {"cutlass": "res://art/starmap_ships_20261205/cutlass_01_draufsicht.png",
+	"buccaneer": "res://art/starmap_ships_20261205/buccaneer_01_draufsicht.png"}
 const SHIP_DEFAULT_MODEL := "cutlass"
+## Groesste Kante der Draufsicht im 40-px-Kreis einer Marke am Ort.
+const SHIP_SITE_SPRITE_SIZE := 30.0
 var _ship_models: Dictionary = {}
 var _ship_top_sprites: Dictionary = {}
 
@@ -977,6 +980,12 @@ func ship_top_sprite(model_id: String) -> Texture2D:
 		if image != null and not image.is_empty(): texture = ImageTexture.create_from_image(image)
 	_ship_top_sprites[model_id] = texture
 	return texture
+
+## Was die Marke eines Schiffs zeigt: die model_id seiner Draufsicht oder "schiff" (Strichzeichen, nur ohne Bild).
+## Gilt unterwegs und am Ort gleich (Pruefer: sternkarte_flieger_sichtbar_verifier).
+func ship_mark_symbol(craft_id: String) -> String:
+	var model := ship_model_id(craft_id)
+	return model if ship_top_sprite(model) != null else "schiff"
 
 ## Ziele der wandernden Schiffsmarken: craft_id -> gemeldete Kartenposition (nur Schiffe unterwegs).
 func _route_targets() -> Dictionary:
@@ -1067,7 +1076,14 @@ func _draw_ship_marks() -> void:
 		else:
 			draw_circle(center, 20.0, UiTokens.SURFACE_1, true, -1.0, true)
 			draw_arc(center, 20.0, 0.0, TAU, 32, color, 2.0, true)
-			_draw_icon("schiff", Rect2(center - Vector2(14, 14), Vector2(28, 28)), ship_icon_color())
+			if top != null:
+				# Playtest 06.12.2026 ("Buccaneer ist so ein haessliches Dreieck"): auch am Ort die Draufsicht des eigenen
+				# Schiffstyps (Nase oben) im Kreis statt des Strichzeichens; Kreis und Ring bleiben fuer Auswahl und Klickflaeche.
+				var fit := minf(SHIP_SITE_SPRITE_SIZE / float(top.get_width()), SHIP_SITE_SPRITE_SIZE / float(top.get_height()))
+				var size := Vector2(top.get_width(), top.get_height()) * fit
+				draw_texture_rect(top, Rect2(center - size * 0.5, size), false)
+			else:
+				_draw_icon("schiff", Rect2(center - Vector2(14, 14), Vector2(28, 28)), ship_icon_color())
 		var rect: Rect2 = mark.rect
 		draw_style_box(_plate_box(UiTokens.TEAL), rect)
 		draw_string(ThemeDB.fallback_font, rect.position + Vector2(10.0, 17.0), String(mark.name), HORIZONTAL_ALIGNMENT_LEFT, -1, LABEL_FONT_SIZE, UiTokens.TEXT)
