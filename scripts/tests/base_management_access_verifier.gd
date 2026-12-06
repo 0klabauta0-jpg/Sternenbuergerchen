@@ -76,7 +76,8 @@ func _run()->void:
 	var rejected:Dictionary=screen.request_operation("campaign_fabricate",{"blueprint_id":"assault_rifle"})
 	check(not rejected.get("ok",false) and String(rejected.get("reason",""))=="blueprint_locked","canonical request reaches owner blueprint gate")
 	presenter.call("_open_base_management","build")
-	check(services.get("_campaign_buttons").campaign_build_pad.button.visible and services.get("_campaign_buttons").campaign_build_pad.button.disabled,"unearned second pad remains explained and locked")
+	# Playtest 06.12.2026: vor der Pilotenrettung keine Karte "Zweites Landepad" (kein Story-Vorgriff); Bauen bleibt abgelehnt.
+	check(not services.get("_campaign_buttons").campaign_build_pad.button.visible,"unearned second pad stays hidden (no story spoiler)")
 	presenter.call("_open_base_management","inventory")
 	check(String(presenter.get("_mode"))=="squad" and presenter.get("_inventory_panel").is_visible_in_tree(),"warehouse route opens actual finite inventory and equipment")
 	check(flow.get("_singleplayer_runtime").get("_supply").export_state()==before,"navigation and locked actions create no items or money")

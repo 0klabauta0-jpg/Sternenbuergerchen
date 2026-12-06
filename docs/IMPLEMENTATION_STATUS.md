@@ -12923,3 +12923,8 @@ Task `docs/tasks/HAUPTMENUE_LESBARKEIT_GEFECHT_FELD_2026_12_05.md`, Zweig `claud
 ## Leiste: Sternkarte schaltet beim zweiten Klick zurück (06.12.2026)
 - Ergänzung zum Umschalten der Werkstatt-Lösung: Ein zweiter Klick auf „Sternkarte“ führt zurück zur Basis. Die Sternkarte ist eine Ansicht, kein Fenster.
 - Prüfer: `rail_second_click_closes_verifier` 17/0 (Werkstatt-Lösung allein 16/1), `homebase_rail_toggle_verifier` 62/0. Task: `docs/tasks/LEISTE_ZWEITER_KLICK_SCHLIESST_2026_12_06.md`.
+
+## Bauen-Fenster ohne Story-Vorgriff (06.12.2026)
+- Vor der Pilotenrettung zeigt das Bauen-Fenster keine gesperrte Karte „Zweites Landepad“ und keinen Missionsnamen mehr; nach der Rettung erscheint die Karte wie bisher.
+- Prüfer: `build_window_no_story_spoiler_verifier` 4/0 (vorher 2/2), `base_management_access_verifier` 29/0 (Erwartung auf neue Regel umgestellt). Task: `docs/tasks/BAUEN_KEIN_STORY_VORGRIFF_2026_12_06.md`.
+

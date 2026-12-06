@@ -1016,10 +1016,15 @@ func _apply_section() -> void:
 			button.hide()
 			continue
 		var available:bool=button.visible
+		# Playtest 06.12.2026: Das zweite Landepad erscheint erst, wenn die Geschichte es freigibt; vorher keine gesperrte
+		# Karte mit Missionsnamen (wuerde die Handlung vorwegnehmen).
+		if not available and String(action.operation)=="campaign_build_pad":
+			button.hide()
+			continue
 		button.show()
 		if not available:
 			button.disabled=true
-			button.tooltip_text={"build":"Nach der Pilotenrettung verfügbar; bereits gebaute Pads bleiben erhalten.","workshop":"Passende Erwerbserlaubnis zuerst in den Kampagnenaufträgen freischalten.","data":"Keine geborgenen Missionsdaten zum Hochladen vorhanden."}.get(_section,"")
+			button.tooltip_text={"workshop":"Passende Erwerbserlaubnis zuerst in den Kampagnenaufträgen freischalten.","data":"Keine geborgenen Missionsdaten zum Hochladen vorhanden."}.get(_section,"")
 	if _section == "data":
 		var has_data:bool=false
 		for job:Dictionary in _snapshot.get("campaign",{}).get("jobs",{}).values():
