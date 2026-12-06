@@ -6,6 +6,7 @@ const AUDIO_EVENT_BUS_SCRIPT: GDScript = preload("res://scripts/audio/audio_even
 const GAME_SETTINGS_CONTRACT_SCRIPT: GDScript = preload("res://scripts/ui/game_settings_contract.gd")
 const HELP_SERVICE_SCRIPT: GDScript = preload("res://scripts/ui/contextual_help_service.gd")
 const SETTINGS_SCREEN_SCRIPT: GDScript = preload("res://scripts/ui/settings_screen.gd")
+const PERFORMANCE_OVERLAY_SCRIPT: GDScript = preload("res://scripts/ui/performance_overlay.gd")
 
 const MAIN_MENU_SCENE_PATH: String = "res://scenes/ui/main_menu.tscn"
 const DEFAULT_SAVE_PATH: String = "user://sternenbuergerchen_mission_shell_slot.cfg"
@@ -33,6 +34,9 @@ var _terrain_landscape_check: CheckButton = null
 var _terrain_grid_check: CheckButton = null
 var _show_blood_check: CheckBox = null
 var _reduce_motion_check: CheckBox = null
+## Punkt 6 (06.12.2026): Bildrate und Spieldaten; Einstellung (Vorgabe aus) und F3 für die Sitzung.
+var _performance_overlay_check: CheckBox = null
+var _performance_overlay: Control = null
 var _autosave_check: CheckBox = null
 var _autosave_interval_option: OptionButton = null
 var _test_mode: bool = false
@@ -67,6 +71,8 @@ func _ready() -> void:
 	# O3: gespeicherte Einstellung "Bewegungen reduzieren" beim Start übernehmen.
 	UiMotion.set_reduced(bool(GAME_SETTINGS_CONTRACT_SCRIPT.call("load_reduce_motion", _settings_config_path)))
 	_build_overlay()
+	_ensure_performance_overlay()
+	set_performance_overlay_visible(bool(GAME_SETTINGS_CONTRACT_SCRIPT.call("load_show_performance_overlay", _settings_config_path)))
 	get_viewport().gui_focus_changed.connect(_on_gui_focus_changed)
 	var pause: Node = get_node_or_null("/root/WorldPause")
 	if pause != null:
@@ -154,6 +160,8 @@ func _handle_quick_save_input(event: InputEvent) -> bool:
 func _input(event: InputEvent) -> void:
 	if _handle_quick_save_input(event):
 		return
+	if _handle_performance_overlay_key(event):
+		return
 	if _handle_controls_key(event):
 		return
 	_handle_escape_input(event)
@@ -164,6 +172,38 @@ func _input(event: InputEvent) -> void:
 		index = posmod(index + (-1 if event.shift_pressed else 1), _panel_focus_controls.size())
 		_panel_focus_controls[index].grab_focus()
 		get_viewport().set_input_as_handled()
+
+
+func _ensure_performance_overlay() -> Control:
+	if is_instance_valid(_performance_overlay):
+		return _performance_overlay
+	_performance_overlay = PERFORMANCE_OVERLAY_SCRIPT.new()
+	_performance_overlay.visible = false
+	add_child(_performance_overlay)
+	return _performance_overlay
+
+
+## Punkt 6: zeigt oder verbirgt die Anzeige (ohne die Einstellungsdatei zu schreiben).
+func set_performance_overlay_visible(show_overlay: bool) -> void:
+	var overlay := _ensure_performance_overlay()
+	overlay.visible = show_overlay
+	if show_overlay and overlay.has_method("refresh_text"):
+		overlay.call("refresh_text")
+
+
+func is_performance_overlay_visible() -> bool:
+	return is_instance_valid(_performance_overlay) and _performance_overlay.visible
+
+
+func _handle_performance_overlay_key(event: InputEvent) -> bool:
+	var key_event := event as InputEventKey
+	if key_event == null or not key_event.pressed or key_event.echo or key_event.keycode != KEY_F3:
+		return false
+	set_performance_overlay_visible(not is_performance_overlay_visible())
+	var viewport := get_viewport()
+	if viewport != null:
+		viewport.set_input_as_handled()
+	return true
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -786,6 +826,15 @@ func _build_settings_panel() -> PanelContainer:
 	if not _reduce_motion_check.toggled.is_connected(_on_reduce_motion_toggled):
 		_reduce_motion_check.toggled.connect(_on_reduce_motion_toggled)
 
+	_performance_overlay_check = CheckBox.new()
+	_performance_overlay_check.name = "PerformanceOverlayCheckBox"
+	_performance_overlay_check.text = "Bildrate und Spieldaten zeigen (F3)"
+	_performance_overlay_check.custom_minimum_size = Vector2(360.0, 32.0)
+	_performance_overlay_check.button_pressed = false
+	vbox.add_child(_performance_overlay_check)
+	if not _performance_overlay_check.toggled.is_connected(_on_performance_overlay_toggled):
+		_performance_overlay_check.toggled.connect(_on_performance_overlay_toggled)
+
 	# RF-M2b: zeitgesteuerter Autosave im Einsatz (Schalter) und Abstand in Minuten.
 	_autosave_check = CheckBox.new()
 	_autosave_check.name = "AutosaveEnabledCheckBox"
@@ -993,6 +1042,8 @@ func _refresh_settings_controls() -> void:
 		_show_blood_check.set_pressed_no_signal(bool(GAME_SETTINGS_CONTRACT_SCRIPT.call("normalize_show_blood", _draft_settings.get(GAME_SETTINGS_CONTRACT_SCRIPT.KEY_SHOW_BLOOD, true))))
 	if _reduce_motion_check != null:
 		_reduce_motion_check.set_pressed_no_signal(bool(GAME_SETTINGS_CONTRACT_SCRIPT.call("normalize_reduce_motion", _draft_settings.get(GAME_SETTINGS_CONTRACT_SCRIPT.KEY_REDUCE_MOTION, false))))
+	if _performance_overlay_check != null:
+		_performance_overlay_check.set_pressed_no_signal(bool(_draft_settings.get(GAME_SETTINGS_CONTRACT_SCRIPT.KEY_SHOW_PERFORMANCE_OVERLAY, false)))
 	if _autosave_check != null:
 		_autosave_check.set_pressed_no_signal(bool(GAME_SETTINGS_CONTRACT_SCRIPT.call("get_autosave_enabled", _draft_settings)))
 	if _autosave_interval_option != null:
@@ -1034,6 +1085,13 @@ func _on_autosave_toggled(pressed: bool) -> void:
 func _on_autosave_interval_selected(index: int) -> void:
 	_ensure_settings_draft()
 	_draft_settings[GAME_SETTINGS_CONTRACT_SCRIPT.KEY_AUTOSAVE_INTERVAL_MINUTES] = int(GAME_SETTINGS_CONTRACT_SCRIPT.call("normalize_autosave_interval_minutes", _autosave_interval_option.get_item_metadata(index)))
+	_set_status("Settings changed")
+
+
+func _on_performance_overlay_toggled(pressed: bool) -> void:
+	_ensure_settings_draft()
+	_draft_settings[GAME_SETTINGS_CONTRACT_SCRIPT.KEY_SHOW_PERFORMANCE_OVERLAY] = pressed
+	set_performance_overlay_visible(pressed)
 	_set_status("Settings changed")
 
 
@@ -1136,6 +1194,7 @@ func _apply_runtime_settings(settings: Dictionary) -> void:
 	if bus != null and bus.has_method("apply_settings"):
 		bus.call("apply_settings", normalized_settings)
 	UiMotion.set_reduced(bool(normalized_settings.get(GAME_SETTINGS_CONTRACT_SCRIPT.KEY_REDUCE_MOTION, false)))
+	set_performance_overlay_visible(bool(normalized_settings.get(GAME_SETTINGS_CONTRACT_SCRIPT.KEY_SHOW_PERFORMANCE_OVERLAY, false)))
 	# Paket L1: Schalter "Gelaende: Landschaft / Hexfelder" an alle offenen Kartenansichten weitergeben.
 	load("res://scripts/terrain/landscape_height_field.gd").set_enabled(bool(normalized_settings.get(GAME_SETTINGS_CONTRACT_SCRIPT.KEY_TERRAIN_LANDSCAPE, GAME_SETTINGS_CONTRACT_SCRIPT.DEFAULT_TERRAIN_LANDSCAPE)))
 	load("res://scripts/terrain/landscape_height_field.gd").set_grid_always(bool(normalized_settings.get(GAME_SETTINGS_CONTRACT_SCRIPT.KEY_TERRAIN_GRID_ALWAYS, false)))

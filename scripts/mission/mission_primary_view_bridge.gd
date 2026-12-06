@@ -40,6 +40,14 @@ func world_to_screen_position(mission_root: Node, viewport: Viewport, world_posi
 	return viewport.get_canvas_transform() * world_position
 
 
+## Punkt 5 (06.12.2026): gekippte Feldecken für die Zielmarke; leer, wenn die Ansicht sie nicht liefert.
+func hex_cell_screen_corners(mission_root: Node, world_position: Vector2) -> PackedVector2Array:
+	var primary_view := get_primary_view(mission_root)
+	if primary_view != null and primary_view.has_method("hex_cell_screen_corners"):
+		return PackedVector2Array(primary_view.call("hex_cell_screen_corners", world_position))
+	return PackedVector2Array()
+
+
 func screen_to_grid_position(mission_root: Node, screen_position: Vector2):
 	var primary_view := get_primary_view(mission_root)
 	if primary_view != null and primary_view.has_method("screen_to_grid_position"):

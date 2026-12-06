@@ -72,6 +72,10 @@ var _toast_until: Dictionary = {}
 var _pending_dangers: Array[String] = []
 var _path_points: PackedVector2Array = PackedVector2Array()
 var _target_point: Vector2 = Vector2.INF
+## Punkt 5 (06.12.2026): Ecken des Zielfeldes, gekippt wie die Hexfelder der Karte (leer = flache Marke).
+var _target_corners: PackedVector2Array = PackedVector2Array()
+## Punkt 4 (06.12.2026): Minimap unten rechts.
+var _minimap: Control = null
 var _arrows: Array = []
 var _map_rect: Rect2 = Rect2()
 var _nav_signature: String = ""
@@ -153,6 +157,10 @@ func _ready() -> void:
 	_rail.call("set_active", "mission")
 	_rail.connect("entry_pressed", _on_rail_entry)
 	_rail.connect("collapsed_changed", _on_rail_collapsed)
+	_minimap = load("res://scripts/ui/mission_minimap.gd").new()
+	_minimap.call("setup", _controller)
+	_minimap.z_index = 6
+	add_child(_minimap)
 	_toasts = VBoxContainer.new()
 	_toasts.name = "Meldungen"
 	_toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -224,11 +232,36 @@ func _apply_geometry() -> void:
 	_toasts.alignment = BoxContainer.ALIGNMENT_BEGIN
 	_place_toasts()
 	_map_rect = Rect2(Vector2(inset.x, inset.y), Vector2(viewport_size.x - inset.x, band.position.y - inset.y))
+	_place_minimap(layout, viewport_size)
 	if changed and _controller != null and is_instance_valid(_controller):
 		# Karten links und oben folgen der Leistenbreite: der Controller legt die festen Fenster neu an.
 		_controller.remove_meta("native_a5_window_viewport")
 		if _controller.has_method("_enforce_drop_light_fixed_hud_layout"):
 			_controller.call_deferred("_enforce_drop_light_fixed_hud_layout")
+
+
+## Punkt 4: Minimap unten rechts im Band, rechts neben den Truppwerten; reicht der Platz nicht, steht sie rechts über dem Band.
+func _place_minimap(layout: Dictionary, viewport_size: Vector2i) -> void:
+	if _minimap == null:
+		return
+	var band: Rect2i = layout.bottom_dock
+	var parameters: Rect2i = layout.team_parameters
+	var edge: float = float(UiTokens.SPACE_12)
+	var free_width: float = float(viewport_size.x) - float(parameters.end.x) - 2.0 * edge
+	var rect := Rect2()
+	if free_width >= 200.0:
+		var width: float = minf(free_width, 320.0)
+		var height: float = maxf(float(band.size.y) - 2.0 * float(UiTokens.SPACE_8), 90.0)
+		rect = Rect2(Vector2(float(viewport_size.x) - edge - width, float(band.position.y) + float(UiTokens.SPACE_8)), Vector2(width, height))
+	else:
+		var small := Vector2(220.0, 124.0)
+		rect = Rect2(Vector2(float(viewport_size.x) - edge - small.x, float(band.position.y) - small.y - edge), small)
+	_minimap.position = rect.position
+	_minimap.size = rect.size
+
+
+func minimap() -> Control:
+	return _minimap
 
 
 ## Runde 4: Meldungen rechtsbündig mit SPACE_16 Abstand unter der Schiffskarte (deren Höhe wechselt, darum je Auffrischung).
@@ -571,6 +604,11 @@ func _refresh_situation() -> void:
 		obstacles.append(Rect2(arrow.arrow_rect).grow(ARROW_GAP))
 		obstacles.append(Rect2(arrow.chip_rect).grow(ARROW_GAP))
 	var eta_text := _eta_text(selected) if target.is_finite() else ""
+	var target_corners := PackedVector2Array()
+	if target.is_finite() and target_world.is_finite():
+		var bridge = _controller.get("_primary_view_bridge")
+		if bridge != null and bridge.has_method("hex_cell_screen_corners"):
+			target_corners = bridge.call("hex_cell_screen_corners", _controller.get_parent(), target_world)
 	# Liegende eigene Leute: deutsches Schild „Liegt"/„Verblutet" über der Figur (statt des englischen 3D-Schilds DOWN).
 	var down_marks: Array = []
 	for unit in _units_by_id().values():
@@ -580,10 +618,11 @@ func _refresh_situation() -> void:
 			if point.is_finite() and _map_rect.has_point(point):
 				down_marks.append({"point": point, "text": "Liegt" if state == "down" else "Verblutet"})
 	var others_signature := str(_other_paths)
-	if path != _path_points or target != _target_point or str(arrows) != str(_arrows) or eta_text != _eta_label or str(down_marks) != str(_down_marks) or others_signature != _other_paths_signature:
+	if path != _path_points or target != _target_point or target_corners != _target_corners or str(arrows) != str(_arrows) or eta_text != _eta_label or str(down_marks) != str(_down_marks) or others_signature != _other_paths_signature:
 		_other_paths_signature = others_signature
 		_path_points = path
 		_target_point = target
+		_target_corners = target_corners
 		_arrows = arrows
 		_eta_label = eta_text
 		_down_marks = down_marks
@@ -681,6 +720,8 @@ func _eta_text(fireteam_id: String) -> String:
 ## Karten am Rand der Kartenfläche, die ein Randpfeil nicht überdecken darf (Protokoll, Truppkarten, Ziel, Schiff, Meldungen).
 func _arrow_obstacles() -> Array[Rect2]:
 	var rects: Array[Rect2] = []
+	if _minimap != null and _minimap.is_visible_in_tree():
+		rects.append(_minimap.get_global_rect().grow(float(UiTokens.SPACE_8)))
 	for path in ["../TacticalEventLogPanel", "../FireteamMiniPanel", TEAM_PANEL, "../MissionIdentityPanel", "../MissionDropshipPanel"]:
 		var control := get_node_or_null(path) as Control
 		if control != null and control.is_visible_in_tree():
@@ -756,8 +797,8 @@ func situation_snapshot() -> Dictionary:
 	var eta_rect := Rect2()
 	if not _eta_label.is_empty() and _target_point.is_finite():
 		var eta_size := _chip_size(_eta_label)
-		eta_rect = Rect2(_target_point + Vector2(TARGET_HEX * 0.5 + UiTokens.SPACE_8, -eta_size.y * 0.5), eta_size)
-	return {"path": _path_points, "target": _target_point, "arrows": _arrows.duplicate(true), "map_rect": _map_rect, "eta": _eta_label, "eta_rect": eta_rect, "down_marks": _down_marks.duplicate(true), "target_size": TARGET_HEX, "chip_font_size": CHIP_FONT, "chip_scale": _edges.get_global_transform().get_scale().y, "read_only": true}
+		eta_rect = Rect2(_target_point + Vector2(_target_half_width() + UiTokens.SPACE_8, -eta_size.y * 0.5), eta_size)
+	return {"path": _path_points, "target": _target_point, "arrows": _arrows.duplicate(true), "map_rect": _map_rect, "eta": _eta_label, "eta_rect": eta_rect, "down_marks": _down_marks.duplicate(true), "target_size": TARGET_HEX, "target_corners": _target_corners, "chip_font_size": CHIP_FONT, "chip_scale": _edges.get_global_transform().get_scale().y, "read_only": true}
 
 
 func _draw_situation() -> void:
@@ -778,19 +819,32 @@ func _draw_situation() -> void:
 	if _target_point.is_finite() and _map_rect.has_point(_target_point):
 		# Runde 3: Zielmarke Sechseck 40 px, Strich AMBER 3 px über 2 px INK-Kontur; daneben das Schild mit der Ankunftszeit.
 		var hexagon := PackedVector2Array()
-		for corner in range(7):
-			var angle := TAU * float(corner) / 6.0 - PI * 0.5
-			hexagon.append(_target_point + Vector2(cos(angle), sin(angle)) * TARGET_HEX * 0.5)
+		if _target_corners.size() == 6:
+			# Punkt 5: Zielfeld wie die Kartenfelder gekippt (Ecken des Feldes in der Höhe seiner Mitte projiziert).
+			hexagon = _target_corners.duplicate()
+			hexagon.append(_target_corners[0])
+		else:
+			for corner in range(7):
+				var angle := TAU * float(corner) / 6.0 - PI * 0.5
+				hexagon.append(_target_point + Vector2(cos(angle), sin(angle)) * TARGET_HEX * 0.5)
 		_drawing.draw_polyline(hexagon, UiTokens.INK, 7.0, true)
 		_drawing.draw_polyline(hexagon, UiTokens.AMBER, 3.0, true)
 		_drawing.draw_circle(_target_point, 4.0, UiTokens.INK)
 		_drawing.draw_circle(_target_point, 2.5, UiTokens.AMBER)
 		if not _eta_label.is_empty():
 			var size := _chip_size(_eta_label)
-			_draw_chip(_drawing, Rect2(_target_point + Vector2(TARGET_HEX * 0.5 + UiTokens.SPACE_8, -size.y * 0.5), size), _eta_label)
+			_draw_chip(_drawing, Rect2(_target_point + Vector2(_target_half_width() + UiTokens.SPACE_8, -size.y * 0.5), size), _eta_label)
 	for mark in _down_marks:
 		var mark_size := _chip_size(String(mark.text))
 		_draw_chip(_drawing, Rect2(Vector2(mark.point) + Vector2(-mark_size.x * 0.5, -56.0), mark_size), String(mark.text))
+
+
+## Halbe Breite der Zielmarke rechts der Mitte (gekippte Feldecken oder flache 40-px-Marke), für das Ankunftsschild.
+func _target_half_width() -> float:
+	var half := TARGET_HEX * 0.5
+	for corner in _target_corners:
+		half = maxf(half, corner.x - _target_point.x)
+	return half
 
 
 ## Für Prüfer: Text des Schildes an der Zielmarke.

@@ -247,7 +247,11 @@ func _check_mission(window_size: Vector2i, deep: bool) -> void:
 			_check(float(snapshot.target_size) >= 40.0, p + "Zielmarke mindestens 40 px")
 			if not String(snapshot.eta).is_empty():
 				var eta_rect: Rect2 = snapshot.eta_rect
-				_check(absf(eta_rect.position.x - (Vector2(snapshot.target).x + float(snapshot.target_size) * 0.5) - 8.0) <= 0.5, p + "Ankunftsschild direkt rechts an der Zielmarke (Abstand 8)")
+				# Zielmarke ist seit 06.12.2026 das gekippte Feld (target_corners); Schild 8 px rechts der rechten Feldecke.
+				var half := float(snapshot.target_size) * 0.5
+				for corner: Vector2 in PackedVector2Array(snapshot.get("target_corners", PackedVector2Array())):
+					half = maxf(half, corner.x - Vector2(snapshot.target).x)
+				_check(absf(eta_rect.position.x - (Vector2(snapshot.target).x + half) - 8.0) <= 0.5, p + "Ankunftsschild direkt rechts an der Zielmarke (Abstand 8)")
 			var view: Node = scene.get_node_or_null("Primary3DView")
 			if view != null and view.has_method("focus_world_position"):
 				view.call("focus_world_position", anchor.global_position + Vector2(-2400.0, -1400.0))

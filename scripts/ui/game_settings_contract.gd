@@ -36,6 +36,8 @@ const KEY_SHOW_BLOOD: String = "show_blood"
 ## Oberfläche O3 (29.11.2026): "Bewegungen reduzieren" (Standard aus). An: UiMotion setzt jede Bewegung sofort auf den Endzustand.
 ## Einstellung, nicht Spielstand (Abschnitt "display" der Einstellungsdatei).
 const KEY_REDUCE_MOTION: String = "reduce_motion"
+## Kartenansicht 06.12.2026, Punkt 6: Bildrate und Spieldaten einblenden (Vorgabe aus, Taste F3 schaltet für die Sitzung um).
+const KEY_SHOW_PERFORMANCE_OVERLAY: String = "show_performance_overlay"
 ## RF-M2b (30.11.2026): zeitgesteuerter Autosave im Kampagneneinsatz. Einstellung, kein Spielstand (Abschnitt "gameplay").
 ## Standard: an, alle 5 Minuten (heutiges Verhalten). Erlaubte Abstaende in Minuten; ungueltige Werte werden auf den naechsten erlaubten gesetzt.
 const KEY_AUTOSAVE_ENABLED: String = "autosave_enabled"
@@ -78,6 +80,7 @@ static func get_default_settings() -> Dictionary:
 		KEY_CAMPAIGN_RESPAWN_LIMIT: DEFAULT_CAMPAIGN_RESPAWN_LIMIT,
 		KEY_SHOW_BLOOD: true,
 		KEY_REDUCE_MOTION: false,
+		KEY_SHOW_PERFORMANCE_OVERLAY: false,
 		KEY_AUTOSAVE_ENABLED: DEFAULT_AUTOSAVE_ENABLED,
 		KEY_AUTOSAVE_INTERVAL_MINUTES: DEFAULT_AUTOSAVE_INTERVAL_MINUTES,
 	}
@@ -106,6 +109,7 @@ static func normalize_settings(raw_settings: Dictionary = {}) -> Dictionary:
 	result[KEY_CAMPAIGN_RESPAWN_LIMIT] = normalize_campaign_respawn_limit(result.get(KEY_CAMPAIGN_RESPAWN_LIMIT, DEFAULT_CAMPAIGN_RESPAWN_LIMIT))
 	result[KEY_SHOW_BLOOD] = normalize_show_blood(result.get(KEY_SHOW_BLOOD, true))
 	result[KEY_REDUCE_MOTION] = normalize_reduce_motion(result.get(KEY_REDUCE_MOTION, false))
+	result[KEY_SHOW_PERFORMANCE_OVERLAY] = normalize_reduce_motion(result.get(KEY_SHOW_PERFORMANCE_OVERLAY, false))
 	result[KEY_AUTOSAVE_ENABLED] = normalize_autosave_enabled(result.get(KEY_AUTOSAVE_ENABLED, DEFAULT_AUTOSAVE_ENABLED))
 	result[KEY_AUTOSAVE_INTERVAL_MINUTES] = normalize_autosave_interval_minutes(result.get(KEY_AUTOSAVE_INTERVAL_MINUTES, DEFAULT_AUTOSAVE_INTERVAL_MINUTES))
 	result["fog_of_war_enabled"] = String(result.get(KEY_FOG_OF_WAR_MODE, FOW_CONTRACT_SCRIPT.DEFAULT_MODE)) != FOW_CONTRACT_SCRIPT.MODE_OFF
@@ -163,6 +167,11 @@ static func normalize_reduce_motion(value: Variant) -> bool:
 ## Liest "Bewegungen reduzieren" aus der gespeicherten Einstellungsdatei (aus bei fehlender Datei, fehlendem Schlüssel oder kaputtem Wert).
 static func load_reduce_motion(config_path: String = CONFIG_PATH) -> bool:
 	return normalize_reduce_motion(load_settings(config_path).get(KEY_REDUCE_MOTION, false))
+
+
+## Punkt 6: Bildrate/Spieldaten-Anzeige aus der Einstellungsdatei (aus bei fehlender Datei, fehlendem Schlüssel oder kaputtem Wert).
+static func load_show_performance_overlay(config_path: String = CONFIG_PATH) -> bool:
+	return normalize_reduce_motion(load_settings(config_path).get(KEY_SHOW_PERFORMANCE_OVERLAY, false))
 
 
 ## Liest den Schalter aus der gespeicherten Einstellungsdatei (an bei fehlender Datei, fehlendem Schlüssel oder kaputtem Wert).
@@ -260,6 +269,7 @@ static func build_snapshot(settings: Dictionary = {}) -> Dictionary:
 		KEY_CAMPAIGN_RESPAWN_LIMIT: int(normalized_settings.get(KEY_CAMPAIGN_RESPAWN_LIMIT, DEFAULT_CAMPAIGN_RESPAWN_LIMIT)),
 		KEY_SHOW_BLOOD: bool(normalized_settings.get(KEY_SHOW_BLOOD, true)),
 		KEY_REDUCE_MOTION: bool(normalized_settings.get(KEY_REDUCE_MOTION, false)),
+		KEY_SHOW_PERFORMANCE_OVERLAY: bool(normalized_settings.get(KEY_SHOW_PERFORMANCE_OVERLAY, false)),
 		KEY_AUTOSAVE_ENABLED: bool(normalized_settings.get(KEY_AUTOSAVE_ENABLED, DEFAULT_AUTOSAVE_ENABLED)),
 		KEY_AUTOSAVE_INTERVAL_MINUTES: int(normalized_settings.get(KEY_AUTOSAVE_INTERVAL_MINUTES, DEFAULT_AUTOSAVE_INTERVAL_MINUTES)),
 		"fog_of_war_enabled": bool(normalized_settings.get("fog_of_war_enabled", true)),
@@ -268,6 +278,7 @@ static func build_snapshot(settings: Dictionary = {}) -> Dictionary:
 			KEY_WINDOW_MODE: String(normalized_settings.get(KEY_WINDOW_MODE, WINDOW_MODE_WINDOWED)),
 			KEY_VSYNC_ENABLED: bool(normalized_settings.get(KEY_VSYNC_ENABLED, true)),
 			KEY_REDUCE_MOTION: bool(normalized_settings.get(KEY_REDUCE_MOTION, false)),
+			KEY_SHOW_PERFORMANCE_OVERLAY: bool(normalized_settings.get(KEY_SHOW_PERFORMANCE_OVERLAY, false)),
 			KEY_TERRAIN_LANDSCAPE: bool(normalized_settings.get(KEY_TERRAIN_LANDSCAPE, DEFAULT_TERRAIN_LANDSCAPE)),
 			KEY_TERRAIN_GRID_ALWAYS: bool(normalized_settings.get(KEY_TERRAIN_GRID_ALWAYS, false)),
 			"resolution_presets": RESOLUTION_PRESETS,
@@ -342,7 +353,7 @@ static func get_input_action_descriptors() -> Array:
 
 static func _section_for_key(key: String) -> String:
 	match key:
-		KEY_RESOLUTION_PRESET, KEY_WINDOW_MODE, KEY_VSYNC_ENABLED, KEY_REDUCE_MOTION, KEY_TERRAIN_LANDSCAPE, KEY_TERRAIN_GRID_ALWAYS:
+		KEY_RESOLUTION_PRESET, KEY_WINDOW_MODE, KEY_VSYNC_ENABLED, KEY_REDUCE_MOTION, KEY_SHOW_PERFORMANCE_OVERLAY, KEY_TERRAIN_LANDSCAPE, KEY_TERRAIN_GRID_ALWAYS:
 			return DISPLAY_SECTION
 		KEY_MASTER_VOLUME, KEY_MUSIC_VOLUME, KEY_SFX_VOLUME, KEY_UI_VOLUME, KEY_COMBAT_VOLUME, KEY_MOVEMENT_VOLUME, KEY_AMBIENT_VOLUME:
 			return AUDIO_SECTION

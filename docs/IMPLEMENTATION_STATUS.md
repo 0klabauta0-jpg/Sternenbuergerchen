@@ -1,5 +1,34 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-06 – Einsatzkarte: Zoomflecken behoben, Minimap, gekipptes Zielfeld, Bildrate-Anzeige; Messung zu Schatten und Ruckeln
+
+Ursache der dunklen Flecken beim Zoomen: Das Nebel-Overlay „bekanntes Gelände“ wurde bei jedem Kartenstück-Wechsel neu aufgebaut, in 512er-Schüben über etwa 64 Bilder. Solange war es verborgen. Das ist treiberunabhängig, Vulkan und D3D12 verhalten sich gleich. Jetzt bleibt das alte Overlay sichtbar, bis das neue fertig ist; Gameplay-Nebel unverändert.
+
+Weitere Änderungen:
+- Die Zoomgrenze bleibt 120 (im Einsatz mit Nebel) und ist im Verifier abgesichert.
+- Punkt 3 entfällt: Gemeint waren UI-Rahmen, das übernimmt der UI-Baukasten.
+- Neue Minimap unten rechts: Karte, eigene Leute, Ziele und Kameraausschnitt; ein Klick fährt die Kamera. Das Kartenbild entsteht stufenweise, die Minimap zeichnet nur bei Änderung neu.
+- Das Zielfeld beim Steuern ist gekippt wie die Hexfelder.
+- Neue Anzeige für Bildrate und Spieldaten, standardmäßig aus. Sie lässt sich in den Einstellungen und mit F3 schalten.
+
+Messung (Vulkan 1920×1080, Landung Aschental):
+- Zoom heraus p50/p95/max: vorher 36/93/181 ms, nachher 21/72/144 ms.
+- GPU 2–10 ms; Schatten kosten etwa 0,2–2 ms.
+- Spitzen von 80–110 ms etwa einmal je Sekunde kommen aus dem HUD-Neuaufbau im Missionscontroller (Gegenprobe: Controller aus → 0 Spitzen).
+- Nebel an Felsen: Felsfüße ragen über die Nebelfläche. Lift 0,40 oder ein Decal von oben beheben das im Bild; ein breiteres Profil nicht.
+
+Umbau von Schatten, HUD-Spitzen und Nebel erst nach Freigabe.
+
+Prüfer:
+- `karten_ansicht_einsatz_verifier` neu, 25/0
+- `mission_hud_o10_verifier` 300/0 (Schildabstand an gekippter Feldecke angepasst)
+- `review7_fow_view_verifier` und `review7_fow_moving_view_verifier` grün
+- `einstellungen_st3_st6_20261205_verifier` 10/0
+- `usability_m1_paket_d_verifier` 28/0
+- `gm01_frontier_hex_fow_verifier` 51/1, schon vorher rot und unverändert
+
+Bildlauf `karten_zoom_flecken_probe` mit Vorher/Nachher-Bildern im Notizordner des Dirigenten. [Task](tasks/KARTENANSICHT_EINSATZ_2026_12_06.md).
+
 ## 2026-12-06 – UI-Baukasten „Panzerplatte“, Nachtrag Paket 1: Leute & Material
 
 Nach Abschluss der Personalfenster-Arbeit trägt auch Leute & Material die Panzerplatte (`KIT_WINDOW_IDS` um `people` ergänzt). Hinweiskarte am Pfeil und Ziehfläche des Rucksacks unverändert. Prüfer: `ui_kit_panzerplatte_verifier` 24/0 (neu: alle sichtbaren Elemente im Inhalt von Leute & Material an Lage und Größe gleich mit und ohne Kit); `hint_card_at_arrow_verifier` 21/0 und `personnel_badges_storage_bar_verifier` 24/0 wie vorher; `homebase_shell_verifier` 107/0. Bildbeleg 1920×1080 vorher/nachher aus `ui_kit_basisfenster_capture_probe`. Offen: In einem Lauf baute das Fenster während der Messung Knoten neu; solche Knoten zeigen bis zum nächsten Öffnen den Bestandsstil (nicht nachgestellt). [Task](tasks/UI_BAUKASTEN_2026_12_06.md).

@@ -1,0 +1,704 @@
+extends "res://scripts/tests/playtest_20261109_singleplayer_loop_smoke.gd"
+## Messprobe (06.12.2026, Task KARTENANSICHT_EINSATZ_2026_12_06): dunkle Flecken beim Zoomen im Einsatz „Satellitenbergung“.
+## Weg wie anflug_doppelklick_verifier bis zur Landung, dann Mausrad-Zoom heraus/hinein und je Frame:
+## Kameragröße, SSAO, Schattenreichweite, Übersicht/Streaming, Update-Modus des Unterviewports, Helligkeit der Bildmitte.
+## Nur ohne --headless sinnvoll. Bilder nach SB_CAPTURE_DIR (Vorgabe user://karten_zoom).
+## SB_ZOOM_PHASE=vorher|nachher nur als Namenszusatz der Bilder.
+## Abschluss: KARTEN_ZOOM_PROBE passed=%d failed=%d
+
+var _capture_dir := ""
+var _phase := "probe"
+
+
+func _shot(name: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	await RenderingServer.frame_post_draw
+	var image := root.get_texture().get_image()
+	if image == null:
+		return
+	var path := _capture_dir.path_join("%s_%s.png" % [_phase, name])
+	image.save_png(path)
+	print("CAPTURE ", path)
+
+
+func _state(view: Node, tag: String, with_image: bool = false) -> Dictionary:
+	var env_node := view.get("_environment") as WorldEnvironment
+	var world_root := view.get("_world_root") as Node
+	var light: DirectionalLight3D = null
+	if world_root != null:
+		light = world_root.get_node_or_null(String(view.get("LIGHT_NAME"))) as DirectionalLight3D
+	var sub := view.get("_subviewport") as SubViewport
+	var overview_root := view.get("_regional_overview_root") as Node3D
+	var image := root.get_texture().get_image() if with_image and DisplayServer.get_name() != "headless" else null
+	var lum := -1.0
+	var dark := -1
+	if image != null:
+		var size := image.get_size()
+		var sum := 0.0
+		var count := 0
+		dark = 0
+		for y in range(int(size.y * 0.25), int(size.y * 0.75), 6):
+			for x in range(int(size.x * 0.25), int(size.x * 0.75), 6):
+				var c := image.get_pixel(x, y)
+				var l := c.r * 0.299 + c.g * 0.587 + c.b * 0.114
+				sum += l
+				count += 1
+				if l < 0.22:
+					dark += 1
+		lum = sum / maxf(float(count), 1.0)
+	var state := {
+		"tag": tag, "msec": Time.get_ticks_msec(),
+		"size": snappedf(float(view.call("get_camera_size")), 0.1),
+		"limit": snappedf(float(view.call("get_camera_zoom_limit")), 0.1),
+		"ssao": env_node.environment.ssao_enabled if env_node != null and env_node.environment != null else null,
+		"shadow_dist": light.directional_shadow_max_distance if light != null else -1.0,
+		"shadow_on": light.shadow_enabled if light != null else false,
+		"overview": overview_root.visible if overview_root != null else false,
+		"stream_refresh": int(view.get("_visual_streaming_refresh_count")),
+		"pending_chunks": Array(view.get("_regional_pending_chunks")).size(),
+		"update_mode": sub.render_target_update_mode if sub != null else -1,
+		"lum": snappedf(lum, 0.001), "dark": dark,
+		"fow": view.call("get_fow_overlay_rebuild_snapshot") if view.has_method("get_fow_overlay_rebuild_snapshot") else {},
+	}
+	print("ZOOM_STATE ", JSON.stringify(state))
+	return state
+
+
+func _wheel_once(steps: int, zoom_in: bool) -> void:
+	var map_center := Vector2(root.size) * Vector2(0.5, 0.45)
+	for _i in range(steps):
+		for pressed in [true, false]:
+			var wheel := InputEventMouseButton.new()
+			wheel.button_index = MOUSE_BUTTON_WHEEL_UP if zoom_in else MOUSE_BUTTON_WHEEL_DOWN
+			wheel.pressed = pressed
+			wheel.factor = 1.0
+			wheel.position = map_center
+			wheel.global_position = map_center
+			Input.warp_mouse(map_center)
+			root.push_input(wheel)
+
+
+func _watch_after_zoom(view: Node, label: String, shots: bool) -> Array:
+	var states: Array = []
+	var start := Time.get_ticks_msec()
+	var shot_marks := [0, 100, 300, 600, 1000, 1600]
+	var next_shot := 0
+	var frames := 0
+	while Time.get_ticks_msec() - start < 2200:
+		await process_frame
+		frames += 1
+		var elapsed := Time.get_ticks_msec() - start
+		var mark := shots and next_shot < shot_marks.size() and elapsed >= int(shot_marks[next_shot])
+		states.append(_state(view, "%s+%d" % [label, elapsed], mark))
+		if mark:
+			await _shot("%s_t%04d" % [label, int(shot_marks[next_shot])])
+			next_shot += 1
+	print("ZOOM_FRAMES %s %d" % [label, frames])
+	return states
+
+
+## Kartenrand: Ecken und Seitenmitten der Kartenebene bei der weitesten Zoomstufe.
+func _capture_edges(view: Node) -> void:
+	var bounds: Rect2 = view.get("_map_plane_bounds")
+	if not bounds.has_area():
+		print("ZOOM_RAND keine Kartenebene")
+		return
+	var hex = view.get("HEX_GRID_SCRIPT")
+	var points := {
+		"nw": bounds.position, "n": Vector2(bounds.get_center().x, bounds.position.y), "no": Vector2(bounds.end.x, bounds.position.y),
+		"o": Vector2(bounds.end.x, bounds.get_center().y), "so": bounds.end, "s": Vector2(bounds.get_center().x, bounds.end.y),
+		"sw": Vector2(bounds.position.x, bounds.end.y), "w": Vector2(bounds.position.x, bounds.get_center().y),
+	}
+	print("ZOOM_RAND bounds=", bounds)
+	for key: String in points:
+		view.set("_focus_grid_position", hex.plane_to_axial(points[key]))
+		view.call("zoom_camera_by_factor_steps", -30.0)
+		await create_timer(4.0).timeout
+		await _shot("rand_" + key)
+
+
+## Punkte 4–6: Laufbefehl (gekipptes Zielfeld), Minimap unten rechts, Bildrate-Anzeige per F3-Schalter.
+## Im Vorher-Stand fehlen Minimap und Anzeige; die Aufrufe sind deshalb mit has_method geschützt.
+func _hud_shots(mission: Node) -> void:
+	var controller: Node = mission.get_node_or_null("TacticalController")
+	var menu := root.get_node_or_null("GlobalEscapeMenu")
+	if menu != null and menu.has_method("set_performance_overlay_visible"):
+		menu.call("set_performance_overlay_visible", true)
+	if controller != null and controller.has_method("issue_right_click_command_for_test"):
+		var team_id := _team_id
+		var anchor := controller.call("_get_selection_anchor_for_fireteam", team_id) as Node2D
+		if anchor != null:
+			var ordered = controller.call("issue_right_click_command_for_test", anchor.global_position + Vector2(192.0, 64.0), "move")
+			print("ZOOM_HUD Laufbefehl ", ordered)
+	await create_timer(0.6).timeout
+	await _shot("hud_ziel")
+	var hud := mission.find_child("MissionShellHud", true, false)
+	var minimap: Node = hud.call("minimap") if hud != null and hud.has_method("minimap") else null
+	var waited := 0
+	while minimap != null and not bool(minimap.call("snapshot").image_ready) and waited < 150:
+		await create_timer(0.1).timeout
+		waited += 1
+	if minimap != null:
+		print("ZOOM_HUD Minimap ", minimap.call("snapshot"))
+	await _shot("hud_minimap")
+	if menu != null and menu.has_method("set_performance_overlay_visible"):
+		menu.call("set_performance_overlay_visible", false)
+
+
+## ---- Zeitmessung (SB_ZOOM_TIMING=1): ohne Bilder, je Frame Frame-Zeit, Skriptzeit, GPU-Zeit der Kartenansicht.
+## Varianten nacheinander in derselben Mission (SB_ZOOM_VARIANTS, Vorgabe "ist"):
+##   ist      Schatten wie im Spiel (eine Kaskade, Reichweite nach Zoomstufe)
+##   aus      Schatten aus (Kostenanteil der Schatten)
+##   fest4    vier Kaskaden, feste Reichweite 250 (ändert sich beim Zoomen nicht)
+##   fest1    eine Kaskade, feste Reichweite 250
+## Messmarken: erste und letzte Stelle im Process- und Physikdurchlauf (Prioritäten), je Frame aufsummiert.
+class FrameMarker extends Node:
+	var is_end := false
+	var stats: Dictionary
+	func _process(_d: float) -> void:
+		var now := Time.get_ticks_usec()
+		if is_end:
+			stats["proc_usec"] = now - int(stats.get("proc_start", now))
+		else:
+			stats["proc_start"] = now
+	func _physics_process(_d: float) -> void:
+		var now := Time.get_ticks_usec()
+		if is_end:
+			stats["phys_usec"] = int(stats.get("phys_usec", 0)) + now - int(stats.get("phys_start", now))
+			stats["phys_ticks"] = int(stats.get("phys_ticks", 0)) + 1
+		else:
+			stats["phys_start"] = now
+
+var _frame_stats: Dictionary = {}
+
+
+func _install_frame_markers() -> void:
+	var first := FrameMarker.new()
+	first.stats = _frame_stats
+	first.process_priority = -1000000
+	first.process_physics_priority = -1000000
+	first.process_mode = Node.PROCESS_MODE_ALWAYS
+	var last := FrameMarker.new()
+	last.is_end = true
+	last.stats = _frame_stats
+	last.process_priority = 1000000
+	last.process_physics_priority = 1000000
+	last.process_mode = Node.PROCESS_MODE_ALWAYS
+	root.add_child(first)
+	root.add_child(last)
+	RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(), true)
+
+
+var _timing_light: DirectionalLight3D = null
+var _timing_fixed_distance: float = -1.0
+
+
+func _timing_frame(view: Node, sub: SubViewport, samples: Array, last_usec: int) -> int:
+	await process_frame
+	if _timing_light != null and _timing_fixed_distance > 0.0 and not is_equal_approx(_timing_light.directional_shadow_max_distance, _timing_fixed_distance):
+		_timing_light.directional_shadow_max_distance = _timing_fixed_distance
+	var now := Time.get_ticks_usec()
+	var fow: Dictionary = view.call("get_fow_overlay_rebuild_snapshot") if view.has_method("get_fow_overlay_rebuild_snapshot") else {}
+	var prof: Dictionary = view.call("get_runtime_frame_timing_debug_snapshot")
+	var view_ms := float(prof.get("total_usec", 0)) / 1000.0 if int(prof.get("process_frame", -1)) >= Engine.get_process_frames() - 1 else 0.0
+	var scopes: Dictionary = prof.get("scopes_usec", {}) if view_ms > 0.0 else {}
+	samples.append({
+		"view_ms": view_ms,
+		"scopes": scopes,
+		"frame_ms": float(now - last_usec) / 1000.0,
+		"process_ms": Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
+		"gpu_ms": RenderingServer.viewport_get_measured_render_time_gpu(sub.get_viewport_rid()) if sub != null else -1.0,
+		"cpu_render_ms": RenderingServer.viewport_get_measured_render_time_cpu(sub.get_viewport_rid()) if sub != null else -1.0,
+		"draws": int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
+		"prims": int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
+		"size": float(view.call("get_camera_size")),
+		"fow_pending": bool(fow.get("pending", false)),
+		"fow_visible": bool(fow.get("overlay_visible", true)),
+	})
+	var proc_ms := float(_frame_stats.get("proc_usec", 0)) / 1000.0
+	var phys_ms := float(_frame_stats.get("phys_usec", 0)) / 1000.0
+	var phys_ticks := int(_frame_stats.get("phys_ticks", 0))
+	_frame_stats["phys_usec"] = 0
+	_frame_stats["phys_ticks"] = 0
+	if float(samples[-1].frame_ms) > 60.0:
+		print("ZOOM_SPIKE ", JSON.stringify({"frame_ms": snappedf(float(samples[-1].frame_ms), 0.1), "view_ms": snappedf(view_ms, 0.1),
+			"proc_ms": snappedf(proc_ms, 0.1), "phys_ms": snappedf(phys_ms, 0.1), "phys_ticks": phys_ticks,
+			"render_cpu_root": snappedf(RenderingServer.viewport_get_measured_render_time_cpu(root.get_viewport_rid()), 0.1),
+			"render_cpu_sub": snappedf(float(samples[-1].cpu_render_ms), 0.1), "gpu_sub": snappedf(float(samples[-1].gpu_ms), 0.1),
+			"pf": int(prof.get("process_frame", -1)), "now_pf": Engine.get_process_frames(), "scopes": scopes, "fow": fow.get("cursor", -1),
+			"fow_work_usec": Dictionary(prof.get("conditional_scopes_usec", {})).get("fow_work_usec", -1), "size": snappedf(float(samples[-1].size), 0.1)}))
+	return now
+
+
+static func _pct(values: Array, q: float) -> float:
+	if values.is_empty():
+		return 0.0
+	var sorted := values.duplicate()
+	sorted.sort()
+	return float(sorted[mini(sorted.size() - 1, int(floor(q * float(sorted.size() - 1) + 0.5)))])
+
+
+func _timing_summary(variant: String, phase: String, samples: Array) -> void:
+	var frames: Array = samples.map(func(x): return float(x.frame_ms))
+	var gpu: Array = samples.map(func(x): return float(x.gpu_ms))
+	var proc: Array = samples.map(func(x): return float(x.process_ms))
+	var draws: Array = samples.map(func(x): return float(x.draws))
+	var prims: Array = samples.map(func(x): return float(x.prims))
+	var views: Array = samples.map(func(x): return float(x.view_ms))
+	# Lange Frames (> 40 ms): welche Kartenansicht-Bereiche trugen dazu bei (Summe je Bereich in ms).
+	var long_scope: Dictionary = {}
+	var long_view := 0.0
+	var long_total := 0.0
+	for x in samples:
+		if float(x.frame_ms) > 40.0:
+			long_total += float(x.frame_ms)
+			long_view += float(x.view_ms)
+			for key in Dictionary(x.scopes):
+				long_scope[key] = snappedf(float(long_scope.get(key, 0.0)) + float(x.scopes[key]) / 1000.0, 0.1)
+	var hidden := samples.filter(func(x): return not bool(x.fow_visible)).size()
+	var pending := samples.filter(func(x): return bool(x.fow_pending)).size()
+	var long_frames := frames.filter(func(v): return float(v) > 25.0).size()
+	var sum := 0.0
+	for v in frames: sum += float(v)
+	var mean := sum / maxf(float(frames.size()), 1.0)
+	var line := {"variant": variant, "phase": phase, "n": frames.size(), "frame_mean": snappedf(mean, 0.01),
+		"frame_p50": snappedf(_pct(frames, 0.5), 0.01), "frame_p95": snappedf(_pct(frames, 0.95), 0.01), "frame_max": snappedf(_pct(frames, 1.0), 0.01),
+		"frames_over_25ms": long_frames, "gpu_p50": snappedf(_pct(gpu, 0.5), 0.01), "gpu_p95": snappedf(_pct(gpu, 0.95), 0.01),
+		"process_p50": snappedf(_pct(proc, 0.5), 0.01), "process_p95": snappedf(_pct(proc, 0.95), 0.01),
+		"draws_p50": int(_pct(draws, 0.5)), "prims_p50": int(_pct(prims, 0.5)),
+		"view_p50": snappedf(_pct(views, 0.5), 0.01), "view_p95": snappedf(_pct(views, 0.95), 0.01), "view_max": snappedf(_pct(views, 1.0), 0.01),
+		"long_total_ms": snappedf(long_total, 0.1), "long_view_ms": snappedf(long_view, 0.1), "long_scopes": long_scope,
+		"fow_hidden_frames": hidden, "fow_pending_frames": pending,
+		"size_end": snappedf(float(samples[-1].size) if not samples.is_empty() else 0.0, 0.1)}
+	print("ZOOM_TIMING ", JSON.stringify(line))
+
+
+func _timing_phase(view: Node, sub: SubViewport, variant: String, phase: String, seconds: float, action: Callable) -> void:
+	var samples: Array = []
+	var last := Time.get_ticks_usec()
+	var start := Time.get_ticks_msec()
+	var step := 0
+	while Time.get_ticks_msec() - start < int(seconds * 1000.0):
+		action.call(step, Time.get_ticks_msec() - start)
+		step += 1
+		last = await _timing_frame(view, sub, samples, last)
+	_timing_summary(variant, phase, samples)
+
+
+func _apply_shadow_variant(view: Node, variant: String) -> void:
+	_timing_fixed_distance = -1.0
+	if _timing_light == null:
+		return
+	match variant:
+		"aus":
+			_timing_light.shadow_enabled = false
+		"fest4":
+			_timing_light.shadow_enabled = true
+			_timing_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+			_timing_fixed_distance = 250.0
+		"fest1":
+			_timing_light.shadow_enabled = true
+			_timing_light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+			_timing_fixed_distance = 250.0
+		_:
+			_timing_light.shadow_enabled = true
+			_timing_light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	print("ZOOM_VARIANT %s shadow=%s mode=%d dist=%.0f size=%.1f" % [variant, str(_timing_light.shadow_enabled), _timing_light.directional_shadow_mode, _timing_light.directional_shadow_max_distance, float(view.call("get_camera_size"))])
+
+
+func _timing_run(view: Node) -> void:
+	var sub := view.get("_subviewport") as SubViewport
+	if sub != null:
+		RenderingServer.viewport_set_measure_render_time(sub.get_viewport_rid(), true)
+	var world_root := view.get("_world_root") as Node
+	if world_root != null:
+		_timing_light = world_root.get_node_or_null(String(view.get("LIGHT_NAME"))) as DirectionalLight3D
+	if view.has_method("set_runtime_frame_timing_debug_enabled"):
+		view.call("set_runtime_frame_timing_debug_enabled", true)
+	_install_frame_markers()
+	var variants := OS.get_environment("SB_ZOOM_VARIANTS").split(",", false)
+	if variants.is_empty():
+		variants = PackedStringArray(["ist"])
+	print("ZOOM_TIMING_START size=%.1f" % float(view.call("get_camera_size")))
+	var start_focus: Vector2 = view.get("_focus_grid_position")
+	var noop := func(_s: int, _t: int) -> void: pass
+	# Eine Raste alle 250 ms, wie zügiges Mausradrollen.
+	var wheel_out := func(_s: int, t: int) -> void:
+		if t / 250 != (t - 16) / 250 or _s == 0: _wheel_once(1, false)
+	var wheel_in := func(_s: int, t: int) -> void:
+		if t / 250 != (t - 16) / 250 or _s == 0: _wheel_once(1, true)
+	# Aufwärmen: einmal heraus und zurück, damit Erststreaming nach der Landung nicht in die erste Variante fällt.
+	for _i in range(4): _wheel_once(1, false)
+	await create_timer(3.0).timeout
+	for _i in range(4): _wheel_once(1, true)
+	await create_timer(4.0).timeout
+	for variant in variants:
+		# Gleiche Ausgangslage je Variante: Kameragröße 34 (Standard), gleicher Fokus.
+		view.set("_camera_size", 34.0)
+		view.set("_focus_grid_position", start_focus)
+		view.call("_update_camera_transform")
+		_apply_shadow_variant(view, variant)
+		await create_timer(2.0).timeout
+		await _timing_phase(view, sub, variant, "ruhe", 2.0, noop)
+		await _timing_phase(view, sub, variant, "zoom_heraus", 2.5, wheel_out)
+		await _timing_phase(view, sub, variant, "nach_heraus", 1.5, noop)
+		await _timing_phase(view, sub, variant, "zoom_hinein", 2.5, wheel_in)
+		await _timing_phase(view, sub, variant, "nach_hinein", 1.5, noop)
+		Input.action_press("tactical_camera_pan_right")
+		await _timing_phase(view, sub, variant, "scroll_rechts", 2.5, noop)
+		Input.action_release("tactical_camera_pan_right")
+		Input.action_press("tactical_camera_pan_left")
+		await _timing_phase(view, sub, variant, "scroll_links", 2.5, noop)
+		Input.action_release("tactical_camera_pan_left")
+		for _i in range(6): _wheel_once(1, false)
+		await create_timer(1.5).timeout
+		Input.action_press("tactical_camera_pan_up")
+		await _timing_phase(view, sub, variant, "scroll_weit", 2.5, noop)
+		Input.action_release("tactical_camera_pan_up")
+		for _i in range(6): _wheel_once(1, true)
+		await create_timer(1.5).timeout
+	_apply_shadow_variant(view, "ist")
+
+
+## ---- Nebel an Felsen (SB_ZOOM_NEBEL=1, Frage des Nutzers 06.12.2026): Bildvergleich ohne Änderung am Spielcode.
+## ist      Overlay wie im Spiel (Feldmitte der Landschaft + Profil ±1 Höhenstufe, Zuschlag 0,10)
+## lift     ganze Nebelebene 0,40 höher (entspricht höherem L3_FOW_LANDSCAPE_LIFT)
+## profil2  Profil ±2 Höhenstufen (eigene Packung Basis 17 und eigener Shader im Prüfskript)
+## decal    Abdunklung als Decal von oben (Maske je Feld), Overlay ausgeblendet
+const NEBEL_PROFILE2_SHADER := """
+shader_type spatial;
+render_mode unshaded, cull_disabled, blend_mix, shadows_disabled;
+uniform float height_step = 0.75;
+varying vec4 fog_color;
+void vertex() {
+	int sample_index = int(UV.x);
+	if (sample_index < 12) {
+		int values = int(round(INSTANCE_CUSTOM[sample_index / 3] * 4912.0));
+		int component = sample_index % 3;
+		int place = component == 0 ? 1 : (component == 1 ? 17 : 289);
+		VERTEX.y += height_step * 0.25 * float((values / place) % 17 - 8);
+	}
+	fog_color = COLOR;
+}
+void fragment() { ALBEDO = fog_color.rgb; ALPHA = fog_color.a; }
+"""
+
+
+func _nebel_profile(view: Node, tile, clamp_steps: float) -> PackedFloat32Array:
+	var cell: Vector2i = tile.grid_position
+	var cell_size: float = view.call("_get_3d_cell_size")
+	var centre3: Vector3 = view.call("_grid_to_3d_position", Vector2(cell), 0.0)
+	var base_h: float = view.call("_landscape_height_at_3d", centre3.x, centre3.z)
+	var step: float = view.call("_get_3d_height_step")
+	var ring: PackedVector2Array = view.get("REGIONAL_SURFACE").ring
+	var result := PackedFloat32Array()
+	result.resize(12)
+	for index in range(12):
+		var point: Vector2 = ring[index]
+		var rel: float = (float(view.call("_landscape_height_at_3d", centre3.x + point.x * cell_size, centre3.z + point.y * cell_size)) - base_h) / step
+		result[index] = clampf(roundf(rel * 4.0) * 0.25, -clamp_steps, clamp_steps)
+	return result
+
+
+func _nebel_known_ids(view: Node) -> Array:
+	var states: Dictionary = view.get("_fow_overlay_tile_states_by_id")
+	var ids: Array = []
+	for tile_id in states:
+		if String(states[tile_id]) == "known" or String(states[tile_id]) == "explored":
+			ids.append(tile_id)
+	return ids
+
+
+func _nebel_run(view: Node) -> void:
+	var waited := 0
+	while bool(view.call("get_fow_overlay_rebuild_snapshot").pending) and waited < 600:
+		await create_timer(0.1).timeout
+		waited += 1
+	var tiles: Dictionary = view.get("_fow_overlay_tile_by_id")
+	var known := _nebel_known_ids(view)
+	print("NEBEL known=%d tiles=%d" % [known.size(), tiles.size()])
+	# Stelle mit dem größten abgeschnittenen Relief (Profil über ±1 Stufe) nahe der Startansicht suchen.
+	var focus0: Vector2 = view.get("_focus_grid_position")
+	var best_id := ""
+	var best_cut := 0.0
+	var cut_cells := 0
+	for tile_id in known:
+		var tile = tiles[tile_id]
+		if Vector2(tile.grid_position).distance_to(focus0) > 45.0 or bool(tile.walkable) and false:
+			continue
+		var wide := _nebel_profile(view, tile, 8.0)
+		var cut := 0.0
+		for v in wide:
+			cut = maxf(cut, absf(v) - 1.0)
+		if cut > 0.0:
+			cut_cells += 1
+		if cut > best_cut:
+			best_cut = cut
+			best_id = String(tile_id)
+	print("NEBEL abgeschnitten: %d Felder im Umkreis 45, stärkstes %s um %.2f Stufen" % [cut_cells, best_id, best_cut])
+	if best_id.is_empty():
+		# Kein Relief über ±1 Stufe: Felsmodelle sind die Ursache. Nächstes nicht begehbares bekanntes Feld im Abstand 8–30.
+		var best_d := INF
+		for tile_id in known:
+			var tile = tiles[tile_id]
+			var d := Vector2(tile.grid_position).distance_to(focus0)
+			if not bool(tile.walkable) and d >= 8.0 and d <= 30.0 and d < best_d:
+				best_d = d
+				best_id = String(tile_id)
+		print("NEBEL Felsfeld ", best_id, " Abstand ", best_d)
+	if best_id.is_empty():
+		return
+	view.set("_camera_size", 22.0)
+	view.set("_focus_grid_position", Vector2(tiles[best_id].grid_position))
+	view.call("_update_camera_transform")
+	view.call("_request_viewport_redraw", true, 3000)
+	await create_timer(3.0).timeout
+	await _shot("nebel_ist")
+	var fow_root := view.get("_fow_root") as Node3D
+	# lift
+	fow_root.position.y += 0.40
+	view.call("_request_viewport_redraw", true, 1500)
+	await create_timer(1.0).timeout
+	await _shot("nebel_lift040")
+	fow_root.position.y -= 0.40
+	# profil2: eigener Shader, Profil ±2 Stufen in Basis 17 für die bekannten Felder
+	var instance := view.get("_fow_overlay_multimesh_instance") as MultiMeshInstance3D
+	var mm := view.get("_fow_overlay_multimesh") as MultiMesh
+	var slots: Dictionary = view.get("_fow_overlay_slot_by_tile_id")
+	var old_material := instance.material_override
+	var old_custom: Dictionary = {}
+	var shader := Shader.new()
+	shader.code = NEBEL_PROFILE2_SHADER
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	material.set_shader_parameter("height_step", float(view.get("_regional_height_step")))
+	for tile_id in known:
+		if not slots.has(tile_id):
+			continue
+		var slot := int(slots[tile_id])
+		old_custom[slot] = mm.get_instance_custom_data(slot)
+		var profile := _nebel_profile(view, tiles[tile_id], 2.0)
+		var data := Color(0.5, 0.5, 0.5, 0.5)
+		var flat := true
+		for v in profile: flat = flat and is_zero_approx(v)
+		if not flat:
+			for channel in range(4):
+				var a := channel * 3
+				var samples := Vector3(profile[a], profile[a + 1], profile[a + 2]) * 4.0 + Vector3(8, 8, 8)
+				data[channel] = samples.dot(Vector3(1, 17, 289)) / 4912.0
+		else:
+			data = Color(float(8 + 8 * 17 + 8 * 289) / 4912.0, float(8 + 8 * 17 + 8 * 289) / 4912.0, float(8 + 8 * 17 + 8 * 289) / 4912.0, float(8 + 8 * 17 + 8 * 289) / 4912.0)
+		mm.set_instance_custom_data(slot, data)
+	instance.material_override = material
+	view.call("_request_viewport_redraw", true, 1500)
+	await create_timer(1.0).timeout
+	await _shot("nebel_profil2")
+	instance.material_override = old_material
+	for slot in old_custom:
+		mm.set_instance_custom_data(int(slot), old_custom[slot])
+	# decal: Maske je Feld (Scheibe), Overlay aus
+	var min3 := Vector3(INF, 0, INF)
+	var max3 := Vector3(-INF, 0, -INF)
+	for tile_id in tiles:
+		var p3: Vector3 = view.call("_grid_to_3d_position", Vector2(tiles[tile_id].grid_position), 0.0)
+		min3 = Vector3(minf(min3.x, p3.x), 0, minf(min3.z, p3.z))
+		max3 = Vector3(maxf(max3.x, p3.x), 0, maxf(max3.z, p3.z))
+	var cell_size: float = view.call("_get_3d_cell_size")
+	min3 -= Vector3(cell_size, 0, cell_size)
+	max3 += Vector3(cell_size, 0, cell_size)
+	var px_per_unit := 6.0 / cell_size
+	var image_size := Vector2i(ceili((max3.x - min3.x) * px_per_unit), ceili((max3.z - min3.z) * px_per_unit))
+	var started := Time.get_ticks_usec()
+	var mask := Image.create(image_size.x, image_size.y, false, Image.FORMAT_RGBA8)
+	mask.fill(Color(0, 0, 0, 0))
+	var dim: Color = view.get("FOW_KNOWN_DIM_COLOR")
+	var block := Vector2i(7, 7)
+	for tile_id in known:
+		var p3: Vector3 = view.call("_grid_to_3d_position", Vector2(tiles[tile_id].grid_position), 0.0)
+		var px := Vector2i(roundi((p3.x - min3.x) * px_per_unit) - 3, roundi((p3.z - min3.z) * px_per_unit) - 3)
+		mask.fill_rect(Rect2i(px, block), dim)
+	var texture := ImageTexture.create_from_image(mask)
+	print("NEBEL decal Maske %s in %.1f ms" % [str(image_size), float(Time.get_ticks_usec() - started) / 1000.0])
+	var decal := Decal.new()
+	decal.name = "NebelDecalProbe"
+	decal.texture_albedo = texture
+	decal.size = Vector3(max3.x - min3.x, 400.0, max3.z - min3.z)
+	decal.position = Vector3((min3.x + max3.x) * 0.5, 0.0, (min3.z + max3.z) * 0.5)
+	decal.upper_fade = 0.0
+	decal.lower_fade = 0.0
+	decal.normal_fade = 0.0
+	(view.get("_world_root") as Node3D).add_child(decal)
+	instance.visible = false
+	view.call("_request_viewport_redraw", true, 1500)
+	await create_timer(1.0).timeout
+	await _shot("nebel_decal")
+	decal.queue_free()
+	instance.visible = true
+	view.call("_request_viewport_redraw", true, 1500)
+	await create_timer(0.5).timeout
+
+
+## ---- Eingrenzung der Ruhespitzen (SB_ZOOM_BISECT=1): je 4 s ein Knoten ohne _process, Spitzen > 50 ms zählen.
+func _bisect_count(seconds: float) -> Array:
+	var count := 0
+	var worst := 0.0
+	var frames := 0
+	var last := Time.get_ticks_usec()
+	var start := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - start < int(seconds * 1000.0):
+		await process_frame
+		var now := Time.get_ticks_usec()
+		var ms := float(now - last) / 1000.0
+		last = now
+		frames += 1
+		if ms > 50.0:
+			count += 1
+			if _bisect_controller != null:
+				var vis: Dictionary = _bisect_controller.call("get_mission_visible_frame_timing_debug_snapshot")
+				var ui: Dictionary = _bisect_controller.call("get_mission_ui_refresh_timing_debug_snapshot")
+				print("HUDPROF frame=%.1f vis=%s ui=%s" % [ms, JSON.stringify(_numeric_only(vis)), JSON.stringify(_numeric_only(ui)).left(1500)])
+		worst = maxf(worst, ms)
+	return [count, snappedf(worst, 0.1), frames]
+
+
+func _bisect_candidates(base: Node, depth: int, out: Array) -> void:
+	for child in base.get_children():
+		if child.is_processing() or child.is_physics_processing():
+			out.append(child)
+		if depth > 0:
+			_bisect_candidates(child, depth - 1, out)
+
+
+var _bisect_controller: Node = null
+
+
+static func _numeric_only(d: Dictionary) -> Dictionary:
+	var out := {}
+	for k in d:
+		var v = d[k]
+		if v is int or v is float:
+			if float(v) >= 1000.0 or not String(k).ends_with("usec"):
+				out[k] = v
+		elif v is Dictionary:
+			var inner := _numeric_only(v)
+			if not inner.is_empty():
+				out[k] = inner
+	return out
+
+
+func _bisect_run(mission: Node) -> void:
+	await create_timer(4.0).timeout
+	if OS.get_environment("SB_ZOOM_HUDPROF") == "1":
+		_bisect_controller = mission.get_node_or_null("TacticalController")
+		_bisect_controller.call("set_mission_visible_frame_timing_debug_enabled", true)
+		var r: Array = await _bisect_count(8.0)
+		print("HUDPROF spitzen=%d max=%.1f frames=%d" % r)
+		return
+	var base: Array = await _bisect_count(6.0)
+	print("BISECT basis spitzen=%d max=%.1f frames=%d" % base)
+	var candidates: Array = []
+	_bisect_candidates(mission, 2, candidates)
+	_bisect_candidates(root, 0, candidates)
+	for node: Node in candidates:
+		if not is_instance_valid(node) or node == _flow or node == mission:
+			continue
+		var proc := node.is_processing()
+		var phys := node.is_physics_processing()
+		node.set_process(false)
+		node.set_physics_process(false)
+		var r: Array = await _bisect_count(4.0)
+		node.set_process(proc)
+		node.set_physics_process(phys)
+		print("BISECT ohne %s (%s) spitzen=%d max=%.1f frames=%d" % [String(node.get_path()), node.get_class(), r[0], r[1], r[2]])
+		await create_timer(0.5).timeout
+
+
+func _run() -> void:
+	_capture_dir = OS.get_environment("SB_CAPTURE_DIR")
+	if _capture_dir.is_empty():
+		_capture_dir = ProjectSettings.globalize_path("user://karten_zoom")
+	DirAccess.make_dir_recursive_absolute(_capture_dir)
+	var phase_env := OS.get_environment("SB_ZOOM_PHASE")
+	if not phase_env.is_empty():
+		_phase = phase_env
+	print("ZOOM_DRIVER ", RenderingServer.get_current_rendering_driver_name(), " ", RenderingServer.get_video_adapter_name())
+	Engine.time_scale = 4.0
+	_configure_entry()
+	_flow = FLOW.instantiate(); root.add_child(_flow)
+	await process_frame
+	_screen = _flow.get_node("HomebaseScreen"); _runtime = _flow.get("_singleplayer_runtime")
+	if not await _prepare_initial_base(): await _end(); return
+	var operations: Dictionary = _screen.call("get_operations_snapshot")
+	var craft: Dictionary = operations.selected_craft
+	_craft_id = String(craft.id); _pilot_id = String(craft.pilot_id)
+	_team_id = String(Array(craft.payload_fireteam_ids)[0])
+	for team: Dictionary in Array(operations.fireteams):
+		if String(team.id) == _team_id:
+			for unit: Dictionary in Array(team.members): _crew_ids.append(String(unit.id))
+	_check(_screen.call("request_operation", "accept_job", {"job_id": "satellite_recovery"}).get("ok", false), "Auftrag 1 annehmen")
+	_check(_screen.call("request_operation", "select_destination", {"location_id": "satellite_crash", "job_id": "satellite_recovery"}).get("ok", false), "Ziel Absturzstelle waehlen")
+	if not await _launch_and_land("satellite_recovery", "res://maps/satellite_crash_site.json"): await _end(); return
+	Engine.time_scale = 1.0
+	var mission: Node = _flow.get("_active_mission")
+	var view: Node = mission.get_node_or_null("Primary3DView")
+	await create_timer(2.5).timeout
+	var fps_start := Engine.get_frames_drawn()
+	var fps_t := Time.get_ticks_msec()
+	await create_timer(2.0).timeout
+	print("ZOOM_FPS_RUHE frames=%d in %d ms, fps=%.1f process_ms=%.1f" % [Engine.get_frames_drawn() - fps_start, Time.get_ticks_msec() - fps_t, Engine.get_frames_per_second(), Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0])
+	if OS.get_environment("SB_ZOOM_BISECT") == "1":
+		await _bisect_run(mission)
+		await _end()
+		return
+	if OS.get_environment("SB_ZOOM_NEBEL") == "1":
+		await _nebel_run(view)
+		await _end()
+		return
+	if OS.get_environment("SB_ZOOM_TIMING") == "1":
+		await _timing_run(view)
+		await _end()
+		return
+	_state(view, "ruhe", true)
+	await _shot("ruhe")
+	await _hud_shots(mission)
+	# Zwei Rasten heraus, dann zwei hinein, dann weit heraus bis zur Grenze.
+	_wheel_once(1, false)
+	var out1_states := await _watch_after_zoom(view, "heraus1", true)
+	await create_timer(0.8).timeout
+	_wheel_once(1, true)
+	var in1_states := await _watch_after_zoom(view, "hinein1", true)
+	await create_timer(0.8).timeout
+	_wheel_once(2, false)
+	var out_states := await _watch_after_zoom(view, "heraus2", true)
+	await create_timer(0.8).timeout
+	_wheel_once(2, true)
+	var in_states := await _watch_after_zoom(view, "hinein2", true)
+	await create_timer(0.8).timeout
+	_wheel_once(30, false)
+	var far_states := await _watch_after_zoom(view, "ganz_heraus", true)
+	var far_size := float(view.call("get_camera_size"))
+	var limit := float(view.call("get_camera_zoom_limit"))
+	print("ZOOM_LIMIT size=%.1f limit=%.1f" % [far_size, limit])
+	_check(is_finite(limit) and far_size <= limit + 0.01, "Herauszoomen endet an einer endlichen Grenze")
+	if OS.get_environment("SB_ZOOM_RAND") != "0":
+		await _capture_edges(view)
+	for list: Array in [out1_states, in1_states, out_states, in_states, far_states]:
+		if list.size() > 2:
+			var lums: Array = list.filter(func(s): return float(s.lum) >= 0.0).map(func(s): return float(s.lum))
+			if lums.is_empty():
+				continue
+			print("ZOOM_LUM_RANGE %s min=%.3f max=%.3f first=%.3f last=%.3f" % [String(list[0].tag), lums.min(), lums.max(), float(lums[0]), float(lums[-1])])
+	print("KARTEN_ZOOM_PROBE passed=%d failed=%d" % [_passed, _failed])
+	if is_instance_valid(_flow):
+		_flow.queue_free()
+	await process_frame
+	quit(1 if _failed else 0)
+
+
+func _end() -> void:
+	print("KARTEN_ZOOM_PROBE passed=%d failed=%d" % [_passed, _failed])
+	if is_instance_valid(_flow):
+		_flow.queue_free()
+	await process_frame
+	quit(1 if _failed else 0)

@@ -1334,6 +1334,9 @@ var _fow_overlay_render_tiles: Array = []
 var _fow_overlay_pending_tile_ids: PackedStringArray = PackedStringArray()
 var _fow_overlay_pending_cursor: int = 0
 var _fow_overlay_full_rebuild_pending: bool = false
+## Punkt 1 (06.12.2026): bisheriges fertiges Nebel-Overlay, sichtbar bis der stufenweise Neuaufbau fertig ist.
+var _fow_overlay_retained_instance: Node = null
+var _fow_overlay_retained_count: int = 0
 var _fow_overlay_safety_cover: MeshInstance3D = null
 var _fow_overlay_cached_blackout_y: float = 0.0
 var _fow_overlay_safety_min: Vector3 = Vector3.ZERO
@@ -3319,6 +3322,96 @@ func world_to_screen_position(world_position: Vector2) -> Vector2:
 	if _camera == null:
 		return Vector2.ZERO
 	return _camera.unproject_position(_world_to_surface_3d_position(world_position, 0.0))
+
+
+## Minimap (Kartenansicht im Einsatz 06.12.2026, Punkt 4). Alles in der Kartenebene: x/z der 3D-Welt geteilt durch die
+## Feldgröße (bei Hexkarten dieselbe Ebene wie _map_plane_bounds). Nur Lesewege; die Minimap ruft sie gedrosselt.
+func get_minimap_frame() -> Dictionary:
+	var bounds := Rect2()
+	if _uses_hex_grid() and _map_plane_bounds.has_area():
+		bounds = _map_plane_bounds
+	elif _grid_size != Vector2i.ZERO:
+		bounds = Rect2(Vector2(-0.5, -0.5), Vector2(_grid_size))
+	return {"ok": _terrain_map_data != null and bounds.has_area(), "bounds": bounds, "hex": _uses_hex_grid(),
+		"yaw_degrees": _camera_yaw_degrees, "map_id": String(_terrain_map_data.get("map_id")) if _terrain_map_data != null and "map_id" in _terrain_map_data else ""}
+
+
+func world_to_minimap_plane(world_position: Vector2) -> Vector2:
+	var cell_size: float = maxf(_get_3d_cell_size(), 0.001)
+	var position_3d: Vector3 = _world_to_3d_position(world_position, 0.0)
+	return Vector2(position_3d.x, position_3d.z) / cell_size
+
+
+func grid_to_minimap_plane(grid_position: Vector2i) -> Vector2:
+	var cell_size: float = maxf(_get_3d_cell_size(), 0.001)
+	var position_3d: Vector3 = _grid_to_3d_position(Vector2(grid_position), 0.0)
+	return Vector2(position_3d.x, position_3d.z) / cell_size
+
+
+func minimap_plane_to_world(plane_position: Vector2) -> Vector2:
+	var cell_size: float = _get_3d_cell_size()
+	return _position_3d_to_world(Vector3(plane_position.x * cell_size, 0.0, plane_position.y * cell_size))
+
+
+## Vier Ecken des Bildausschnitts auf dem Boden (Höhe des Kamerafokus), in der Kartenebene. Leer ohne Kamera.
+func get_camera_minimap_footprint() -> PackedVector2Array:
+	var result := PackedVector2Array()
+	_ensure_nodes()
+	if _camera == null or _subviewport == null:
+		return result
+	var cell_size: float = maxf(_get_3d_cell_size(), 0.001)
+	var plane_y: float = _grid_to_3d_position(_focus_grid_position, 0.0).y
+	var size := Vector2(_subviewport.size)
+	for corner in [Vector2.ZERO, Vector2(size.x, 0.0), size, Vector2(0.0, size.y)]:
+		var origin: Vector3 = _camera.project_ray_origin(corner)
+		var direction: Vector3 = _camera.project_ray_normal(corner)
+		if absf(direction.y) < 0.0001:
+			return PackedVector2Array()
+		var t: float = (plane_y - origin.y) / direction.y
+		var hit: Vector3 = origin + direction * t
+		result.append(Vector2(hit.x, hit.z) / cell_size)
+	return result
+
+
+## Bekannte Ziele für die Minimap: offene Einsatzstellen (Interaktionen) und das sichtbare Einsatzziel der Statusanzeige.
+func get_minimap_markers() -> Array:
+	var markers: Array = []
+	for entry: Dictionary in _mission_interaction_visual_state_entries:
+		var status := String(entry.get("status", "")).to_lower()
+		if status in ["done", "completed", "complete", "erledigt"]:
+			continue
+		var world_variant = entry.get("world_position", null)
+		if typeof(world_variant) != TYPE_VECTOR2:
+			continue
+		markers.append({"kind": "objective", "plane": world_to_minimap_plane(Vector2(world_variant)),
+			"label": String(entry.get("short_label", entry.get("label", ""))), "status": status})
+	if _objective_status_visible:
+		var objective_variant = _mission_status_payload.get("objective_position", null)
+		if typeof(objective_variant) == TYPE_VECTOR2:
+			markers.append({"kind": "objective", "plane": world_to_minimap_plane(Vector2(objective_variant)), "label": "Ziel", "status": ""})
+	return markers
+
+
+## Für die Minimap: Kartendaten der Ansicht (nur lesen).
+func get_minimap_terrain_map_data():
+	return _terrain_map_data
+
+
+## Kartenansicht im Einsatz (06.12.2026, Punkt 5): Bildpunkte der sechs Ecken des Feldes unter world_position, in der Höhe der
+## Feldmitte projiziert. Die Zielmarke des HUD liegt damit so gekippt wie die Hexfelder der Karte. Leer ohne Kamera oder auf
+## Quadratkarten (dort bleibt die flache Marke). inset < 1 zieht die Ecken etwas zur Mitte.
+func hex_cell_screen_corners(world_position: Vector2, inset: float = 0.86) -> PackedVector2Array:
+	var result := PackedVector2Array()
+	_ensure_nodes()
+	if _camera == null or not _uses_hex_grid() or not world_position.is_finite():
+		return result
+	var cell: Vector2i = _world_to_grid_position(world_position)
+	var center_plane: Vector2 = HEX_GRID_SCRIPT.axial_to_plane(Vector2(cell))
+	var cell_size: float = _get_3d_cell_size()
+	var height: float = _world_to_surface_3d_position(_grid_float_to_world(Vector2(cell)), 0.0).y
+	for corner: Vector2 in HEX_GRID_SCRIPT.corners(center_plane, HEX_GRID_SCRIPT.DEFAULT_RADIUS * clampf(inset, 0.1, 1.0)):
+		result.append(_camera.unproject_position(Vector3(corner.x * cell_size, height, corner.y * cell_size)))
+	return result
 
 
 func world_to_grid_position(world_position: Vector2):
@@ -6576,7 +6669,8 @@ func _publish_regional_chunks(next: Dictionary) -> void:
 	_visual_streaming_active_chunks = next
 	_visual_streaming_active_chunk_key = _build_visual_chunk_key(next)
 	_cache_fow_overlay_regional_chunks(next)
-	_rebuild_fog_of_war_visuals()
+	# Kartenansicht 06.12.2026 Punkt 1: Beim Zoomen/Schwenken bleibt die bisherige Nebel-Abdunklung sichtbar, bis die neue fertig ist.
+	_rebuild_fog_of_war_visuals(true)
 	for chunk in next:
 		_regional_chunk_nodes[chunk].show()
 	_request_viewport_redraw()
@@ -9787,8 +9881,27 @@ func _refresh_drop_visual_visibility_for_fow_delta() -> void:
 	_drop_root.visible = true
 
 
-func _rebuild_fog_of_war_visuals() -> void:
-	_clear_children(_fow_root)
+## keep_previous_until_ready (Kartenansicht 06.12.2026, Punkt 1): Das neue Overlay wird in Stapeln aufgebaut und erst am Ende
+## eingeblendet. Bei einem bloßen Wechsel der geladenen Kartenstücke (Zoom, Schwenk) bleibt das bisherige, fertige Overlay so lange
+## stehen; sonst verschwand die Abdunklung bei jedem Zoomschritt für knapp eine Sekunde. Moduswechsel, Teamwechsel und neue Karte
+## rufen ohne Schalter auf und verwerfen es sofort.
+func _rebuild_fog_of_war_visuals(keep_previous_until_ready: bool = false) -> void:
+	var keep: Node = null
+	if keep_previous_until_ready and _fow_root != null and _is_fog_of_war_visual_filter_active():
+		if is_instance_valid(_fow_overlay_retained_instance):
+			keep = _fow_overlay_retained_instance
+		elif is_instance_valid(_fow_overlay_multimesh_instance) and _fow_overlay_multimesh_instance.visible:
+			keep = _fow_overlay_multimesh_instance
+	if keep != null:
+		keep.name = "FoWOverlayRetainedUntilReady"
+		for child in _fow_root.get_children():
+			if child != keep:
+				child.free()
+		_fow_overlay_retained_instance = keep
+		_fow_overlay_retained_count += 1
+	else:
+		_release_fow_overlay_retained_instance()
+		_clear_children(_fow_root)
 	_clear_fow_overlay_runtime_cache(true)
 	_fow_overlay_tile_count = 0
 	_fow_visible_tile_count = 0
@@ -9802,6 +9915,7 @@ func _rebuild_fog_of_war_visuals() -> void:
 	if _fow_overlay_render_tiles.is_empty() and _regional_tiles_by_chunk.is_empty():
 		_cache_fow_overlay_render_tiles(_select_tiles_for_visual_overlay(Array(_terrain_map_data.call("get_tiles"))))
 	if not _is_fog_of_war_visual_filter_active():
+		_release_fow_overlay_retained_instance()
 		_fow_visible_tile_count = _fow_overlay_render_tile_ids.size()
 		_fow_overlay_visibility_revision = int(_fog_of_war_state.get("visibility_revision", 0))
 		return
@@ -9818,6 +9932,21 @@ func _rebuild_fog_of_war_visuals() -> void:
 	_create_fow_overlay_safety_cover()
 	if not _fow_overlay_full_rebuild_pending:
 		_finalize_fow_overlay_full_rebuild()
+
+
+func _release_fow_overlay_retained_instance() -> void:
+	if is_instance_valid(_fow_overlay_retained_instance):
+		_fow_overlay_retained_instance.free()
+	_fow_overlay_retained_instance = null
+
+
+## Für Prüfer: Zustand des stufenweisen Nebel-Neuaufbaus (Punkt 1, Kartenansicht 06.12.2026).
+func get_fow_overlay_rebuild_snapshot() -> Dictionary:
+	return {"pending": _fow_overlay_full_rebuild_pending, "cursor": _fow_overlay_pending_cursor,
+		"pending_total": _fow_overlay_pending_tile_ids.size(), "retained": is_instance_valid(_fow_overlay_retained_instance),
+		"retained_count": _fow_overlay_retained_count,
+		"overlay_visible": is_instance_valid(_fow_overlay_multimesh_instance) and _fow_overlay_multimesh_instance.visible,
+		"mode": _fog_of_war_mode, "full_rebuild_count": _fow_overlay_full_rebuild_count}
 
 
 func _cache_fow_overlay_render_tiles(tiles: Array) -> void:
@@ -9957,6 +10086,7 @@ func _finalize_fow_overlay_full_rebuild() -> void:
 	_fow_overlay_pending_cursor = 0
 	if _fow_overlay_multimesh_instance != null and is_instance_valid(_fow_overlay_multimesh_instance):
 		_fow_overlay_multimesh_instance.visible = true
+	_release_fow_overlay_retained_instance()
 	if _fow_overlay_safety_cover != null and is_instance_valid(_fow_overlay_safety_cover):
 		_fow_overlay_safety_cover.free()
 	_fow_overlay_safety_cover = null
