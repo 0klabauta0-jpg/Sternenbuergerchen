@@ -18,6 +18,9 @@ const ARROW_LENGTH: float = 64.0
 const SHORT_ARROW_LENGTH: float = 36.0
 const CORNER_OUTSET: float = 3.0
 const CORNER_ARM: float = 12.0
+## Eckwinkel am Ziel (06.12., Playtest „das nervt“): ruhig und dauerhaft. Einmal je neuem Hinweis kurz einblenden, danach
+## stehen sie still; kein Pulsieren, kein Neuzeichnen je Bild. Mit reduzierter Bewegung sofort voll.
+const CORNERS_APPEAR_SECONDS: float = UiTokens.T_300
 const SHAFT_WIDTH: float = 18.0
 const HEAD_WIDTH: float = 40.0
 const HEAD_LENGTH: float = 28.0
@@ -80,6 +83,9 @@ var _has_last: bool = false
 var _unfit: bool = false
 var _last_view: Vector2 = Vector2.ZERO
 var _parts: Dictionary = {}
+## Einblenden der Eckwinkel: Start (msec, -1 = sofort voll) und Hinweistext, fuer den es lief.
+var _corners_appear_msec: int = -1
+var _corners_key: String = ""
 
 
 func _ready() -> void:
@@ -133,7 +139,31 @@ func show_at(target_rect: Rect2, text: String) -> void:
 		queue_redraw()
 		return
 	visible = true
-	set_process(pulse_enabled)
+	_update_motion()
+
+
+## Eckwinkel: einmal einblenden, dann Ruhe (kein _process). Pfeil: wie bisher pulsieren, solange pulse_enabled.
+func _update_motion() -> void:
+	if is_corner_mode():
+		if _text != _corners_key:
+			_corners_key = _text
+			_corners_appear_msec = -1 if UiMotion.is_reduced() else Time.get_ticks_msec()
+		set_process(get_corners_alpha() < 1.0)
+	else:
+		set_process(_showing and pulse_enabled)
+	queue_redraw()
+
+
+## Zeigt der Hinweis gerade Eckwinkel am Ziel (statt Pfeil)?
+func is_corner_mode() -> bool:
+	return _showing and not _card_only and not _pointer_off() and bool(_layout.get("has_pointer", true)) and bool(_layout.get("corners", false))
+
+
+## Deckkraft der Eckwinkel: 0 -> 1 in CORNERS_APPEAR_SECONDS, danach fest 1.
+func get_corners_alpha() -> float:
+	if _corners_appear_msec < 0:
+		return 1.0
+	return clampf(float(Time.get_ticks_msec() - _corners_appear_msec) / (CORNERS_APPEAR_SECONDS * 1000.0), 0.0, 1.0)
 
 
 ## Nur die Hinweiskarte, ohne Pfeil (Schritt ohne sichtbares Ziel oder Erklaerkarte). is_showing() bleibt false.
@@ -173,6 +203,7 @@ func hide_arrow() -> void:
 	_unfit = false
 	_has_last = false
 	_layout = {}
+	_corners_key = ""
 	visible = false
 	set_process(false)
 	_hide_parts()
@@ -199,6 +230,8 @@ func refresh_layout() -> void:
 		return
 	_last_slot_key = _slot_key()
 	_relayout()
+	if _showing:
+		_update_motion()
 
 
 ## Pfeil bzw. Eckwinkel allein (ohne Karte); leer ohne sichtbaren Pfeil.
@@ -255,7 +288,11 @@ func get_card_rect() -> Rect2:
 
 
 func _process(_delta: float) -> void:
-	if _showing and pulse_enabled:
+	if is_corner_mode():
+		queue_redraw()
+		if get_corners_alpha() >= 1.0:
+			set_process(false)
+	elif _showing and pulse_enabled:
 		queue_redraw()
 
 
@@ -447,9 +484,10 @@ func _draw() -> void:
 	if bool(_layout.get("corners", false)):
 		# Eckwinkel in Amber am Ziel (wie die Auswahlmarke), statt eines Pfeils ueber fremden Knoepfen.
 		var frame: Rect2 = Rect2(_layout["bounds"])
+		var corner_color: Color = Color(UiTokens.AMBER, UiTokens.AMBER.a * get_corners_alpha())
 		for corner: Array in [[frame.position, Vector2.RIGHT, Vector2.DOWN], [Vector2(frame.end.x, frame.position.y), Vector2.LEFT, Vector2.DOWN], [Vector2(frame.position.x, frame.end.y), Vector2.RIGHT, Vector2.UP], [frame.end, Vector2.LEFT, Vector2.UP]]:
 			var p: Vector2 = corner[0]
-			draw_polyline(PackedVector2Array([p + (corner[1] as Vector2) * CORNER_ARM, p, p + (corner[2] as Vector2) * CORNER_ARM]), UiTokens.AMBER, STROKE_WIDTH, true)
+			draw_polyline(PackedVector2Array([p + (corner[1] as Vector2) * CORNER_ARM, p, p + (corner[2] as Vector2) * CORNER_ARM]), corner_color, STROKE_WIDTH, true)
 		return
 	var direction: Vector2 = _layout["dir"]
 	var shift: Vector2 = Vector2.ZERO

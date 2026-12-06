@@ -48,6 +48,12 @@ func attach(next_target: Control) -> UiSelectionCorners:
 	return self
 
 
+## Als Hinweisziel (Tutor): einmal kurz einblenden (UiTokens.T_300), danach ruhig stehen. Keine Schleife, kein Pulsieren.
+func appear_once() -> UiSelectionCorners:
+	UiMotion.fade_in(self, 0.0, UiTokens.T_300)
+	return self
+
+
 func _process(_delta: float) -> void:
 	if target == null or not is_instance_valid(target):
 		queue_free()

@@ -57,3 +57,23 @@ Ein frischer Git-Checkout ohne die Bilder reproduziert den Fehler headless ebens
 ## Risiken / offen
 - Andere Modelle mit ausgelagerten, ungetrackten Texturen können in der exe ebenso ausfallen (Liste in der NOTIZ).
 - Ob die Exportquelle Git-Stand oder Hauptcheckout war, ist nicht belegt; mit versionierten Bildern ist beides gut.
+
+## Zusatz: Auswahlecken am Hinweisziel blinken nicht (06.12.2026)
+Playtest: Die vier orangen Ecken um das Fach „Primär“ (Hinweis „Hier per Drag and Drop ausrüsten“) blinken beim Öffnen,
+bis man darauf klickt („Das nervt voll“).
+
+Befund: Die Ecken selbst werden statisch gezeichnet. Der Hinweispfeil zeichnete sich aber auch im Eckmodus jedes Bild neu
+(`_process` → `queue_redraw`, gedacht für das Pulsieren des Pfeils). Im frischen Kampagnenstand, auch mit erzwungenem
+Neuaufbau des Panels, bei 1280 und 1920, blieb der Zustand headless und gerendert ruhig (Amber-Pixel konstant). Das
+konkrete Blinken aus dem Playtest ist damit **nicht nachgestellt**.
+
+Akzeptanz:
+- Ecken am Hinweisziel markieren ruhig und dauerhaft: einmal Einblenden in 0,3 s (`UiTokens.T_300`), danach Deckkraft 1,
+  keine Alpha- oder Skalierungsanimation, kein Tween, kein Neuzeichnen je Bild. Mit „Bewegungen reduzieren“ sofort voll.
+- Der Hinweis (Text, Karte) bleibt.
+- Zentral: `campaign_hint_arrow.gd` (Eckmodus aller Hinweise) und `UiSelectionCorners.appear_once()` (Leisteneintrag als
+  Hinweisziel, `homebase_operations_presenter.set_hint_highlight`). Der Pfeilmodus pulsiert unverändert.
+- Neu eingeblendet wird nur bei neuem Hinweistext oder nach dem Ausblenden, nicht bei jedem Neuaufbau des Ziels.
+
+Prüfung: `hint_corners_calm_verifier` (neu), Nachbarn `campaign_hint_arrow_component_verifier`,
+`campaign_hint_arrows_toggle_verifier`.

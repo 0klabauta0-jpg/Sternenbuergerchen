@@ -845,7 +845,7 @@ func set_hint_highlight(target_rect: Rect2) -> bool:
 	if found == null:
 		return false
 	_hint_button = found
-	_hint_corners = CORNERS.new().configure(10, 2, 3).attach(found)
+	_hint_corners = CORNERS.new().configure(10, 2, 3).attach(found).appear_once()
 	_hint_corners.name = "HintHighlight"
 	return true
 
