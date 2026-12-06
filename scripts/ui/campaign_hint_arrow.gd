@@ -62,6 +62,13 @@ var info_rects: Array[Rect2] = []
 var suppress_pointer: bool = false
 var _slot: String = ""
 var _last_slot_key: String = ""
+## Playtest 06.12. (Punkt 6): die Karte startet am Pfeil; zieht der Spieler sie weg, bleibt sie dort (fuer diese Sitzung).
+## Lage der linken oberen Ecke in Fensterkoordinaten; geteilt von allen Pfeilen (ein Spieler, eine Vorliebe).
+static var _user_card_pos: Vector2 = Vector2.ZERO
+static var _user_card_placed: bool = false
+var _grip: Control = null
+var _dragging: bool = false
+var _drag_offset: Vector2 = Vector2.ZERO
 var _label: Label = null
 var _overline_label: Label = null
 var _explain_label: Label = null
@@ -198,6 +205,7 @@ func get_box_style() -> StyleBoxFlat:
 
 
 func hide_arrow() -> void:
+	_dragging = false
 	_showing = false
 	_card_only = false
 	_unfit = false
@@ -333,6 +341,15 @@ func _ensure_label() -> void:
 		return
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	focus_mode = Control.FOCUS_NONE
+	_grip = Control.new()
+	_grip.name = "HintCardGrip"
+	_grip.mouse_filter = Control.MOUSE_FILTER_STOP
+	_grip.focus_mode = Control.FOCUS_NONE
+	_grip.mouse_default_cursor_shape = Control.CURSOR_MOVE
+	_grip.tooltip_text = "Hinweis verschieben: ziehen. Doppelklick: zurück an den Pfeil."
+	_grip.visible = false
+	_grip.gui_input.connect(_on_grip_input)
+	add_child(_grip)
 	_overline_label = _make_label("HintStep", SMALL_FONT_SIZE, UiTokens.TEXT_MUTED, true)
 	_label = _make_label("HintText", FONT_SIZE, UiTokens.TEXT, false)
 	_explain_label = _make_label("HintExplain", SMALL_FONT_SIZE, UiTokens.TEXT_MUTED, false)
@@ -342,8 +359,9 @@ func _ensure_label() -> void:
 
 
 func _hide_parts() -> void:
-	for node: Control in [_label, _overline_label, _explain_label, _off_button, _dismiss_button]:
-		if node != null:
+	for node: Control in [_grip, _label, _overline_label, _explain_label, _off_button, _dismiss_button]:
+		# Beim Ziehen bleibt der Griff sichtbar: Ausblenden nimmt ihm den Mausfokus, die naechste Bewegung kaeme nicht mehr an.
+		if node != null and not (node == _grip and _dragging):
 			node.visible = false
 
 
@@ -419,14 +437,22 @@ func _relayout() -> void:
 	_layout_count += 1
 	var view: Vector2 = _view_size()
 	if not card_slots.is_empty():
-		var pointer_target: Rect2 = Rect2() if _card_only or _pointer_off() else _target
-		_layout = slot_layout(pointer_target, view, content, avoid_rects, info_rects, card_slots, _slot, preferred_sides)
+		var near: Dictionary = {}
+		if not _card_only and _target.has_area():
+			near = arrow_card_layout(_target, view, content, avoid_rects, info_rects, preferred_sides, not _pointer_off())
+		if not near.is_empty():
+			_layout = near
+		else:
+			var pointer_target: Rect2 = Rect2() if _card_only or _pointer_off() else _target
+			_layout = slot_layout(pointer_target, view, content, avoid_rects, info_rects, card_slots, _slot, preferred_sides)
 		_slot = String(_layout.get("slot", ""))
+		_apply_user_card_pos(view)
 		_place_parts(content)
 		queue_redraw()
 		return
 	if _card_only:
 		_layout = card_layout(view, content, avoid_rects)
+		_apply_user_card_pos(view)
 	else:
 		_layout = compute_layout(_target, view, content, avoid_rects, preferred_sides)
 		if not bool(_layout["fits"]):
@@ -438,6 +464,7 @@ func _relayout() -> void:
 			_hide_parts()
 			queue_redraw()
 			return
+		_apply_user_card_pos(view)
 	_place_parts(content)
 	queue_redraw()
 
@@ -448,6 +475,10 @@ func _place_parts(content: Vector2) -> void:
 	if not has_box:
 		return
 	var box: Rect2 = Rect2(_layout["box"])
+	if _grip != null:
+		_grip.position = box.position
+		_grip.size = box.size
+		_grip.visible = true
 	var y: float = box.position.y + BOX_PAD_Y
 	var x: float = box.position.x + BOX_PAD_X
 	for entry: Array in [["overline", _overline_label, _overline], ["text", _label, _text], ["explain", _explain_label, _explain]]:
@@ -554,12 +585,116 @@ static func slot_layout(target: Rect2, view: Vector2, content: Vector2, avoid: A
 	if chosen.is_empty():
 		chosen = order[0] if not order.is_empty() else "top_center"
 	var box := Rect2(slot_position(chosen, view, box_size), box_size)
+	# R4 (06.12.): auf keinem Platz ganz frei (z. B. "Schliessen" eines offenen Fensters): in die naechste Flaeche ohne Knoepfe.
+	if box_size != Vector2.ZERO and _box_blocked(box, no_buttons):
+		var keep_target: Rect2 = keep_clear[0] if keep_clear.size() > 0 else Rect2()
+		var keep_pointer: Rect2 = keep_clear[1] if keep_clear.size() > 1 else Rect2()
+		box.position = _free_box_pos(box.position, box_size, view, no_buttons, keep_target, keep_pointer)
 	result["slot"] = chosen
 	result["box"] = box
 	result["has_box"] = box_size != Vector2.ZERO
 	var bounds: Rect2 = Rect2(result["bounds"])
 	result["rect"] = bounds.merge(box) if bounds.has_area() else box
 	return result
+
+
+## Playtest 06.12. (Punkt 6): Karte am Pfeil. Mit Pfeil: wie compute_layout (Karte am Pfeilende); verdeckt sie dort ein
+## Infofeld, rutscht sie in die naechste freie Flaeche. Ohne Pfeil (Ziel ausserhalb eines offenen Fensters, Eckwinkel an der
+## Leiste): Karte direkt neben dem Ziel in der naechsten freien Flaeche. Leer, wenn nichts passt (dann Ankerplaetze).
+static func arrow_card_layout(target: Rect2, view: Vector2, content: Vector2, avoid: Array[Rect2], info: Array[Rect2], sides: Array[String], with_pointer: bool) -> Dictionary:
+	if content == Vector2.ZERO or not target.has_area():
+		return {}
+	var box_size: Vector2 = content + Vector2(BOX_PAD_X * 2.0, BOX_PAD_Y * 2.0)
+	var blocked: Array[Rect2] = avoid.duplicate()
+	blocked.append_array(info)
+	var view_rect: Rect2 = Rect2(Vector2(EDGE_MARGIN, EDGE_MARGIN), view - Vector2(EDGE_MARGIN * 2.0, EDGE_MARGIN * 2.0))
+	if with_pointer:
+		var layout: Dictionary = compute_layout(target, view, content, avoid, sides)
+		if not bool(layout.get("fits", false)) or not bool(layout.get("has_box", false)):
+			return {}
+		var box: Rect2 = Rect2(layout["box"])
+		var bounds: Rect2 = Rect2(layout["bounds"])
+		if _box_blocked(box, info):
+			var free_pos: Vector2 = _free_box_pos(box.position, box_size, view, blocked, target.grow(8.0), bounds.grow(8.0))
+			box = Rect2(free_pos, box_size)
+			if _box_blocked(box, avoid) or box.intersects(target) or box.intersects(bounds) or not view_rect.encloses(box):
+				return {}
+		var result: Dictionary = layout.duplicate()
+		result["box"] = box
+		result["rect"] = bounds.merge(box)
+		result["has_pointer"] = true
+		result["slot"] = "arrow"
+		return result
+	# Ohne Pfeil: rechts neben dem Ziel auf Hoehe seiner Oberkante, sonst die naechste freie Stelle.
+	var start := Vector2(target.end.x + TARGET_GAP + 6.0, target.position.y)
+	start = start.clamp(view_rect.position, (view_rect.end - box_size).max(view_rect.position))
+	var pos: Vector2 = start
+	if _box_blocked(Rect2(start, box_size), blocked) or Rect2(start, box_size).intersects(target.grow(8.0)):
+		pos = _free_box_pos(start, box_size, view, blocked, target.grow(8.0), Rect2())
+	var card := Rect2(pos, box_size)
+	if card.intersects(target) or _box_blocked(card, avoid) or not view_rect.encloses(card):
+		return {}
+	return {"side": "card", "dir": Vector2.ZERO, "tip": Vector2.ZERO, "tail": Vector2.ZERO, "poly": PackedVector2Array(), "bounds": Rect2(),
+		"fits": true, "has_pointer": false, "box": card, "has_box": true, "rect": card, "slot": "arrow"}
+
+
+## Vom Spieler gelegte Karte: Lage uebernehmen (im Fenster gehalten); der Pfeil zeigt weiter auf das Ziel.
+func _apply_user_card_pos(view: Vector2) -> void:
+	if not _user_card_placed or _layout.is_empty() or not bool(_layout.get("has_box", false)):
+		return
+	var box: Rect2 = Rect2(_layout["box"])
+	var high: Vector2 = (view - Vector2(EDGE_MARGIN, EDGE_MARGIN) - box.size).max(Vector2(EDGE_MARGIN, EDGE_MARGIN))
+	box.position = _user_card_pos.clamp(Vector2(EDGE_MARGIN, EDGE_MARGIN), high)
+	_layout["box"] = box
+	_layout["slot"] = "user"
+	var bounds: Rect2 = Rect2(_layout.get("bounds", Rect2()))
+	_layout["rect"] = bounds.merge(box) if bounds.has_area() else box
+
+
+## Karte ziehen: Druck nimmt sie auf, Bewegen legt sie mit, Loslassen laesst sie dort; Doppelklick legt sie zurueck an den Pfeil.
+func _on_grip_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+		var button: InputEventMouseButton = event
+		if button.double_click:
+			reset_card_position()
+		elif button.pressed:
+			_dragging = true
+			# Ereignislage ist relativ zum Griff (= linke obere Ecke der Karte): das ist der Griffpunkt auf der Karte.
+			_drag_offset = button.position
+		else:
+			_dragging = false
+		_grip.accept_event()
+	elif event is InputEventMouseMotion and _dragging:
+		move_card_to(_grip.position + (event as InputEventMouseMotion).position - _drag_offset)
+		_grip.accept_event()
+
+
+## Karte an eine Stelle legen (Fensterkoordinaten der linken oberen Ecke); bleibt dort fuer alle folgenden Hinweise.
+func move_card_to(position_in_view: Vector2) -> void:
+	_user_card_pos = position_in_view
+	_user_card_placed = true
+	if not has_content() or _layout.is_empty():
+		return
+	_apply_user_card_pos(_view_size())
+	_place_parts(_measure_card())
+	queue_redraw()
+
+
+## Karte wieder an den Pfeil (vergisst die Lage des Spielers).
+func reset_card_position() -> void:
+	_user_card_placed = false
+	_dragging = false
+	refresh_layout()
+
+
+## Hat der Spieler die Karte verschoben?
+static func is_card_user_placed() -> bool:
+	return _user_card_placed
+
+
+## Fuer Pruefer: Lage des Spielers vergessen (statisch, gilt fuer alle Pfeile).
+static func forget_user_card_position() -> void:
+	_user_card_placed = false
 
 
 ## Ankerplatz der Karte (linke obere Ecke), im Fenster gehalten.

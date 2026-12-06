@@ -130,6 +130,16 @@ func _explain(label: String) -> void:
 	print("INFO %s: Schiff has_payload=%s pilot_aboard=%s aboard=%s/%s can_start=%s busy=%s" % [label, str(craft.get("has_payload")), str(craft.get("pilot_aboard")), str(craft.get("aboard_count")), str(craft.get("passenger_count")), str(craft.get("can_start")), str(craft.get("busy"))])
 
 
+## Wartet, bis der Hinweis auf `target` zeigt (hoechstens `seconds`).
+func _wait_target(target: Control, seconds: float) -> void:
+	var end := Time.get_ticks_msec() + int(seconds * 1000.0)
+	while Time.get_ticks_msec() < end:
+		_tut.call("refresh")
+		await process_frame
+		if _arrows.call("get_active_target") == target and bool(_arrow.call("is_showing")):
+			return
+
+
 func _wait_frames(count: int) -> void:
 	for i in count:
 		_tut.call("refresh")
@@ -224,7 +234,14 @@ func _part_a_full_order() -> void:
 	await _wait_frames(6)
 	var slot: Control = _slot()
 	_check(slot != null and slot.is_visible_in_tree(), "A1: Waffenplatz 1 der gewaehlten Person ist sichtbar")
+	# Ein eben erst sichtbar gewordenes Ziel sucht der Hinweis hoechstens alle target_research_msec (500 ms) neu.
+	await _wait_target(slot, 1.5)
 	_points_at(slot, "A1 Platz")
+	# Playtest 06.12. (Punkt 6): die Karte "Hier per Drag and Drop ausruesten" steht am Pfeil, nicht weit rechts davon.
+	var card_a1: Rect2 = _arrow.call("get_card_rect")
+	var pointer_a1: Rect2 = _arrow.call("get_pointer_rect")
+	# Liegt am Pfeilende Text, rutscht die Karte in die naechste freie Flaeche; sie bleibt in Pfeilnaehe (nicht weit rechts).
+	_check(card_a1.has_area() and pointer_a1.has_area() and card_a1.grow(64.0).intersects(pointer_a1), "A1 Platz: Hinweiskarte steht am Pfeil (Karte %s, Pfeil %s)" % [card_a1, pointer_a1])
 	_check(_active() == "equip_weapon", "A1: weiter Hinweis 'equip_weapon'")
 	await _check_click_through()
 	# Anlegen ueber das echte Ziehen-Signal des Platzes (wie der Mausweg).
@@ -247,10 +264,13 @@ func _part_a_full_order() -> void:
 	chooser.item_selected.emit(1)
 	await _wait_frames(30)
 	_check(await _wait_hint("refuel_ship"), "A2: Hinweis bleibt, nachdem das Schiff gewaehlt ist")
-	var refuel: Control = _in("MissionServices", "RefuelCraft")
+	# R6 (06.12.): seit "Volltanken" (475d30e0b) zeigt der Hinweis laut data/campaign_hint_arrows.json auf RefuelFull, nicht mehr
+	# auf den Mengenknopf RefuelCraft; der Pruefer folgt dem Ziel des Hinweises.
+	var refuel: Control = _in("MissionServices", "RefuelFull")
 	if refuel == null or not refuel.is_visible_in_tree():
-		refuel = _in("BaseServices", "RefuelCraft")
-	_check(refuel != null and refuel.is_visible_in_tree(), "A2: RefuelCraft ist sichtbar")
+		refuel = _in("BaseServices", "RefuelFull")
+	_check(refuel != null and refuel.is_visible_in_tree(), "A2: Volltanken (RefuelFull) ist sichtbar")
+	await _wait_target(refuel, 1.5)
 	_points_at(refuel, "A2 Tankknopf")
 	for i in 40:
 		if _fuel_full():

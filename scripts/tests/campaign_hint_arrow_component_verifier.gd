@@ -67,6 +67,9 @@ func _run() -> void:
 		# Block C: nur die beiden Knoepfe der Hinweiskarte ("Hinweise aus", "Verstanden") nehmen Klicks an.
 		if control is Button and String(control.name) in ["HintsOff", "HintDismiss"]:
 			continue
+		# Playtest 06.12. (Punkt 6): die Karte selbst ist ein Griff zum Verschieben; er deckt nur die Karte ab, nicht das Fenster.
+		if String(control.name) == "HintCardGrip":
+			continue
 		if control.mouse_filter != Control.MOUSE_FILTER_IGNORE:
 			all_ignore = false
 			print("mouse_filter nicht IGNORE bei " + str(control.name))
