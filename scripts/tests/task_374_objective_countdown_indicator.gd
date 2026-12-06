@@ -148,7 +148,7 @@ func _test_objective_status_view_compact_hud_timer() -> void:
 	await _wait_frames(3)
 	var snapshot: Dictionary = Dictionary(view.call("get_objective_status_view_snapshot"))
 	_assert(bool(snapshot.get("countdown_visible", false)), "Objective status view shows valid countdown")
-	_assert(String(snapshot.get("text", "")).contains("TIME 00:09"), "Objective status view formats compact countdown text")
+	_assert(String(snapshot.get("text", "")).contains("Zeit 00:09"), "Objective status view formats compact countdown text (deutsch)")
 	_assert(String(snapshot.get("urgency", "")) == "critical", "Objective status view exposes timer urgency")
 	_assert(int(snapshot.get("line_count", 0)) <= 2 and bool(snapshot.get("fixed_layout", false)), "Objective status view keeps fixed compact two-line layout")
 
@@ -157,7 +157,7 @@ func _test_objective_status_view_compact_hud_timer() -> void:
 	await _wait_frames(3)
 	var no_timer_snapshot: Dictionary = Dictionary(view.call("get_objective_status_view_snapshot"))
 	_assert(not bool(no_timer_snapshot.get("countdown_visible", true)), "Objective status view hides timer when source is missing")
-	_assert(not String(no_timer_snapshot.get("text", "")).contains("TIME"), "Objective status view does not invent a timer")
+	_assert(not String(no_timer_snapshot.get("text", "")).contains("Zeit"), "Objective status view does not invent a timer")
 	container.queue_free()
 	await _wait_frames(2)
 

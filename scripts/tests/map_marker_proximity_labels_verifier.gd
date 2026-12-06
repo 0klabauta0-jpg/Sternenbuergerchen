@@ -113,6 +113,17 @@ func _test_proximity_and_services() -> void:
 	await _wait_seconds(0.4)
 	_assert(_node_visible(status_root, "MissionInteractionStateMarker_ship_return"), "Freigegeben: Ring am Schiff erscheint")
 	_assert(_label_visible(status_root, "MissionInteractionStateLabel_ship_return"), "Freigegeben und nah: 'Mit dem Chip zum Schiff' beschriftet")
+	# Eroberungsmodi: Zielschild auf Deutsch statt "OBJ team_alpha / CAP 40% CONTESTED".
+	view.set("_mission_status_payload", {"objective_owner_team_id": "", "objective_capturing_team_id": "team_bravo", "objective_contested": false})
+	var objective_text: String = String(view.call("_build_objective_status_label_text", 0.4))
+	_assert(objective_text == "Ziel: neutral
+Einnahme 40 % · geht an Team Bravo", "Zielschild deutsch (%s)" % objective_text.replace("
+", " / "))
+	view.set("_mission_status_payload", {"objective_owner_team_id": "team_alpha", "objective_contested": true})
+	objective_text = String(view.call("_build_objective_status_label_text", 1.0))
+	_assert(objective_text == "Ziel: Team Alpha
+Einnahme 100 % · umkämpft" and not objective_text.contains("OBJ") and not objective_text.contains("CAP"), "Zielschild umkämpft deutsch (%s)" % objective_text.replace("
+", " / "))
 	view.queue_free()
 	unit.queue_free()
 	await _wait_frames(2)

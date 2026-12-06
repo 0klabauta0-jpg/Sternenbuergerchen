@@ -14984,19 +14984,25 @@ func _add_mission_result_visual(anchor_world_position: Vector2) -> void:
 	_mission_result_visible = true
 
 
+## Playtest 06.12.2026: Spielertext statt Debugkennungen ("OBJ team_alpha / CAP 40% CONTESTED").
 func _build_objective_status_label_text(progress: float) -> String:
-	var owner_text: String = String(_mission_status_payload.get("objective_owner_team_id", "")).strip_edges()
-	if owner_text.is_empty():
-		owner_text = "neutral"
+	var owner_id: String = String(_mission_status_payload.get("objective_owner_team_id", "")).strip_edges()
 	var progress_percent: int = int(round(progress * 100.0))
-	var line_two: String = "CAP %d%%" % progress_percent
+	var line_two: String = "Einnahme %d %%" % progress_percent
 	if bool(_mission_status_payload.get("objective_contested", false)):
-		line_two += " CONTESTED"
+		line_two += " · umkämpft"
 	else:
 		var capturing_team: String = String(_mission_status_payload.get("objective_capturing_team_id", "")).strip_edges()
-		if not capturing_team.is_empty() and capturing_team != owner_text:
-			line_two += " -> %s" % capturing_team
-	return "OBJ %s\n%s" % [owner_text, line_two]
+		if not capturing_team.is_empty() and capturing_team != owner_id:
+			line_two += " · geht an %s" % team_display_name(capturing_team)
+	return "Ziel: %s\n%s" % [team_display_name(owner_id), line_two]
+
+
+## "team_alpha" -> "Team Alpha", leer -> "neutral". Nur Anzeige.
+static func team_display_name(team_id: String) -> String:
+	var id := team_id.strip_edges()
+	if id.is_empty() or id == "neutral": return "neutral"
+	return "Team " + id.trim_prefix("team_").replace("_", " ").capitalize()
 
 
 func _get_objective_status_color() -> Color:
