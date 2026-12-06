@@ -9,9 +9,10 @@ TILE = (24, 38, 42, 255)
 BACK = (13, 20, 22, 255)
 
 
-def with_outline(image, width=7):
+def with_outline(image, width=6):
+    # Duenne Petrol-Kontur ohne Halo (UI-Baukasten): bei 256 px etwa 6 px, in der Kachel (40 px) rund 1 px.
     alpha = image.getchannel("A").point(lambda v: 255 if v > 24 else 0)
-    grown = alpha.filter(ImageFilter.MaxFilter(width * 2 + 1)).filter(ImageFilter.GaussianBlur(1.0))
+    grown = alpha.filter(ImageFilter.MaxFilter(width * 2 + 1))
     out = Image.new("RGBA", image.size, (0, 0, 0, 0))
     ring = Image.new("RGBA", image.size, PETROL)
     ring.putalpha(grown)

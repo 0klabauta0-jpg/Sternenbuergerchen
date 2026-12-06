@@ -67,6 +67,11 @@ Playtest-Wunsch des Nutzers. Drei Teile, je ein Commit.
 
 **Form je Einsatzort.** Gerendert für die 64er-Befehlskacheln und die Sternkarte (Leiste 20 px, Marker 18–28 px). Einfarbige SVG im Baukastenstil (24er Raster, Strich ~1,5) für die Knopfreihen (Icon 12 px) und die Anflugknöpfe (30 × 26).
 
+**Abstimmung UI-Baukasten (06.12.2026, bestätigt mit zwei Änderungen).**
+- SVG: 24er Raster, runde Enden, ohne Rahmen, weiß + modulate, ID in `UiShellIcons`. Für die 12-px-Knopfreihen Strich **2,0** (sonst 0,75 px, verschwimmt); Anflugknöpfe (~20 px) Strich 1,5. Jede SVG mit `.import` in git.
+- Gerendert: Grund Knochenweiß `e4d6b9`, Akzent nur auf einem Modellteil: Ocker `f4bf62` Kampf und Wirtschaft (Angreifen, Ziel, Nehmen, Credits, Handel, Aufträge), Cyan `7fe9ea` Bewegung und Navigation (Bewegen, Flanke, Aufsitzen, Auge, Karte, Reichweite, Erreichbar, Sprit), Grün `8be07a` Leute und Basis (Trupp, Basis, Kommendes), ohne Akzent GO, Halten, Leeren, Löschen, Ordnen. GO liegt im Kit auf der Ockerplatte (`knopf_haupt`), daher dort kein Ocker.
+- Die Kachel ist der Grund. Nur dünne Petrol-Kontur, rund 1 px in Endgröße, kein Halo, keine eigene Platte. Gesperrt per modulate `TEXT_DISABLED`, keine eigenen Graufassungen.
+
 **Liste und Credits (Richtwert 15 je Modell ohne Textur).**
 
 | Gruppe | Icons | Form | Modelle |
