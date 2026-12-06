@@ -96,6 +96,9 @@ func _run() -> void:
 			continue
 		var focus: Vector2 = view.call("_position_3d_to_world", Vector3(float(parts[1]) * cell, 0.0, float(parts[2]) * cell))
 		view.set("_camera_size", float(parts[3]))
+		# Optional fuenfter Teil: Gierwinkel der Kamera in Grad (Standard 45), z. B. Bunkerfront "bunker:71.5:17.5:12:225"
+		if parts.size() >= 5:
+			view.set("_camera_yaw_degrees", float(parts[4]))
 		view.call("focus_world_position", focus)
 		view.call("_update_camera_transform")
 		await _settle(view)

@@ -58,7 +58,8 @@ const PLACE_SCALE = preload("res://scripts/terrain/place_model_scale.gd")
 const PLACE_MAPS := {
 	"res://maps/Ground_Mission02_128x128.json": [69, 101.7841, 0, 0.0],
 	"res://maps/trade_outpost.json": [107, 137.3654, 4, 29.5264],
-	"res://maps/windbruch_outpost.json": [142, 263.7472, 0, 0.0],
+	# Bunker P1 (06.12.2026): +1 Requisit bunker_klippe_v1.tscn in Metern (field_metres, Weltfaktor 1,1632)
+	"res://maps/windbruch_outpost.json": [143, 264.9104, 0, 0.0],
 	"res://maps/satellite_crash_site.json": [104, 106.0982, 1, 1.1632],
 }
 ## Teil 2 (05.12.): Notfallkarten durch model_error_marker.gd ersetzt; keine Ausnahme mehr.

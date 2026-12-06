@@ -16,6 +16,7 @@ extends RefCounted
 ## und jedem Massstab dicht (die Mitten-Regel unten haengt bei Drehungen = 0/30 mod 60 an Rundung, siehe Task ED5).
 ## Wie E4b: nur zur Laufzeit im TerrainRegistry (Wegsuche, native Navigation und Sicht lesen von dort); die Karte bleibt.
 ## Gebaeude ohne Innenleben (interior=false) bleiben unveraendert (Haken fuer spaeter).
+## Bunker P1 (06.12.2026): Eintrag mit "door_locked": true -> Innenraum wird geoeffnet, die Tuerfelder bleiben gesperrt.
 const CONFIG_PATH: String = "res://data/visual/gebaeude_innenraum.json"
 const HEX_GRID_SCRIPT: GDScript = preload("res://scripts/terrain/hex_grid.gd")
 const TILE_SCRIPT: GDScript = preload("res://scripts/terrain/terrain_tile_data.gd")
@@ -369,14 +370,17 @@ static func _open_ground(registry, start: Vector2i, excluded: Array) -> bool:
 	return seen.size() >= 24
 
 
-static func _setze(registry, grid: Vector2i, walkable: bool) -> bool:
+## level >= 0 setzt zusaetzlich die Standhoehe (nur die verschlossene Bunkertuer).
+static func _setze(registry, grid: Vector2i, walkable: bool, level: int = -1) -> bool:
 	var tile = registry.call("get_tile_at_grid", grid)
 	if tile == null:
 		return false
 	var height: int = 3 if not walkable else 0
-	if bool(tile.walkable) == walkable and bool(tile.blocks_los) == (not walkable) and int(tile.object_height) == height:
+	if bool(tile.walkable) == walkable and bool(tile.blocks_los) == (not walkable) and int(tile.object_height) == height and (level < 0 or int(tile.height_level) == level):
 		return false
 	var data: Dictionary = tile.to_dict()
+	if level >= 0:
+		data["height_level"] = level
 	data["walkable"] = walkable
 	data["blocks_los"] = not walkable
 	data["object_height"] = height
@@ -439,8 +443,10 @@ static func apply_to_registry(map_data, registry, cell: float = 1.0) -> Dictiona
 		# Wandfelder zaehlen dabei schon als zu (sonst entscheidet ein zweites Anwenden anders als das erste)
 		if reason.is_empty() and not _open_ground(registry, opened.grid_position, c.inner + c.door + access + c.wall):
 			reason = "vor der Tuer nur eine abgeschlossene Nische (Requisiten/Klippe)"
+		var locked: bool = bool(Dictionary(building.entry).get("door_locked", false))
 		if reason.is_empty():
-			for grid in c.inner + c.door + access:
+			# Verschlossene Tuer zaehlt nicht mit: sie steht im Registry auf Wandhoehe (siehe unten), sonst entschiede ein zweites Anwenden anders
+			for grid in c.inner + ([] if locked else c.door) + access:
 				var tile = registry.call("get_tile_at_grid", grid)
 				if tile == null or int(tile.height_level) != int(opened.height_level) or int(tile.ramp_direction) >= 0:
 					reason = "Innenraum/Tuer nicht auf einer Stufe mit dem Boden vor der Tuer"
@@ -453,11 +459,24 @@ static func apply_to_registry(map_data, registry, cell: float = 1.0) -> Dictiona
 			if not access.has(grid):
 				walls.append(grid)
 		c["wall"] = walls
+		# Bunker P1 (06.12.2026): door_locked haelt die Tuerfelder fuer Weg und Sicht zu (Innenraum offen, aber nicht erreichbar);
+		# geoeffnet wird spaeter ueber den Bunkerauftrag (docs/dev/bunker_entwurf.md, Abschnitt 3.1). Die verschlossene Tuer steht
+		# im Registry auf der Hoehe der hoechsten Wand: das Sichtmodell kennt keinen Sturz, sonst saehe eine Figur auf dem Plateau
+		# flach ueber den Vorplatz durch die Tuer in den Raum.
 		for grid in walls:
 			if _setze(registry, grid, false):
 				changed += 1
-		for grid in c.inner + c.door + access:
+		if locked:
+			var lift: int = 0
+			for grid in walls:
+				var wall_tile = registry.call("get_tile_at_grid", grid)
+				if wall_tile != null:
+					lift = maxi(lift, int(wall_tile.height_level))
+			for grid in c.door:
+				if _setze(registry, grid, false, lift):
+					changed += 1
+		for grid in c.inner + ([] if locked else c.door) + access:
 			if _setze(registry, grid, true):
 				changed += 1
-		report[String(building.id)] = {"inner": c.inner, "wall": c.wall, "door": c.door, "access": access, "changed": changed}
+		report[String(building.id)] = {"inner": c.inner, "wall": c.wall, "door": c.door, "access": access, "changed": changed, "locked": locked}
 	return report

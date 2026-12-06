@@ -72,6 +72,12 @@ const POLISA_BEFORE_TRIPO_CLINIC_FINGERPRINT := "a0c35d7380e47638a4b605d5ec17ff1
 const POLISA_BEFORE_TRIPO_CLINIC_BYTES := 1235451
 const POLISA_BEFORE_TRIPO_CLINIC_SHA := "ce78cfe24de09b7c78fc8d4db7fd535a5b29340a1e04403486ceebe5c2100f68"
 const WINDBRUCH_PASSAGE_PREVIOUS := "res://data/reference/field_scale_legacy/windbruch_passage_legacy.json"
+## Bunker P1 (06.12.2026): Klippenbunker aus dem Plateau geschnitten (scripts/tools/place_bunker_site.py). Juengste Revision:
+## wird vor allen aelteren Deltas zurueckgenommen.
+const BUNKER_KIND := "bunker_before_site"
+const BUNKER_REFERENCES := {
+	"res://maps/windbruch_outpost.json": "res://data/reference/field_scale_legacy/windbruch_outpost_before_bunker.json",
+}
 
 
 static func reference_for(path: String) -> Dictionary:
@@ -94,6 +100,9 @@ static func reference_for_checkpoint(path: String, map_id: Variant, fingerprint:
 			return {"map_id": map_id, "fingerprint": fingerprint}
 		return {}
 	var candidates: Array[Dictionary] = []
+	var before_bunker := _bunker_reference(path)
+	if not before_bunker.is_empty():
+		candidates.append(before_bunker)
 	var planet_cliffs := _planet_cliffs_reference(path)
 	if not planet_cliffs.is_empty():
 		candidates.append(planet_cliffs)
@@ -163,6 +172,13 @@ static func _outpost_reference(path: String) -> Dictionary:
 	return parsed if parsed is Dictionary else {}
 
 
+static func _bunker_reference(path: String) -> Dictionary:
+	if not BUNKER_REFERENCES.has(path):
+		return {}
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(BUNKER_REFERENCES[path]))
+	return parsed if parsed is Dictionary else {}
+
+
 static func _planet_cliffs_reference(path: String) -> Dictionary:
 	if not PLANET_CLIFFS_REFERENCES.has(path):
 		return {}
@@ -180,6 +196,14 @@ static func load_previous(path: String, reference: Dictionary) -> TerrainMapData
 	var source: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if not source is Dictionary or source.get("map_name") != reference.get("map_id") or not source.get("tiles") is Array:
 		return null
+	if BUNKER_REFERENCES.has(path):
+		if reference.get("kind") == BUNKER_KIND:
+			return _restore(source, path, reference, fields)
+		var before_bunker := _bunker_reference(path)
+		if before_bunker.get("kind") != BUNKER_KIND or before_bunker.get("fields") != ASCHENTAL_REFERENCE_FIELDS:
+			return null
+		if not _apply_patch(source.tiles, before_bunker.get("tiles", []), ASCHENTAL_REFERENCE_FIELDS):
+			return null
 	if PLANET_CLIFFS_REFERENCES.has(path):
 		if reference.get("kind") == PLANET_CLIFFS_KIND:
 			return _restore(source, path, reference, fields)
@@ -291,7 +315,9 @@ static func _restore(source: Dictionary, path: String, reference: Dictionary, fi
 	source["place_presentation"] = Dictionary(reference.presentation).duplicate(true)
 	# Vorgaengerrevisionen zeigten die Aussenposten im Altmass; die Marke haelt ihre Huellen und Fingerabdruecke gleich
 	# (outpost_structure_models.gd, Restplan Modellgroessen Teil 2 Punkt 5).
-	source.place_presentation[OUTPOST_LEGACY_SCALE_KEY] = true
+	# Der Stand direkt vor dem Bunker (06.12.2026) lag schon nach Teil 2 und traegt die Marke nicht.
+	if reference.get("kind") != BUNKER_KIND:
+		source.place_presentation[OUTPOST_LEGACY_SCALE_KEY] = true
 	var map := MAP.load_from_dictionary(source, path)
 	return null if map.has_load_issue() else map
 

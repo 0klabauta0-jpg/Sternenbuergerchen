@@ -5,6 +5,7 @@ extends SceneTree
 ##  2. Weg von draussen hinein: GDScript-Wegsuche und (wenn geladen) native Wegsuche kommen im Innenfeld an
 ##  3. Sicht: von der Seite durch die Wand geblockt, von vor der Tuer hinein frei
 ##  4. Alle Marken bleiben erreichbar (ab spawn_alpha), das Innere ist erreichbar
+##  4b. Bunker mit door_locked: Innenraum offen, Tuer zu, Inneres nicht erreichbar (Bunker P1, 06.12.2026)
 ##  5. Gebaeude ohne Innenleben (Templer-Posten, Labor, Farm) haben interior=false (nur Haken)
 const INNENRAUM: GDScript = preload("res://scripts/terrain/gebaeude_innenraum.gd")
 const BLOCKING: GDScript = preload("res://scripts/terrain/outpost_structure_blocking.gd")
@@ -70,6 +71,7 @@ var _passed := 0
 var _failed := 0
 var _buildings_checked := 0
 var _closed := 0
+var _locked := 0
 ## Feldgroesse einmal gelesen (BLOCKING.cell_size() liest bei jedem Aufruf die Zuordnungsdatei)
 var _cell_size := 0.0
 
@@ -96,7 +98,7 @@ func _run() -> void:
 	print("INFO: native Erweiterung ", "vorhanden" if ClassDB.class_exists("NativeNavigationKernel") else "nicht geladen")
 	for map_path in MAPS:
 		await _check_map(map_path)
-	_check(_buildings_checked >= 10, "begehbare Gebaeude auf den Einsatzkarten geprueft: %d (zu, weil der Zugang versperrt ist: %d)" % [_buildings_checked, _closed])
+	_check(_buildings_checked >= 10, "begehbare Gebaeude auf den Einsatzkarten geprueft: %d (zu, weil der Zugang versperrt ist: %d; Tuer verschlossen: %d)" % [_buildings_checked, _closed, _locked])
 	_check_shops()
 	print("GEBAEUDE_INNENRAUM passed=%d failed=%d" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
@@ -234,6 +236,14 @@ func _check_map(map_path: String) -> void:
 			if not bool(tile.walkable) and bool(tile.blocks_los):
 				walls_ok += 1
 		_check(walls > 0 and walls_ok == walls, "%s: Wandfelder gesperrt fuer Weg und Sicht (%d von %d)" % [bid, walls_ok, walls])
+		# Bunker P1 (06.12.2026): door_locked -> Innenraum offen, Tuer zu, kein Weg hinein (bunker_klippe_verifier prueft den Rest)
+		if bool(rep.get("locked", false)):
+			_locked += 1
+			var inner_open := Array(rep.get("inner", [])).filter(func(g) -> bool: return bool(registry.call("is_walkable", g)) and not bool(registry.call("blocks_los_at_grid", g))).size()
+			var door_shut := Array(rep.get("door", [])).filter(func(g) -> bool: return not bool(registry.call("is_walkable", g)) and bool(registry.call("blocks_los_at_grid", g))).size()
+			_check(inner_open > 0 and inner_open == Array(rep.get("inner", [])).size() and door_shut == Array(rep.get("door", [])).size() and door_shut > 0, "%s: verschlossen, %d Innenfelder offen, %d Tuerfelder zu" % [bid, inner_open, door_shut])
+			_check(not Array(rep.get("inner", [])).any(func(g) -> bool: return reach_after.has(g)), "%s: verschlossen, Inneres ab spawn_alpha nicht erreichbar" % bid)
+			continue
 		var open_ok := 0
 		for grid in inner_cells + door_cells:
 			var tile = registry.call("get_tile_at_grid", grid)

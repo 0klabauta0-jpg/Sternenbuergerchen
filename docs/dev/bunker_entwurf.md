@@ -202,7 +202,7 @@ Ein Suchlauf über die Kartendateien hat nur gelesen und nichts geändert. Gesuc
 
 Ergebnis: Fünf der sechs auswählbaren Bodenkarten haben passende Wände. Auf GM01 wird es eng. Polisa bekommt keinen Bunker. Das deckt „fast jede Karte“.
 
-*Unbekannt*: Wie hoch eine Stufe in Metern ist. GM01 rechnet mit 0,5 m, die Regionalkarten haben `regional_height_step` 0,75. Eine Tür mit 2,10 m lichter Höhe und dazu eine Felsdecke brauchen voraussichtlich eine Wand von mindestens 4 Stufen. Das wird im Pilot an der echten Szene gemessen.
+*Im Pilot gemessen (06.12.2026)*: Eine Stufe ist auf Windbruch `get_regional_height_step()` = 0,75 × Relief 1,5 = 1,125 Welteinheiten, also rund 0,97 m (1,1632 Einheiten je Meter). Das Plateau auf Stufe 4 liegt bei 4,5 Einheiten = 3,87 m. Das reicht für einen 2,04 m hohen Durchgang und die Felsdecke darüber.
 
 ### 4.2 Wie Bunker auf die Karten kommen (Empfehlung: offline gesucht, gespeichert, im Editor nachjustiert)
 
@@ -230,7 +230,7 @@ Ergebnis: Fünf der sechs auswählbaren Bodenkarten haben passende Wände. Auf G
 | Teil | vorhanden | fehlt / Vorschlag |
 |---|---|---|
 | Eingang außen | `windbruch_kit_20261114/wb_bunker_entrance.glb` (2,9 × 2,6 × 2,0 m, Kulisse, nicht begehbar, Tür nicht getrennt) | **neu**: Panzertür in Betonrahmen für den Felseinbau, Türblatt als eigener Knoten (zu/offen), lichte Höhe 2,10 m nach dem Maßstab im STILGUIDE (Faktor 4,00, Schwellenmitte und Außenrichtung markiert) |
-| Felsdecke und Deckrand | `felsen_20261129/` (Brocken klein/mittel/groß, Brockenfeld, Felsmassiv, Tafelberg) | Wiederverwenden. **Risiko**: Die Farb-, ORM- und Normal-Texturen dieses Ordners sind auf `main` nicht eingecheckt (in `git status` untracked). Sie fehlen deshalb in Worktrees und in der exe. Vor dem Pilot einchecken oder andere Felsen nehmen (vgl. Absturz „Anflug starten“ vom 06.12.). |
+| Felsdecke und Deckrand | `felsen_20261129/` (Brocken klein/mittel/groß, Brockenfeld, Felsmassiv, Tafelberg) | Wiederverwenden (im Pilot für Felsdecke und Deckrand verwendet). Die untracked Farb-, ORM- und Normal-Texturen entstehen beim Import aus den eingecheckten GLB; sie fehlen nur, wenn ein Export ohne Import gebaut wird (vgl. Absturz „Anflug starten“ vom 06.12.). |
 | Innenraum | Kenney `modular_space` (corridor-wide, room-wide, gate-door), `factory/door*`, `space_station/wall*`, `polisa_raeume_20261201/gang_begehbar` | Pilot: Kenney-Teile als Platzhalter. Danach **neu über Tripo**: ein kleiner Bunkerbausatz aus Gangstück, Raumwand mit Stütze, Innentür, Kisten und Lampe, in Graphit, Petrol und Signalocker nach STILGUIDE, Fels nur an der Außenhaut |
 | Flugabwehr | `flugabwehr_kit_20261114/fa_hagel.glb`, `fa_donnerkeil.glb` | vorhanden; eventuell ein Sandsackring als Stellungsrand |
 | Türlaufzeit (zu, halb, offen) | Kenney-Türgruppe aus dem Interaktionsvertrag | für den Pilot ausreichend |
@@ -260,7 +260,7 @@ Für P1 und P2 empfehle ich Windbruch als Pilotkarte. Gründe:
 
 - **Nebelarbeit**: Die Einsatzkarte-Sitzung ändert `terrain_map_3d_view.gd`. Der Bunker vermeidet diese Datei (2.4). Falls sich in P1 doch eine Darstellungsänderung zeigt, wird sie mit dieser Sitzung abgestimmt.
 - **Höhe in Metern** unbekannt (4.1). Im Pilot messen, bevor das Suchwerkzeug die Mindesthöhe festlegt.
-- **Untracked Felstexturen** auf `main` (Abschnitt 5).
+- **Felstexturen:** entstehen beim Import aus den GLB; nur für Exporte ohne vorherigen Import relevant (Abschnitt 5).
 - **Navigationsvorbereitung**: Herausgeschnittene Felder ändern die Terrainrevision. Die Karte muss danach neu vorbereitet werden (native Navigation), und Verifier wie `gm01_yard_plateaus_verifier` bzw. die Windbruch-Prüfer laufen mit.
 - **Türlaufzeit unter `scripts/tests/`**: Sie ist der produktive Missionspfad als Legacy-Brücke. Ein Umzug ist nicht Teil dieses Vorhabens.
 - **Alte Spielstände**: Die Stufe im Auftragszustand ist eine Formatänderung. Alte Stände verfallen, wie bisher entschieden.
@@ -271,4 +271,5 @@ Für P1 und P2 empfehle ich Windbruch als Pilotkarte. Gründe:
 - **F2 angenommen:** Die Stufe wird beim Annehmen gewählt. Je Ort gibt es einen wiederholbaren Bunkerauftrag.
 - **F3 angenommen:** Nach dem Räumen kehrt der Auftrag nach einer Abklingzeit zurück, mit neuer Besatzung. Bis dahin ist die Tür wieder zu.
 - **F5 angenommen:** Bunker gibt es nur auf Bodenkarten. Polisa und andere Raumstationen bekommen keinen. Es muss nicht jede Karte einen haben; GM01 (die kleine Frontier-Standardkarte für Rasterkampf und FOB-Transfer, kein Kampagnenort) wird übersprungen. Ziel sind die Kampagnen-Bodenkarten Windbruch, Freihafen, Aschental und GM02.
-- **F4 offen:** Pilotkarte Windbruch. Gilt als Vorgabe, solange Björn nichts anderes sagt.
+- **F4 angenommen:** Pilotkarte Windbruch („Ja, Windbruch“).
+- **Nachtrag P1 (06.12.2026):** Bunkereingang und Solarfeld kommen schon im Pilot von Tripo (Björn: „Lass das Bunkereingangsmodell bitte von Tripo machen … die Solarzellen auch … alle ersetzen“; Tür separat). Ablage `Assets/curated/bunker_solar_tripo_20261206/`. Die 2D-Zielvorlage für Tür und Rahmen entfällt dafür; Innenbausatz bleibt P3.

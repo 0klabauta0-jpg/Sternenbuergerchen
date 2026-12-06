@@ -1,0 +1,263 @@
+[gd_scene load_steps=25 format=3]
+
+[ext_resource type="PackedScene" path="res://Assets/curated/bunker_solar_tripo_20261206/bunkerportal_01.glb" id="1_glb"]
+[ext_resource type="PackedScene" path="res://Assets/curated/bunker_solar_tripo_20261206/bunker_tuerblatt_01.glb" id="2_glb"]
+[ext_resource type="PackedScene" path="res://Assets/curated/felsen_20261129/brocken_mittel_01.glb" id="3_glb"]
+[ext_resource type="PackedScene" path="res://Assets/curated/felsen_20261129/brocken_klein_01.glb" id="4_glb"]
+
+[sub_resource type="StandardMaterial3D" id="mat_boden"]
+albedo_color = Color(0.5490, 0.5098, 0.4549, 1)
+roughness = 0.95
+
+[sub_resource type="BoxMesh" id="box_1"]
+material = SubResource("mat_boden")
+size = Vector3(3.7800, 0.0500, 3.9500)
+
+[sub_resource type="StandardMaterial3D" id="mat_beton"]
+albedo_color = Color(0.8588, 0.7922, 0.6667, 1)
+roughness = 0.90
+
+[sub_resource type="BoxMesh" id="box_2"]
+material = SubResource("mat_beton")
+size = Vector3(0.3000, 3.7786, 4.1300)
+
+[sub_resource type="BoxMesh" id="box_3"]
+material = SubResource("mat_beton")
+size = Vector3(0.3000, 3.7786, 4.1300)
+
+[sub_resource type="BoxMesh" id="box_4"]
+material = SubResource("mat_beton")
+size = Vector3(4.0800, 3.7786, 0.3000)
+
+[sub_resource type="StandardMaterial3D" id="mat_ocker"]
+albedo_color = Color(0.9137, 0.6431, 0.2353, 1)
+roughness = 0.60
+
+[sub_resource type="BoxMesh" id="box_5"]
+material = SubResource("mat_ocker")
+size = Vector3(3.7000, 0.1000, 0.0400)
+
+[sub_resource type="StandardMaterial3D" id="mat_graphit"]
+albedo_color = Color(0.1608, 0.2078, 0.2235, 1)
+roughness = 0.70
+
+[sub_resource type="BoxMesh" id="box_6"]
+material = SubResource("mat_graphit")
+size = Vector3(0.2600, 3.7786, 0.2600)
+
+[sub_resource type="BoxMesh" id="box_7"]
+material = SubResource("mat_graphit")
+size = Vector3(0.2600, 3.7786, 0.2600)
+
+[sub_resource type="BoxMesh" id="box_8"]
+material = SubResource("mat_graphit")
+size = Vector3(0.2600, 3.7786, 0.2600)
+
+[sub_resource type="BoxMesh" id="box_9"]
+material = SubResource("mat_graphit")
+size = Vector3(0.2600, 3.7786, 0.2600)
+
+[sub_resource type="StandardMaterial3D" id="mat_petrol"]
+albedo_color = Color(0.2118, 0.3608, 0.3843, 1)
+roughness = 0.55
+
+[sub_resource type="BoxMesh" id="box_10"]
+material = SubResource("mat_petrol")
+size = Vector3(0.6000, 0.4700, 0.4300)
+
+[sub_resource type="BoxMesh" id="box_11"]
+material = SubResource("mat_ocker")
+size = Vector3(0.4700, 0.3900, 0.3900)
+
+[sub_resource type="BoxMesh" id="box_12"]
+material = SubResource("mat_petrol")
+size = Vector3(0.5200, 0.4300, 0.4300)
+
+[sub_resource type="BoxMesh" id="box_13"]
+material = SubResource("mat_graphit")
+size = Vector3(5.7600, 0.1400, 1.2500)
+
+[sub_resource type="StandardMaterial3D" id="mat_sand"]
+albedo_color = Color(0.7882, 0.5882, 0.3725, 1)
+roughness = 0.95
+
+[sub_resource type="BoxMesh" id="box_14"]
+material = SubResource("mat_sand")
+size = Vector3(5.6700, 0.4300, 5.0700)
+
+[node name="bunker_klippe_v1" type="Node3D"]
+
+[node name="Innen" type="Node3D" parent="."]
+
+[node name="Fassade" type="Node3D" parent="."]
+
+[node name="Dach" type="Node3D" parent="."]
+
+[node name="Deckrand" type="Node3D" parent="."]
+
+[node name="Boden" type="MeshInstance3D" parent="Innen"]
+transform = Transform3D(1.000000000, 0, -0.000000000, 0, 1, 0, 0.000000000, 0, 1.000000000, 0.0000, 0.0250, -1.8900)
+mesh = SubResource("box_1")
+
+[node name="WandLinks" type="MeshInstance3D" parent="Innen"]
+transform = Transform3D(1.000000000, 0, -0.000000000, 0, 1, 0, 0.000000000, 0, 1.000000000, -1.8900, 1.8893, -1.9800)
+mesh = SubResource("box_2")
+
+[node name="WandRechts" type="MeshInstance3D" parent="Innen"]
+transform = Transform3D(1.000000000, 0, -0.000000000, 0, 1, 0, 0.000000000, 0, 1.000000000, 1.8900, 1.8893, -1.9800)
+mesh = SubResource("box_3")
+
+[node name="WandHinten" type="MeshInstance3D" parent="Innen"]
+transform = Transform3D(1.000000000, 0, -0.000000000, 0, 1, 0, 0.000000000, 0, 1.000000000, 0.0000, 1.8893, -3.9100)
+mesh = SubResource("box_4")
+
+[node name="Sockelleiste" type="MeshInstance3D" parent="Innen"]
+transform = Transform3D(1.000000000, 0, -0.000000000, 0, 1, 0, 0.000000000, 0, 1.000000000, 0.0000, 0.1000, -3.7500)
+mesh = SubResource("box_5")
+
+[node name="StuetzeL0" type="MeshInstance3D" parent="Innen"]
+transform = Transform3D(1.000000000, 0, -0.000000000, 0, 1, 0, 0.000000000, 0, 1.000000000, -1.5900, 1.8893, -1.3800)
+mesh = SubResource("box_6")
+
+[node name="StuetzeR0" type="MeshInstance3D" parent="Innen"]
+transform = Transform3D(1.000000000, 0, -0.000000000, 0, 1, 0, 0.000000000, 0, 1.000000000, 1.5900, 1.8893, -1.3800)
+mesh = SubResource("box_7")
+
+[node name="StuetzeL1" type="MeshInstance3D" parent="Innen"]
+transform = Transform3D(1.000000000, 0, -0.000000000, 0, 1, 0, 0.000000000, 0, 1.000000000, -1.5900, 1.8893, -2.6700)
+mesh = SubResource("box_8")
+
+[node name="StuetzeR1" type="MeshInstance3D" parent="Innen"]
+transform = Transform3D(1.000000000, 0, -0.000000000, 0, 1, 0, 0.000000000, 0, 1.000000000, 1.5900, 1.8893, -2.6700)
+mesh = SubResource("box_9")
+
+[node name="Kiste1" type="MeshInstance3D" parent="Innen"]
+transform = Transform3D(0.980066578, 0, -0.198669331, 0, 1, 0, 0.198669331, 0, 0.980066578, 1.2500, 0.2350, -3.3500)
+mesh = SubResource("box_10")
+
+[node name="Kiste2" type="MeshInstance3D" parent="Innen"]
+transform = Transform3D(0.955336489, 0, 0.295520207, 0, 1, 0, -0.295520207, 0, 0.955336489, 1.2900, 0.1950, -2.8400)
+mesh = SubResource("box_11")
+
+[node name="Kiste3" type="MeshInstance3D" parent="Innen"]
+transform = Transform3D(0.995004165, 0, -0.099833417, 0, 1, 0, 0.099833417, 0, 0.995004165, -1.2900, 0.2150, -3.4000)
+mesh = SubResource("box_12")
+
+[node name="Portal" parent="Fassade" instance=ExtResource("1_glb")]
+transform = Transform3D(1.000000000, 0, -0.000000000, 0, 1, 0, 0.000000000, 0, 1.000000000, 0.0000, 0.0000, 0.1700)
+
+[node name="Tuerblatt" parent="Fassade" instance=ExtResource("2_glb")]
+transform = Transform3D(1.000000000, 0, -0.000000000, 0, 1, 0, 0.000000000, 0, 1.000000000, 0.0000, 0.0000, 0.0000)
+
+[node name="Gesims" type="MeshInstance3D" parent="Fassade"]
+transform = Transform3D(1.000000000, 0, -0.000000000, 0, 1, 0, 0.000000000, 0, 1.000000000, 0.0000, 3.7986, 0.1700)
+mesh = SubResource("box_13")
+
+[node name="Deckplatte" type="MeshInstance3D" parent="Dach"]
+transform = Transform3D(1.000000000, 0, -0.000000000, 0, 1, 0, 0.000000000, 0, 1.000000000, 0.0000, 3.6536, -2.5350)
+mesh = SubResource("box_14")
+
+[node name="DeckFels0" parent="Dach" instance=ExtResource("3_glb")]
+transform = Transform3D(0.921060994, 0, -0.389418342, 0, 1, 0, 0.389418342, 0, 0.921060994, -1.3000, 3.8186, -1.2000)
+
+[node name="DeckFels1" parent="Dach" instance=ExtResource("3_glb")]
+transform = Transform3D(-0.323289567, 0, -0.946300088, 0, 1, 0, 0.946300088, 0, -0.323289567, 1.0000, 3.8186, -2.3000)
+
+[node name="DeckFels2" parent="Dach" instance=ExtResource("4_glb")]
+transform = Transform3D(-0.856888753, 0, -0.515501372, 0, 1, 0, 0.515501372, 0, -0.856888753, -0.5000, 3.8186, -3.6000)
+
+[node name="DeckFels3" parent="Dach" instance=ExtResource("4_glb")]
+transform = Transform3D(0.621609968, 0, -0.783326910, 0, 1, 0, 0.783326910, 0, 0.621609968, 1.8000, 3.8186, -3.9000)
+
+[node name="DeckFels4" parent="Dach" instance=ExtResource("4_glb")]
+transform = Transform3D(-0.574823947, 0, 0.818277111, 0, 1, 0, -0.818277111, 0, -0.574823947, 0.2000, 3.8186, -0.8000)
+
+[node name="Brocken00" parent="Deckrand" instance=ExtResource("3_glb")]
+transform = Transform3D(-0.583025031, 0, 0.812454191, 0, 1, 0, -0.812454191, 0, -0.583025031, -3.2705, 3.8086, -5.3897)
+
+[node name="Brocken01" parent="Deckrand" instance=ExtResource("4_glb")]
+transform = Transform3D(-0.664552585, 0, -0.747241502, 0, 1, 0, 0.747241502, 0, -0.664552585, -2.7892, 3.8086, -5.2356)
+
+[node name="Brocken02" parent="Deckrand" instance=ExtResource("4_glb")]
+transform = Transform3D(0.972376288, 0, -0.233418839, 0, 1, 0, 0.233418839, 0, 0.972376288, -2.2132, 3.8086, -5.2470)
+
+[node name="Brocken03" parent="Deckrand" instance=ExtResource("3_glb")]
+transform = Transform3D(0.841918959, 0, -0.539603990, 0, 1, 0, 0.539603990, 0, 0.841918959, -1.4811, 3.8086, -5.4221)
+
+[node name="Brocken04" parent="Deckrand" instance=ExtResource("4_glb")]
+transform = Transform3D(0.712409444, 0, -0.701764052, 0, 1, 0, 0.701764052, 0, 0.712409444, -0.9029, 3.8086, -5.1193)
+
+[node name="Brocken05" parent="Deckrand" instance=ExtResource("4_glb")]
+transform = Transform3D(0.946509790, 0, 0.322675096, 0, 1, 0, -0.322675096, 0, 0.946509790, -0.4016, 3.8086, -5.1990)
+
+[node name="Brocken06" parent="Deckrand" instance=ExtResource("3_glb")]
+transform = Transform3D(0.988891268, 0, 0.148640711, 0, 1, 0, -0.148640711, 0, 0.988891268, 0.3218, 3.8086, -5.2913)
+
+[node name="Brocken07" parent="Deckrand" instance=ExtResource("4_glb")]
+transform = Transform3D(-0.246311340, 0, -0.969190757, 0, 1, 0, 0.969190757, 0, -0.246311340, 0.6914, 3.8086, -5.1066)
+
+[node name="Brocken08" parent="Deckrand" instance=ExtResource("4_glb")]
+transform = Transform3D(-0.359238819, 0, -0.933245665, 0, 1, 0, 0.933245665, 0, -0.359238819, 1.3122, 3.8086, -5.4029)
+
+[node name="Brocken09" parent="Deckrand" instance=ExtResource("3_glb")]
+transform = Transform3D(-0.871418860, 0, 0.490539673, 0, 1, 0, -0.490539673, 0, -0.871418860, 2.1628, 3.8086, -5.3777)
+
+[node name="Brocken10" parent="Deckrand" instance=ExtResource("4_glb")]
+transform = Transform3D(-0.955340235, 0, 0.295508098, 0, 1, 0, -0.295508098, 0, -0.955340235, 2.6737, 3.8086, -5.3010)
+
+[node name="Brocken11" parent="Deckrand" instance=ExtResource("4_glb")]
+transform = Transform3D(0.273201491, 0, -0.961956831, 0, 1, 0, 0.961956831, 0, 0.273201491, 3.0251, 3.8086, -5.4262)
+
+[node name="Brocken12" parent="Deckrand" instance=ExtResource("3_glb")]
+transform = Transform3D(-0.392224437, 0, -0.919869551, 0, 1, 0, 0.919869551, 0, -0.392224437, -3.1978, 3.8086, -4.9123)
+
+[node name="Brocken13" parent="Deckrand" instance=ExtResource("4_glb")]
+transform = Transform3D(-0.307624315, 0, -0.951507898, 0, 1, 0, 0.951507898, 0, -0.307624315, 3.3042, 3.8086, -4.9021)
+
+[node name="Brocken14" parent="Deckrand" instance=ExtResource("4_glb")]
+transform = Transform3D(0.037084212, 0, -0.999312144, 0, 1, 0, 0.999312144, 0, 0.037084212, -3.1522, 3.8086, -4.2704)
+
+[node name="Brocken15" parent="Deckrand" instance=ExtResource("3_glb")]
+transform = Transform3D(0.707717394, 0, 0.706495641, 0, 1, 0, -0.706495641, 0, 0.707717394, 3.2998, 3.8086, -4.3399)
+
+[node name="Brocken16" parent="Deckrand" instance=ExtResource("4_glb")]
+transform = Transform3D(0.992251794, 0, 0.124243222, 0, 1, 0, -0.124243222, 0, 0.992251794, -3.1782, 3.8086, -3.9015)
+
+[node name="Brocken17" parent="Deckrand" instance=ExtResource("4_glb")]
+transform = Transform3D(0.044852731, 0, 0.998993610, 0, 1, 0, -0.998993610, 0, 0.044852731, 3.1172, 3.8086, -3.8494)
+
+[node name="Brocken18" parent="Deckrand" instance=ExtResource("3_glb")]
+transform = Transform3D(0.969809853, 0, -0.243862357, 0, 1, 0, 0.243862357, 0, 0.969809853, -3.4092, 3.8086, -3.2877)
+
+[node name="Brocken19" parent="Deckrand" instance=ExtResource("4_glb")]
+transform = Transform3D(-0.896568861, 0, 0.442904367, 0, 1, 0, -0.442904367, 0, -0.896568861, 3.3373, 3.8086, -3.1775)
+
+[node name="Brocken20" parent="Deckrand" instance=ExtResource("4_glb")]
+transform = Transform3D(-0.336991213, 0, 0.941507792, 0, 1, 0, -0.941507792, 0, -0.336991213, -3.1198, 3.8086, -2.8245)
+
+[node name="Brocken21" parent="Deckrand" instance=ExtResource("3_glb")]
+transform = Transform3D(-0.962379016, 0, -0.271710564, 0, 1, 0, 0.271710564, 0, -0.962379016, 3.3077, 3.8086, -2.7180)
+
+[node name="Brocken22" parent="Deckrand" instance=ExtResource("4_glb")]
+transform = Transform3D(-0.986786245, 0, -0.162027488, 0, 1, 0, 0.162027488, 0, -0.986786245, -3.1340, 3.8086, -2.0388)
+
+[node name="Brocken23" parent="Deckrand" instance=ExtResource("4_glb")]
+transform = Transform3D(-0.300087728, 0, 0.953911608, 0, 1, 0, -0.953911608, 0, -0.300087728, 3.3357, 3.8086, -2.3924)
+
+[node name="Brocken24" parent="Deckrand" instance=ExtResource("3_glb")]
+transform = Transform3D(0.436690677, 0, 0.899611723, 0, 1, 0, -0.899611723, 0, 0.436690677, -3.2111, 3.8086, -1.4861)
+
+[node name="Brocken25" parent="Deckrand" instance=ExtResource("4_glb")]
+transform = Transform3D(-0.489154467, 0, 0.872197172, 0, 1, 0, -0.872197172, 0, -0.489154467, 3.1838, 3.8086, -1.7290)
+
+[node name="Brocken26" parent="Deckrand" instance=ExtResource("4_glb")]
+transform = Transform3D(0.492462806, 0, -0.870333491, 0, 1, 0, 0.870333491, 0, 0.492462806, -3.4610, 3.8086, -1.1653)
+
+[node name="Brocken27" parent="Deckrand" instance=ExtResource("3_glb")]
+transform = Transform3D(0.114310821, 0, 0.993445034, 0, 1, 0, -0.993445034, 0, 0.114310821, 3.1168, 3.8086, -1.3264)
+
+[node name="Brocken28" parent="Deckrand" instance=ExtResource("4_glb")]
+transform = Transform3D(-0.774303114, 0, -0.632814892, 0, 1, 0, 0.632814892, 0, -0.774303114, -3.4183, 3.8086, -0.7176)
+
+[node name="Brocken29" parent="Deckrand" instance=ExtResource("4_glb")]
+transform = Transform3D(-0.949466376, 0, -0.313868765, 0, 1, 0, 0.313868765, 0, -0.949466376, 3.4186, 3.8086, -0.7844)

@@ -11,7 +11,9 @@ const MID="f8308d3b5f14785e7209a8502167de90c7f3e13a466d897cebe4a2e6228fdfb7"
 const PASSAGE="d52e22cf0b995c3d2484269b54c41a82302ef08a7b10d9a287f6b8eb9a0aa767"
 const SITE="8598d9f67da3ca9b8030fded3121dc4554d354c3f6ec6f06ec65805db0a825d2"
 const PADS="1d31e06d324c9e8549c11bb0402554bc57847ca960c3a6b7e04a198b05335351"
-const NEW="ac0dce08f52e9f54a925b48014d4c1b2522321c3865959f8198093e04703d199"
+## Bunker P1 (06.12.2026): Stand vor dem Klippenbunker (windbruch_outpost_before_bunker.json)
+const BUNKER="f489c39709e0c798631859f7b62c58dd6dfb7ba82deca8161e5f7edb504152f2"
+const NEW="713d1ba1620e742881c79b60e0473fdc50530036091912ebf344a2ecad7dacee"
 var passed:=0
 var failed:=0
 func check(ok:bool,label:String)->void:
@@ -30,8 +32,10 @@ func fingerprint(map)->String:
  return value
 func run()->void:
  if not GUARD.verdict_from_environment().ok:print("ISOLATION REFUSED");quit(2);return
- check(fingerprint(MAP.load_from_file(PATH))==NEW,"new exact live registry fingerprint")
- for hash in [OLD,MID,PASSAGE,SITE,PADS]:
+ var live:String=fingerprint(MAP.load_from_file(PATH))
+ print("INFO: live fingerprint ",live)
+ check(live==NEW,"new exact live registry fingerprint")
+ for hash in [OLD,MID,PASSAGE,SITE,PADS,BUNKER]:
   var reference:Dictionary=PREVIOUS.reference_for_checkpoint(PATH,"windbruch_outpost",hash)
   check(not reference.is_empty() and reference.fingerprint==hash,"historical fingerprint selects exact reference "+hash.left(8))
   var previous=PREVIOUS.load_previous(PATH,reference) if not reference.is_empty() else null
