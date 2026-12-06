@@ -13,6 +13,9 @@ func _ready() -> void:
 	var description := Label.new()
 	description.text = "Starte an deiner Basis. Kaufe dort Personal, Ausrüstung, Schiffe und Gebäude mit deinem Punktebudget."
 	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# Feste Umbruchbreite: Das Fenster misst seinen Inhalt schon beim ersten popup_centered, bevor der Container der
+	# Beschreibung ihre Breite gibt; ohne Mindestbreite bricht sie wortweise um und streckt das Fenster auf ~2900 px.
+	description.custom_minimum_size.x = 580
 	description.add_theme_font_size_override("font_size", 22)
 	content.add_child(description)
 	for budget: int in [1000, 1500]:

@@ -13274,3 +13274,11 @@ Task: `docs/tasks/NEBEL_DECAL_2026_12_06.md`.
   - `campaign_replace_render_verifier` scheitert an seiner 20-s-Frist für den ersten Kampagnenstart: Die Basis ist erst nach 20,5–23,8 s bereit.
 
 Task: `docs/tasks/UI_BAUKASTEN_2026_12_06.md`.
+
+## Skirmish-Startbudget-Dialog: Fensterhöhe beim ersten Öffnen (06.12.2026)
+
+- Fehler: Beim ersten Öffnen war das Fenster 2861 px hoch und ragte aus dem Bildschirm. Der Knopf „Zurück“ war nicht erreichbar. Ursache: `popup_centered` misst den Inhalt direkt nach `add_child`, bevor der Container der Beschreibung ihre Breite gibt. Die Beschreibung brach dadurch wortweise um.
+- Fix: Die Beschreibung hat eine feste Umbruchbreite (`custom_minimum_size.x = 580`). Das Fenster öffnet mit 740 × 500 wie angefordert.
+- Prüfer: `skirmish_points_dialog_hoehe_verifier` 6/0 (neu; ohne Fix 5/1), `ui_kit_dialoge_verifier` 46/0. Bildbeleg mit `ui_kit_dialoge_capture_probe` (1920×1080).
+
+Task: `docs/tasks/UI_BAUKASTEN_2026_12_06.md` (Nebenbefund Paket 2b).
