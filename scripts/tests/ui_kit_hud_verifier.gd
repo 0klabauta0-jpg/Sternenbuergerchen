@@ -1,5 +1,5 @@
 extends SceneTree
-## UI_BAUKASTEN_2026_12_06, Paket 3a/3b (Einsatz-HUD): Truppkarten, Befehlskacheln, Haltungs-/Feuerknoepfe und das Band unten
+## UI_BAUKASTEN_2026_12_06, Paket 3a/3b/3c (Einsatz-HUD): Truppkarten, Befehlskacheln, Haltungs-/Feuerknoepfe und das Band unten
 ## tragen die Panzerplatte (UiKitHud, Stilquelle des HUD). Gewaehlte Wahl (auch im Zustand pressed) mit Ockerkante, Hauptkachel
 ## als Ockerplatte, gewaehlte Truppkarte mit Ockerlinie. Alle sichtbaren HUD-Controls sind mit und ohne Kit gleich gross und
 ## gleich platziert. Wiederholte _update_ui-Laeufe behalten dieselben Stilobjekte (kein Neubau pro Refresh).
@@ -143,6 +143,19 @@ func _run() -> void:
 		if _file(button.get_theme_stylebox("normal")) != "knopf_normal.svg":
 			wrong_once.append("%s(%s)" % [name, _file(button.get_theme_stylebox("normal"))])
 	_check(once.size() >= 3 and wrong_once.is_empty(), "Symbolknoepfe, Funk, Alle Trupps, Aufsitzen als Metallplatte (%d Knoepfe, falsch: %s)" % [once.size(), wrong_once])
+	# 3c: Symbolknoepfe auf den Minikarten der uebrigen Trupps (Kamera zum Trupp, Funk).
+	var mini_icons: Array = []
+	var wrong_mini: Array = []
+	for card: Control in cards:
+		for name: String in ["A5CameraFocusButton", "A5FunkSwitch"]:
+			var button := card.find_child(name, true, false) as Button
+			if button == null or not button.is_visible_in_tree():
+				continue
+			mini_icons.append(button)
+			if _file(button.get_theme_stylebox("normal")) != "knopf_normal.svg":
+				wrong_mini.append("%s/%s(%s)" % [card.name, name, _file(button.get_theme_stylebox("normal"))])
+	_check(mini_icons.size() >= 2 and wrong_mini.is_empty(), "Minikarten: Kamera- und Funkknoepfe als Metallplatte (%d Knoepfe, falsch: %s)" % [mini_icons.size(), wrong_mini])
+	once.append_array(mini_icons)
 	var plan := layer.find_child("PlanModeSwitch", true, false) as Button
 	_check(plan != null and _file(plan.get_theme_stylebox("normal")) == "knopf_normal.svg" and _file(plan.get_theme_stylebox("pressed")) == "knopf_gewaehlt.svg", "Plan: aus Metallplatte, an Ockerkante (%s/%s)" % [_file(plan.get_theme_stylebox("normal")) if plan != null else "-", _file(plan.get_theme_stylebox("pressed")) if plan != null else "-"])
 	if plan != null:

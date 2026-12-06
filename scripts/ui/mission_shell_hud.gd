@@ -51,6 +51,8 @@ const CHIP_FONT: int = UiTokens.FONT_16
 ## Zeichen-Knöpfe der Truppkarten-Kopfzeile (Funk, Details, Alle).
 const ICON_BUTTON: float = 28.0
 const FUNK_SWITCH_NAME: String = "A5FunkSwitch"
+## Kamera-zum-Trupp-Knopf der Minikarten (Name wie MissionA5HudLayout.CAMERA_FOCUS_BUTTON).
+const MISSION_A5_CAMERA_FOCUS_BUTTON: String = "A5CameraFocusButton"
 const RAIL_TOOLTIPS: Dictionary = {"base": "Heimatbasis zeigen (Einsatz läuft weiter)", "fob": "FOB zeigen (Einsatz läuft weiter)", "mission": "Einsatz (hier)"}
 const TIER_INFO: String = "info"
 const TIER_IMPORTANT: String = "wichtig"
@@ -396,12 +398,16 @@ func _refresh_team_corners() -> void:
 ## Aus = durchgestrichenes Zeichen TEXT_DISABLED.
 func _refresh_funk_switches() -> void:
 	var switches: Array = []
+	var camera_buttons: Array = []
 	var host := get_node_or_null(MINI_CARDS)
 	if host != null:
 		for card in host.get_children():
 			var switch := (card as Node).get_node_or_null("Margin/VBox/HeaderRow/" + FUNK_SWITCH_NAME)
 			if switch != null:
 				switches.append(switch)
+			var camera := (card as Node).get_node_or_null("Margin/VBox/HeaderRow/" + MISSION_A5_CAMERA_FOCUS_BUTTON) as Button
+			if camera != null:
+				camera_buttons.append(camera)
 	var team_switch := get_node_or_null(TEAM_PANEL + "/" + FUNK_SWITCH_NAME)
 	if team_switch != null:
 		switches.append(team_switch)
@@ -422,6 +428,10 @@ func _refresh_funk_switches() -> void:
 		UiKitHud.dress_button(all, "button")
 	for switch_variant in switches:
 		style_funk_switch(switch_variant as Button)
+		# UI-Baukasten 3c: Funk-Knoepfe (Minikarten und grosse Truppkarte) als Metallplatte, nach ihrem letzten Stilbesitzer.
+		UiKitHud.dress_button(switch_variant as Button, "button")
+	for camera_variant in camera_buttons:
+		UiKitHud.dress_button(camera_variant as Button, "button")
 
 
 static func style_funk_switch(button: Button) -> void:

@@ -73,14 +73,32 @@ Jedes Paket wird vor Beginn auf main neu aufgesetzt, liefert Vorher/Nachher-Bild
      - „Plan“ ist ein Umschalter: aus als Metallplatte, an mit Ockerkante wie die gewählte Haltung.
      - „Alle Trupps“ wird im Lauf von `MissionShellHud` gekleidet, weil das der letzte Besitzer ist. Dessen Prüfung „kein Amber-Rand“ nimmt die neutrale Kitplatte als Rahmenstil an.
      - Nebenbefund (vorbestehend, auch ohne Kit): Controller (`style_tactical_button`) und `MissionShellHud` stylen „Alle Trupps“ in jedem `_update_ui` abwechselnd mit verschiedenen Innenabständen. Daher kippt die Mindestgröße zwischen 28×24 und 40×32, und es entstehen neue Stilobjekte je Lauf. Ohne Kit tun das auch die Haltungs- und Feuerknöpfe; mit Kit sind diese durch den Zwischenspeicher stabil. Die Bereinigung gehört zur Aktualisierungslogik, nicht zu diesem Paket.
-     - Nicht im Kit: die Symbolknöpfe auf den Minikarten der übrigen Trupps. Sie haben einen eigenen Weg.
+   - **3c erledigt:** Die Symbolknöpfe auf den Minikarten der übrigen Trupps (Kamera zum Trupp, Funk) sind im Kit. Gekleidet wird in `MissionShellHud._refresh_funk_switches`, nach dem letzten Stilbesitzer des Funk-Knopfs; der Controller bleibt unberührt.
+     - Prüfer: `ui_kit_hud_verifier` 15/0 (mit `UI_KIT_HUD=0` 5/10). `funk_schalter_20261128_verifier` 200/0; dessen Prüfung „Klickfläche = ganzer sichtbarer Knopf“ nimmt die deckende Kitplatte ohne Randerweiterung an.
      - Prüfer: `ui_kit_hud_verifier` 14/0 (mit `UI_KIT_HUD=0` 5/9). `mission_hud_o10_verifier` ist für „Alle“ kitfähig gemacht und hat die gleiche Aussage.
 
 ## Betroffene Dateien
-`Assets/curated/ui_kit/panzerplatte/*` (SVG, `.import`, Theme, Quelle), `scripts/ui/kit/ui_kit.gd`, `scripts/tools/build_ui_kit_theme.gd`, `scripts/ui/tactical_ui_theme.gd` (Zugriff), `scripts/ui/shell/ui_shell_drawer.gd` (Pilothaken), `scripts/meta/singleplayer_services_presenter.gd` (eine Zeile), `scripts/tests/ui_kit_panzerplatte_verifier.gd`, `scripts/tests/ui_kit_vorher_nachher_capture_probe.gd` (Bildbeleg). Paket 2a: `scripts/ui/star_map_screen.gd` (Kitwurzeln, Nachkleiden), `scripts/ui/space_wing_panel.gd` (eine Zeile: Reiter nach dem Loslassen nachkleiden), `scripts/tests/ui_kit_sternkarte_verifier.gd`, `scripts/tests/ui_kit_sternkarte_capture_probe.gd` (Bildbeleg). Paket 2b: `scripts/ui/polisa_station_screen.gd` (Kitwurzeln Menü und Laden), `scripts/ui/main_menu_screen.gd` (`_kit_dialog`), `Assets/curated/ui_kit/panzerplatte/tafel.svg`, `scripts/tests/ui_kit_polisa_verifier.gd`, `scripts/tests/ui_kit_dialoge_verifier.gd`, `scripts/tests/ui_kit_polisa_capture_probe.gd` und `scripts/tests/ui_kit_dialoge_capture_probe.gd` (Bildbelege). Paket 3a: `scripts/ui/kit/ui_kit_hud.gd`, `scripts/ui/mission_a5_hud_layout.gd` (drei Stilstellen), `scripts/tests/mission_tactical_sandbox_controller.gd` (eine Zeile), `Assets/curated/ui_kit/panzerplatte/{band,hud_karte,knopf_gewaehlt}.svg`, `scripts/tests/ui_kit_hud_verifier.gd`, `scripts/tests/ui_kit_hud_capture_probe.gd`. Paket 3b: `scripts/ui/kit/ui_kit_hud.gd` (`dress_button`, Art `toggle`), `scripts/ui/mission_a5_hud_layout.gd` (Symbolknöpfe, Aufsitzen, Plan), `scripts/ui/mission_shell_hud.gd` („Alle Trupps“).
+`Assets/curated/ui_kit/panzerplatte/*` (SVG, `.import`, Theme, Quelle), `scripts/ui/kit/ui_kit.gd`, `scripts/tools/build_ui_kit_theme.gd`, `scripts/ui/tactical_ui_theme.gd` (Zugriff), `scripts/ui/shell/ui_shell_drawer.gd` (Pilothaken), `scripts/meta/singleplayer_services_presenter.gd` (eine Zeile), `scripts/tests/ui_kit_panzerplatte_verifier.gd`, `scripts/tests/ui_kit_vorher_nachher_capture_probe.gd` (Bildbeleg). Paket 2a: `scripts/ui/star_map_screen.gd` (Kitwurzeln, Nachkleiden), `scripts/ui/space_wing_panel.gd` (eine Zeile: Reiter nach dem Loslassen nachkleiden), `scripts/tests/ui_kit_sternkarte_verifier.gd`, `scripts/tests/ui_kit_sternkarte_capture_probe.gd` (Bildbeleg). Paket 2b: `scripts/ui/polisa_station_screen.gd` (Kitwurzeln Menü und Laden), `scripts/ui/main_menu_screen.gd` (`_kit_dialog`), `Assets/curated/ui_kit/panzerplatte/tafel.svg`, `scripts/tests/ui_kit_polisa_verifier.gd`, `scripts/tests/ui_kit_dialoge_verifier.gd`, `scripts/tests/ui_kit_polisa_capture_probe.gd` und `scripts/tests/ui_kit_dialoge_capture_probe.gd` (Bildbelege). Paket 3a: `scripts/ui/kit/ui_kit_hud.gd`, `scripts/ui/mission_a5_hud_layout.gd` (drei Stilstellen), `scripts/tests/mission_tactical_sandbox_controller.gd` (eine Zeile), `Assets/curated/ui_kit/panzerplatte/{band,hud_karte,knopf_gewaehlt}.svg`, `scripts/tests/ui_kit_hud_verifier.gd`, `scripts/tests/ui_kit_hud_capture_probe.gd`. Paket 3b: `scripts/ui/kit/ui_kit_hud.gd` (`dress_button`, Art `toggle`), `scripts/ui/mission_a5_hud_layout.gd` (Symbolknöpfe, Aufsitzen, Plan), `scripts/ui/mission_shell_hud.gd` („Alle Trupps“; 3c: Kamera- und Funkknöpfe der Minikarten), `scripts/tests/funk_schalter_20261128_verifier.gd` (Klickflächenprüfung kitfähig).
 
 ## Nebenbefund
-`Assets/curated/ui_icons/*.svg` liegen ohne `.import` in git. Laut Projektregel fehlen solche Assets in der exe. Nicht in diesem Task geändert; als eigener Prüfauftrag vorgemerkt.
+`Assets/curated/ui_icons/*.svg` lagen ohne `.import` in git. **Erledigt** außerhalb dieses Tasks: Stand 06.12. sind alle 75 SVG mit `.import` erfasst.
+
+## Stand bei Abschluss (06.12.2026)
+Erledigt: Pilot Werkstatt, Paket 1 (Fenster der Basis), 2a (Sternkarte), Nachkleiden mit Kostenmessung, 2c (farbige Icons in der Kopfzeile), 2b (Polisa, Hauptmenü-Dialoge, Fix der Höhe des Skirmish-Dialogs), 3a/3b/3c (Einsatz-HUD).
+
+Offen:
+- **Leiste (Sternkarte und Basis):** Sie bleibt beim Strich, bis die Icons `karte`, `reichweite` und `auge` im Icon-Satz sind. `add_entry(..., full_color)` ist vorbereitet; danach die Einträge umstellen und ein Bild machen.
+- **Einstellungsfenster:** Es liegt bei der Sitzung „Tastenbelegung“ und ist noch nicht im Kit.
+- **Spritanzeige:** Sie bleibt Text, ohne Icon (Entscheidung des Dirigenten).
+- **Einsatz-HUD:** Der Detail-Popup der Truppkarte (`A5TeamDetailsPopup`, PopupPanel) und die übrigen Missions-Popups sind noch nicht im Kit.
+- **„Alle Trupps“:** Controller und `MissionShellHud` stylen den Knopf in jedem `_update_ui` abwechselnd (Mindestgröße 28×24 ↔ 40×32). Der Befund ist an die Einsatzkarte-Sitzung übergeben, denn er gehört zur Aktualisierungslogik.
+- **Vorbestehend rote Prüfer, mit und ohne Kit gleich:**
+  - `ui_a5_native_hud` und `ui_a5_reference_groups` (alte Layoutverträge)
+  - `task_180_mission_drop_light_fixed_hud_layout` 77/21
+  - `compact_team_actual_boarding` 91/6
+  - `task_257_button_reachability_and_interaction` 334/19
+  - `campaign_casualty_player_boarding` (Zeitüberschreitung)
+  - `campaign_replace_render_verifier` (20-s-Frist beim ersten Kampagnenstart)
 
 ## Lokale Prüfung
 Verifier headless; Vorher/Nachher-Bild nicht headless bei 1920×1080.

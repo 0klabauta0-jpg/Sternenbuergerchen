@@ -596,6 +596,12 @@ func _soll_groesse(knopf: Button) -> Vector2:
 
 func _klickflaeche_gleich_sichtbar(knopf: Button) -> bool:
 	for zustand in ["normal", "hover", "pressed"]:
+		# UI-Baukasten 3c: Kitplatte (deckende Metallplatte ueber den ganzen Knopf) gilt wie ein deckender Kasten ohne Rand.
+		var platte := knopf.get_theme_stylebox(zustand) as StyleBoxTexture
+		if platte != null and platte.has_meta(UiKitHud.META_KIT):
+			if platte.expand_margin_left != 0.0 or platte.expand_margin_right != 0.0 or platte.expand_margin_top != 0.0 or platte.expand_margin_bottom != 0.0:
+				return false
+			continue
 		var kasten := knopf.get_theme_stylebox(zustand) as StyleBoxFlat
 		if kasten == null:
 			return false

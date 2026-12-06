@@ -13351,3 +13351,21 @@ Task: `docs/tasks/UI_BAUKASTEN_2026_12_06.md`.
 - Bildbeleg: `ui_kit_hud_capture_probe` (1920×1080).
 
 Task: `docs/tasks/UI_BAUKASTEN_2026_12_06.md`.
+
+## UI-Baukasten Paket 3c und Abschluss (06.12.2026)
+
+- 3c: Die Kamera- und Funkknöpfe auf den Minikarten der übrigen Trupps sind im Kit. Gekleidet wird in `MissionShellHud._refresh_funk_switches`, nach dem letzten Stilbesitzer. Größen bleiben unverändert.
+- Prüfer:
+  - `ui_kit_hud_verifier` 15/0 (mit `UI_KIT_HUD=0` 5/10)
+  - `funk_schalter_20261128_verifier` 200/0; die Klickflächenprüfung nimmt die deckende Kitplatte an
+  - grün: `paket_f_kamera_zum_trupp` 52/0, `compact_fireteam_card`, `mission_hud_o10`, `befehlsleiste_tooltip` 89/0, `hud_architecture_20261106_style`, `mission_a5_dichte`
+- Bildbeleg: `ui_kit_hud_capture_probe` (1920×1080).
+- Damit ist der UI-Baukasten „Panzerplatte“ für folgende Bereiche abgeschlossen: Basisfenster, Sternkarte, Kopfzeile, Polisa, Hauptmenü-Dialoge und Einsatz-HUD.
+- Offen:
+  - Leiste: wartet auf die Icons `karte`, `reichweite` und `auge`; `full_color` ist vorbereitet.
+  - Einstellungsfenster: bei der Sitzung „Tastenbelegung“.
+  - Detail-Popup und weitere Popups im Einsatz.
+  - Doppelter Stilbesitz bei „Alle Trupps“: an die Einsatzkarte übergeben.
+- Liste der vorbestehend roten Prüfer: `docs/tasks/UI_BAUKASTEN_2026_12_06.md`, Abschnitt „Stand bei Abschluss“.
+
+Task: `docs/tasks/UI_BAUKASTEN_2026_12_06.md`.
