@@ -55,7 +55,34 @@ Playtest-Wunsch des Nutzers. Drei Teile, je ein Commit.
 
 ## Teil 3 · Icon-Satz
 
-Folgt nach Abstimmung von Weg und Credits mit dem Dirigenten.
+**Entscheidung des Nutzers (06.12.2026): „Silhouette“.** Grundlage ist die Probe mit 4 Icons in je 3 Varianten, 220 Credits (Bögen im Notizordner des Dirigenten, `befehlsleiste_icons/probe/`). Frei stehende Silhouetten bleiben bis 20 px lesbar. In eine Platte geprägte Motive werden zum Klotz. Tripo-Texturen wählen ihre Farben selbst und passen nicht zusammen.
+
+**Weg.**
+- Tripo `text_to_model` HD v3.1 ohne Textur, Flächenlimit 20 000, Prompt-Rahmen „frei stehende Silhouette, keine Platte, kein Sockel“.
+- Export als FBX (Preset blender). Die GLB aus `model_url` ist meshopt-komprimiert, das lesen Godot und Blender nicht.
+- `tools/icon_satz_rendern_blender.py` rendert alle Icons mit einem Material und einem Licht.
+- `tools/icon_satz_bogen.py` setzt die Kontur aus der Alpha-Maske und baut den Vergleichsbogen.
+- Die Akzentfarbe je Gruppe setzt der Renderer, nicht Tripo. Die Farben werden mit dem UI-Baukasten abgestimmt (Lämpchenfarben Ocker `f4bf62`, Cyan `7fe9ea`, Grün `8be07a`, Titel `e4d6b9`).
+- Ausgabe als PNG 128 px mit `.import` unter `Assets/curated/ui_icons_render/`.
+
+**Form je Einsatzort.** Gerendert für die 64er-Befehlskacheln und die Sternkarte (Leiste 20 px, Marker 18–28 px). Einfarbige SVG im Baukastenstil (24er Raster, Strich ~1,5) für die Knopfreihen (Icon 12 px) und die Anflugknöpfe (30 × 26).
+
+**Liste und Credits (Richtwert 15 je Modell ohne Textur).**
+
+| Gruppe | Icons | Form | Modelle |
+|---|---|---|---|
+| Befehle | Bewegen (neu, frei stehender Pfeil), Halten, Flanke, Nehmen, Angreifen, GO, Ziel, Leeren, Löschen, Ordnen, Aufsitzen | gerendert | 11 |
+| Sternkarte | Auge, Karte, Reichweite, Trupp, Basis, Aufträge, Handel, Erreichbar, Credits, Kommendes, Sprit | gerendert | 11 |
+| Schiff | Sturmvogel | gerendert, Probe B (Adler) liegt vor | 0 |
+| Feuermodi | Halten, Antwort, Frei, Unterdrücken | SVG | 0 |
+| Haltungen / Anflug-Haltung | Vorsichtig, Normal, Aggressiv | SVG | 0 |
+| Anflugarten | Tief, Normal, Steil | SVG | 0 |
+
+Summe: 22 Modelle × 15 = 330 Credits, dazu eine Reserve von 9 Wiederholungen × 15 = 135 Credits. Gesamt höchstens **465 Credits**. Bewegen ist in der Probe dreimal misslungen, daher die Reserve. Nicht verbrauchte Reserve wird nicht ausgegeben.
+
+**Akzeptanz.** Jedes gerenderte Icon ist bei 20 px als Silhouette erkennbar, gemeinsames Material, Kontur und Licht. Vorher/Nachher-Bild je Einsatzort. Die Icons sind ohne Text, der Name steht im Tooltip. Die Bilder liegen mit `.import` in git.
+
+**Offen.** Freigabe der Credits durch den Nutzer. SVG-Form und Akzentfarben mit dem UI-Baukasten. Einbau in die Anflugknöpfe (`approach_profile_picker.gd`) erst nach Merge der Sitzung Anflugkarte.
 
 ## Risiken / offen
 

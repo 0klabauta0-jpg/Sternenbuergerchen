@@ -1,0 +1,135 @@
+# Blender 5.1, Hintergrundlauf: Befehlsleisten-Icons aus Tripo-GLBs (06.12.2026, Teil 3 Icon-Satz).
+# Alle Icons bekommen dasselbe Material, dasselbe Licht und denselben Blickwinkel; die Kontur setzt
+# tools/icon_satz_bogen.py danach aus der Alpha-Maske (gleich breit fuer alle Icons).
+# So wird der Satz einheitlich, auch wenn die Tripo-Formen verschieden ausfallen.
+# Tripo-GLBs sind meshopt-komprimiert; Blender 5.1 liest sie nicht. Darum Tripo-Export als FBX (Preset blender).
+# Aufruf: blender -b -P tools/icon_satz_rendern_blender.py -- <ausgabeordner> <name>=<fbx|glb> [...]
+import bpy, sys, math
+from mathutils import Vector
+
+argv = sys.argv[sys.argv.index("--") + 1:]
+OUT = argv[0]
+import os
+VIEW_SIGN = float(os.environ.get("ICON_VIEW_SIGN", "1"))
+JOBS = [a.split("=", 1) for a in argv[1:]]
+
+BONE = (0.71, 0.60, 0.40, 1.0)      # #DBCAAA linear
+PETROL = (0.020, 0.06, 0.07, 1.0)    # dunkles Petrol fuer die Kontur
+OCHRE = (0.82, 0.38, 0.05)           # #E9A43C als Kantenlicht
+
+
+def reset():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    scene = bpy.context.scene
+    scene.render.engine = "BLENDER_EEVEE"
+    scene.render.resolution_x = 256
+    scene.render.resolution_y = 256
+    scene.render.film_transparent = True
+    scene.render.image_settings.file_format = "PNG"
+    scene.render.image_settings.color_mode = "RGBA"
+    scene.view_settings.view_transform = "Standard"
+    world = bpy.data.worlds.new("w")
+    world.use_nodes = True
+    bg = world.node_tree.nodes["Background"]
+    bg.inputs[0].default_value = (0.2, 0.2, 0.2, 1.0)
+    bg.inputs[1].default_value = 0.7
+    scene.world = world
+    return scene
+
+
+def material(name, color, emission=False):
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    bsdf = mat.node_tree.nodes["Principled BSDF"]
+    bsdf.inputs["Base Color"].default_value = color
+    bsdf.inputs["Roughness"].default_value = 0.5
+    if emission:
+        bsdf.inputs["Emission Color"].default_value = color
+        bsdf.inputs["Emission Strength"].default_value = 1.0
+    mat.use_backface_culling = True
+    return mat
+
+
+def verts(objs):
+    deps = bpy.context.evaluated_depsgraph_get()
+    out = []
+    for o in objs:
+        if o.type != "MESH":
+            continue
+        ev = o.evaluated_get(deps)
+        mesh = ev.to_mesh()
+        out.extend(ev.matrix_world @ v.co for v in mesh.vertices)
+        ev.to_mesh_clear()
+    return out
+
+
+def light(name, kind, energy, rot, color=(1, 1, 1)):
+    data = bpy.data.lights.new(name, kind)
+    data.energy = energy
+    data.color = color
+    obj = bpy.data.objects.new(name, data)
+    obj.rotation_euler = [math.radians(a) for a in rot]
+    bpy.context.scene.collection.objects.link(obj)
+
+
+for job_id, path in JOBS:
+    scene = reset()
+    if path.lower().endswith(".fbx"):
+        bpy.ops.import_scene.fbx(filepath=path)
+    else:
+        bpy.ops.import_scene.gltf(filepath=path)
+    meshes = [o for o in scene.objects if o.type == "MESH"]
+    body = material("body", BONE)
+    bpy.context.view_layer.update()
+    pts = verts(meshes)
+    lo = Vector((min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts)))
+    hi = Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))
+    size = hi - lo
+    center = (lo + hi) / 2
+    # Name endet auf _t: Tripo-Textur behalten (Vergleichsvariante), sonst gemeinsames Material.
+    keep_texture = job_id.endswith("_t")
+    for o in meshes:
+        if keep_texture:
+            continue
+        o.data.materials.clear()
+        o.data.materials.append(body)
+    # Blickachse: die duennste Achse des Abzeichens zeigt zur Kamera (flache Rueckseite hinten).
+    axis = min(range(3), key=lambda i: size[i])
+    view = Vector((0, -1, 0))
+    up = Vector((0, 0, 1))
+    if axis == 2:
+        view = Vector((0, 0, 1)); up = Vector((0, 1, 0))
+    elif axis == 0:
+        view = Vector((VIEW_SIGN, 0, 0)); up = Vector((0, 0, 1))
+    # Leichte, fuer alle gleiche Dreiviertelansicht.
+    side = view.cross(up).normalized()
+    direction = (view + side * 0.32 + up * 0.22).normalized()
+    cam_data = bpy.data.cameras.new("cam"); cam_data.type = "ORTHO"
+    cam = bpy.data.objects.new("cam", cam_data); scene.collection.objects.link(cam); scene.camera = cam
+    dist = max(size) * 4.0
+    cam.location = center + direction * dist
+    cam.rotation_euler = (-direction).to_track_quat("-Z", "Y" if axis != 2 else "Y").to_euler()
+    if axis == 2:
+        cam.rotation_euler = (-direction).to_track_quat("-Z", "Y").to_euler()
+    bpy.context.view_layer.update()
+    inv = cam.matrix_world.inverted()
+    local = [inv @ p for p in verts(meshes)]
+    x0 = min(p.x for p in local); x1 = max(p.x for p in local); y0 = min(p.y for p in local); y1 = max(p.y for p in local)
+    cam.location = cam.matrix_world @ Vector(((x0 + x1) / 2, (y0 + y1) / 2, 0.0))
+    cam_data.ortho_scale = max(x1 - x0, y1 - y0) * 1.1
+    cam_data.clip_end = dist * 4
+    # Licht relativ zur Kamera: Schluessel oben links, Fuellung, warme Kante von hinten rechts.
+    cam_rot = cam.rotation_euler.to_matrix()
+    for name, energy, offset, color in (
+        ("key", 5.5, Vector((-0.6, 0.7, 0.6)), (1.0, 0.97, 0.92)),
+        ("fill", 2.0, Vector((0.7, -0.2, 0.8)), (0.75, 0.9, 1.0)),
+        ("rim", 2.2, Vector((0.8, 0.4, -0.9)), OCHRE),
+    ):
+        to_light = (cam_rot @ offset).normalized()
+        data = bpy.data.lights.new(name, "SUN"); data.energy = energy; data.color = color
+        obj = bpy.data.objects.new(name, data)
+        obj.rotation_euler = (-to_light).to_track_quat("-Z", "Y").to_euler()
+        scene.collection.objects.link(obj)
+    scene.render.filepath = OUT + "/" + job_id + "_256.png"
+    bpy.ops.render.render(write_still=True)
+    print("RENDERED", job_id, "achse", "xyz"[axis], tuple(round(v, 3) for v in size))
