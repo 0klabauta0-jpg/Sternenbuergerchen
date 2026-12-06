@@ -94,7 +94,8 @@ func _run() -> void:
 			_check(not button.tooltip_text.is_empty(), "%s retains the existing detailed command tooltip" % name)
 		for name in NATIVE.RULES:
 			var button := probe.get_node(GRID + String(name)) as Button
-			_check(button.icon == null and button.get_theme_font_size("font_size") == 13, "%s retains native hidden-ROE icon/font presentation" % name)
+			# Seit der Befehlsleiste Teil 2 (06.12.2026) sind die Feuerknoepfe die sichtbare Knopfreihe mit Reihenschrift.
+			_check(button.icon == null and button.get_theme_font_size("font_size") == NATIVE.PARAM_FONT, "%s keeps the text-only fire-rule row presentation" % name)
 	probe.set_meta("native_a5_legacy_setup_complete", false)
 	probe.configure_case({"preview": false, "local": true, "selected": true, "target": true})
 	var legacy_gates := _gate_state(probe)
