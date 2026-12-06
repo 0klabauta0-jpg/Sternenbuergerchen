@@ -719,8 +719,80 @@ static func _numeric_only(d: Dictionary) -> Dictionary:
 	return out
 
 
+## ---- HUD-Durchgänge in Ruhe (SB_ZOOM_BISECT=1 SB_ZOOM_HUDPROF=2): jede Projektion mit Teilzeiten,
+## getrennt nach leichtem Durchgang (alle 0,35 s) und primary_secondary (schwerer Auftrag).
+func _hud_pass_profile(controller: Node, seconds: float) -> void:
+	controller.call("set_mission_visible_frame_timing_debug_enabled", true)
+	var last_count := -1
+	var passes := {"leicht": [], "primary_secondary": []}
+	var start := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - start < int(seconds * 1000.0):
+		await process_frame
+		var ui: Dictionary = controller.call("get_mission_ui_refresh_timing_debug_snapshot")
+		var count := int(ui.get("invocation_count", -1))
+		if count == last_count or count < 0:
+			continue
+		last_count = count
+		var scopes: Dictionary = Dictionary(ui.get("scopes_usec", {}))
+		var kind := "primary_secondary" if scopes.has("secondary_strategic_text_usec") else "leicht"
+		var entry := {"total": int(ui.get("total_usec", 0)), "scopes": scopes, "proj": Dictionary(ui.get("projection_scopes_usec", {})), "calls": Dictionary(ui.get("projection_build_calls", {}))}
+		passes[kind].append(entry)
+	controller.call("set_mission_visible_frame_timing_debug_enabled", false)
+	# Einzelne Bausteine je 20-mal direkt (nur Darstellung): Mittel in ms.
+	var bench := []
+	for fn in ["_refresh_tactical_stance_panel", "_apply_fireteam_panel_action_button_contract", "_ensure_fireteam_status_panel", "_ensure_fireteam_phase_panel",
+			"_refresh_fireteam_status_panel", "_refresh_fireteam_phase_panel", "_build_fireteam_status_text", "_refresh_mission_dropship_panel",
+			"_build_visible_door_authority_command_line", "_build_station_route_run_readout_snapshot", "_get_review_session_identity_snapshot",
+			"build_station_scenario_identity_body_snapshot", "_build_native_player_readout_context", "_build_mission_combat_hud_detail_tooltip_text",
+			"_build_selected_fireteam_live_decision_detail_tooltip", "_build_mission_combat_hud_density_snapshot", "_refresh_mission_identity_session_badge",
+			"_refresh_mission_team_chip_label", "_refresh_tactical_event_log_panel", "_apply_block_labels", "_sync_unit_tactical_stance_badges"]:
+		if not controller.has_method(fn):
+			bench.append("%s=fehlt" % fn)
+			continue
+		var t0 := Time.get_ticks_usec()
+		for i in range(20):
+			controller.call(fn)
+		bench.append("%s=%.2f" % [fn, float(Time.get_ticks_usec() - t0) / 20000.0])
+	print("HUDBENCH ", ", ".join(bench))
+	var vis := []
+	for path in [String(controller.get("command_feedback_label_path")), controller.get("FIRETEAM_STATUS_LABEL_PATH"), controller.get("STRATEGIC_STATUS_LABEL_PATH"),
+			controller.get("MISSION_IDENTITY_HEADER_LABEL_PATH"), controller.get("MISSION_IDENTITY_BODY_LABEL_PATH"), controller.get("FIRETEAM_INFO_VBOX_PATH"),
+			"../TacticalUI/BottomDock", "../TacticalUI/MissionIdentityPanel"]:
+		var node := controller.get_node_or_null(NodePath(String(path))) as CanvasItem
+		vis.append("%s=%s" % [String(path).get_file(), "fehlt" if node == null else str(node.is_visible_in_tree())])
+	var stance: Node = controller.call("_ensure_tactical_stance_panel")
+	vis.append("TacticalStancePanel=%s" % (str((stance as CanvasItem).is_visible_in_tree()) if stance is CanvasItem else "fehlt"))
+	print("HUDVIS ", ", ".join(vis))
+	for kind in passes:
+		var list: Array = passes[kind]
+		if list.is_empty():
+			print("HUDPASS %s keine" % kind)
+			continue
+		var totals: Array = list.map(func(e): return int(e.total))
+		totals.sort()
+		var sums := {}
+		var maxes := {}
+		for e: Dictionary in list:
+			for src in [e.scopes, e.proj]:
+				for k in src:
+					var v = src[k]
+					if v is int or v is float:
+						sums[k] = int(sums.get(k, 0)) + int(v)
+						maxes[k] = maxi(int(maxes.get(k, 0)), int(v))
+		var keys: Array = sums.keys()
+		keys.sort_custom(func(a, b): return int(sums[a]) > int(sums[b]))
+		var top := []
+		for k in keys.slice(0, 18):
+			top.append("%s=%.1f/%.1f" % [k, float(sums[k]) / list.size() / 1000.0, float(maxes[k]) / 1000.0])
+		print("HUDPASS %s n=%d p50=%.1fms max=%.1fms mittel/max: %s" % [kind, list.size(), float(totals[totals.size() / 2]) / 1000.0, float(totals[-1]) / 1000.0, ", ".join(top)])
+		print("HUDPASS_CALLS %s %s" % [kind, JSON.stringify(list[-1].calls)])
+
+
 func _bisect_run(mission: Node) -> void:
 	await create_timer(4.0).timeout
+	if OS.get_environment("SB_ZOOM_HUDPROF") == "2":
+		await _hud_pass_profile(mission.get_node_or_null("TacticalController"), 12.0)
+		return
 	if OS.get_environment("SB_ZOOM_HUDPROF") == "1":
 		_bisect_controller = mission.get_node_or_null("TacticalController")
 		_bisect_controller.call("set_mission_visible_frame_timing_debug_enabled", true)

@@ -1317,7 +1317,9 @@ func _process(delta: float) -> void:
 		_runtime_hud_heavy_refresh_time_remaining = RUNTIME_HUD_HEAVY_REFRESH_INTERVAL_SECONDS
 		_request_periodic_hud_projection(command_refresh_due)
 	else:
+		_periodic_light_hud_pass_active = true
 		_update_ui(false, false)
+		_periodic_light_hud_pass_active = false
 	if profile_enabled:
 		scopes_usec["ui_refresh_usec"] = Time.get_ticks_usec() - scope_started_usec
 		scopes_usec["hud_heavy_usec"] = scopes_usec["ui_refresh_usec"] if heavy_refresh_due else 0
@@ -4802,6 +4804,24 @@ func _update_ui(include_heavy_surfaces: bool = true, force_heavy_surfaces: bool 
 	_update_ui_projection(include_heavy_surfaces, force_heavy_surfaces)
 
 
+var _hidden_hud_source_text_skip_count: int = 0
+var _periodic_light_hud_pass_active: bool = false
+
+
+func _is_native_hud_details_popup_open() -> bool:
+	var popup := get_node_or_null("../TacticalUI/A5TeamDetailsPopup") as Window
+	return popup != null and popup.visible
+
+
+func get_hud_pass_cost_guard_snapshot() -> Dictionary:
+	return {
+		"fireteam_button_contract_apply_count": _fireteam_button_contract_apply_count,
+		"fireteam_button_contract_batched_skip_count": _fireteam_button_contract_batched_skip_count,
+		"hidden_hud_source_text_skip_count": _hidden_hud_source_text_skip_count,
+		"read_only": true,
+	}
+
+
 func _update_ui_projection(include_heavy_surfaces: bool, force_heavy_surfaces: bool, skip_runtime_surfaces: bool = false) -> void:
 	if not _tactical_ui_visible: return
 	if _mission_visible_frame_timing_debug_enabled:
@@ -4826,6 +4846,15 @@ func _update_ui_projection(include_heavy_surfaces: bool, force_heavy_surfaces: b
 	if profile_enabled:
 		scopes_usec["shared_station_route_snapshot_usec"] = 0
 	var command_feedback_label := get_node_or_null(command_feedback_label_path) as Label
+	# Schritt 2 (06.12.2026): Die nativen Einsatz-HUD-Ansichten verbergen Befehls- und Trupp-Statuslabel (Quellen fuer das
+	# Detailfenster). Nur der periodische leichte Durchgang aus _process laesst ihren Text aus, solange sie verborgen sind und
+	# das Detailfenster zu ist. Befehls-Leichtdurchgaenge und der schwere Durchgang (je Sekunde) bauen sie immer.
+	# Die Tuerzeile laeuft weiter, weil sie den sichtbaren Tuerknopf mitfuehrt.
+	var build_hidden_source_texts: bool = not _periodic_light_hud_pass_active or include_heavy_surfaces or force_heavy_surfaces or _is_native_hud_details_popup_open()
+	if command_feedback_label != null and not build_hidden_source_texts and not command_feedback_label.is_visible_in_tree():
+		command_feedback_label = null
+		_hidden_hud_source_text_skip_count += 1
+		_build_visible_door_authority_command_line()
 	if profile_enabled:
 		for command_scope_name in ["primary_command_door_usec", "primary_command_route_usec", "primary_command_decision_usec", "primary_command_target_waypoint_usec"]:
 			scopes_usec[command_scope_name] = 0
@@ -4886,6 +4915,9 @@ func _update_ui_projection(include_heavy_surfaces: bool, force_heavy_surfaces: b
 
 	var fireteam_status_raw: String = ""
 	var fireteam_status_label := get_node_or_null(FIRETEAM_STATUS_LABEL_PATH) as Label
+	if fireteam_status_label != null and not build_hidden_source_texts and not fireteam_status_label.is_visible_in_tree():
+		fireteam_status_label = null
+		_hidden_hud_source_text_skip_count += 1
 	if fireteam_status_label != null:
 		fireteam_status_raw = _build_fireteam_status_text()
 		_set_mission_label_text_delta(fireteam_status_label, fireteam_status_raw)
@@ -4904,8 +4936,10 @@ func _update_ui_projection(include_heavy_surfaces: bool, force_heavy_surfaces: b
 		scopes_usec["primary_fireteam_tooltips_usec"] = Time.get_ticks_usec() - scope_started_usec
 		scopes_usec["primary_labels_usec"] = int(scopes_usec.get("shared_station_route_snapshot_usec", 0)) + int(scopes_usec.get("primary_block_labels_usec", 0)) + int(scopes_usec.get("primary_command_feedback_usec", 0)) + int(scopes_usec.get("primary_hotkey_usec", 0)) + int(scopes_usec.get("primary_fireteam_status_usec", 0)) + int(scopes_usec.get("primary_fireteam_tooltips_usec", 0))
 		scope_started_usec = Time.get_ticks_usec()
+	_begin_fireteam_button_contract_batch()
 	_refresh_fireteam_status_panel()
 	_refresh_fireteam_phase_panel()
+	_end_fireteam_button_contract_batch()
 	if profile_enabled:
 		scopes_usec["panel_fireteam_phase_usec"] = Time.get_ticks_usec() - scope_started_usec
 		scope_started_usec = Time.get_ticks_usec()
@@ -5604,9 +5638,30 @@ func _refresh_fireteam_phase_panel() -> void:
 
 
 func _refresh_fireteam_status_panel() -> void:
+	_begin_fireteam_button_contract_batch()
 	_ensure_fireteam_status_panel()
 	_refresh_tactical_stance_panel()
 	_apply_fireteam_panel_action_button_contract()
+	_end_fireteam_button_contract_batch()
+
+
+## Schritt 2 (06.12.2026): Stance-, Status- und Phasenpanel riefen den Knopfvertrag je Durchgang dreimal auf.
+## Innerhalb eines Stapels zählt nur die letzte Anwendung; sie läuft einmal am Ende, also in derselben Reihenfolge.
+var _fireteam_button_contract_batch_depth: int = 0
+var _fireteam_button_contract_batch_pending: bool = false
+var _fireteam_button_contract_apply_count: int = 0
+var _fireteam_button_contract_batched_skip_count: int = 0
+
+
+func _begin_fireteam_button_contract_batch() -> void:
+	_fireteam_button_contract_batch_depth += 1
+
+
+func _end_fireteam_button_contract_batch() -> void:
+	_fireteam_button_contract_batch_depth = maxi(0, _fireteam_button_contract_batch_depth - 1)
+	if _fireteam_button_contract_batch_depth == 0 and _fireteam_button_contract_batch_pending:
+		_fireteam_button_contract_batch_pending = false
+		_apply_fireteam_panel_action_button_contract()
 
 
 func _has_pending_plan_for_fireteam(fireteam_id: String) -> bool:
@@ -20420,6 +20475,11 @@ func _apply_compact_fireteam_info_text_contract() -> void:
 		if label.name == "SummaryLabel":
 			label.custom_minimum_size = Vector2(0.0, 14.0)
 func _apply_fireteam_panel_action_button_contract() -> void:
+	if _fireteam_button_contract_batch_depth > 0:
+		_fireteam_button_contract_batch_pending = true
+		_fireteam_button_contract_batched_skip_count += 1
+		return
+	_fireteam_button_contract_apply_count += 1
 	var action_button_size: Vector2i = DROP_LIGHT_LAYOUT_CONTRACT_SCRIPT.get("ACTION_BUTTON_SIZE")
 	var fireteam_info_vbox := get_node_or_null(FIRETEAM_INFO_VBOX_PATH) as Node
 	if fireteam_info_vbox == null:
