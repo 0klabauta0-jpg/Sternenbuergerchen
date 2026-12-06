@@ -100,6 +100,7 @@ Hindernis und Deckung funktionieren und messbar günstig gezeichnet werden.
   `karte_orbit_drill` 38/0, `campaign_orbit_roundtrip_real` 43/0, `air_hostile_aircraft` 195/0, `review_planet_orbit_hex` 14/0,
   `mp_orbit_layout_cache` 6/0, `review_r15` 8/0, `space_radar_owner`, `campaign_space_owner_bridge`, `campaign_space_encounter`,
   `astra_encounter_return_fixes`, `orbit_auto_transit_owner`, `orbit_surface_locations`.
+- Nachbesserung Abnahme: Die Überschrift der Orbitkarte zeigte ohne Ortsdaten die rohe Kennung („truemmerguertel Orbit“). `get_orbit_caption()` nimmt jetzt den Anzeigenamen des Aufrufers, sonst den Feldnamen. Die Bildprobe übergibt den Namen wie die Sternkarte. Verifier mit alter Karte 42/1 und Abbruch, danach 53/0.
 - Vorbestehend rot (gleich im Ausgangsstand): `orbit_quantum_flow` 25/5, `orbit_quantum_entry` 6/8.
 - Leistung (Vulkan, Forward+, vsync aus, 150 Bilder):
   - Kamera steht: Bildzeit p50 rund 2 ms, unabhängig von 0, 500 oder 2000 Brocken.

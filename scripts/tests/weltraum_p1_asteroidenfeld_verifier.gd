@@ -7,6 +7,7 @@ const GRID = preload("res://scripts/core/strategic_hex_grid.gd")
 const CATALOG = preload("res://scripts/mission/space_component_catalog.gd")
 const V4 = preload("res://scripts/mission/blankenstein_system_v4_catalog.gd")
 const ORBIT_LAYOUT = preload("res://scripts/mission/orbit_approach_layout.gd")
+const DISPLAY = preload("res://scripts/mission/campaign_display_catalog.gd")
 const AREA := "orbit_approach:truemmerguertel"
 const DT := 1.0 / 60.0
 const HULL := 240.0
@@ -238,6 +239,12 @@ func _check_course_preview() -> void:
 	var actor := {"craft_id":"s", "model_id":"", "flight":{"craft_id":"s", "coordinate_frame":"local", "space_area_id":AREA, "motion_mode":"tactical", "position_plane":start_plane, "heading_rad":0.0, "velocity_plane":Vector2.ZERO}}
 	canvas.set_projection({"ok":true, "space_area_id":AREA, "actors":[actor], "dock_targets":[]}, "s")
 	canvas.zoom_at(canvas.plane_to_screen(start_plane), 12.0)
+	check(canvas.has_method("get_orbit_caption") and canvas.get_orbit_caption() == "Trümmergürtel Orbit", "Überschrift ohne Ortsdaten zeigt den Anzeigenamen: " + str(canvas.call("get_orbit_caption") if canvas.has_method("get_orbit_caption") else ""))
+	var v4: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/singleplayer/star_system_v4.json"))
+	var shown := DISPLAY.body_name("truemmerguertel", Dictionary(v4.bodies.get("truemmerguertel", {})))
+	canvas.set_projection({"ok":true, "space_area_id":AREA, "actors":[actor], "dock_targets":[]}, "s", {"name":shown})
+	check(shown == "Trümmergürtel" and canvas.call("get_orbit_caption") == "Trümmergürtel Orbit", "Überschrift im Sternkartenpfad (Anzeigename aus V4): " + shown)
+	canvas.set_projection({"ok":true, "space_area_id":AREA, "actors":[actor], "dock_targets":[]}, "s")
 	check(canvas.has_method("get_course_collision"), "Orbitkarte kennt Kurswarnung")
 	if canvas.has_method("get_course_collision"):
 		var behind: Vector2i = spot.rock + Vector2i(4, 0)

@@ -423,6 +423,13 @@ func _set_field(field: Dictionary) -> void:
 	_visible_rocks_dirty = true
 	_course_collision = false
 
+## Ueberschrift der Orbitkarte: Anzeigename des Ortes (vom Aufrufer), sonst der Name des Feldes, nie die rohe Kennung, wenn ein Name bekannt ist.
+func get_orbit_caption() -> String:
+	var name := str(_body_visual.get("name", ""))
+	if name.is_empty(): name = str(_field.get("name", ""))
+	if name.is_empty(): name = str(_layout.get("body_id", ""))
+	return name + " Orbit"
+
 ## Kurslinie schneidet einen Brocken (Anzeige "Kollision!"). Nur Anzeige, keine Flugregel.
 func get_course_collision() -> bool:
 	return _course_active and _course_collision
@@ -574,8 +581,7 @@ func _draw() -> void:
 		var frame := Rect2(_press_position,_box_end - _press_position).abs()
 		draw_rect(frame,Color(UiTokens.TEAL,0.18),true)
 		draw_rect(frame,UiTokens.TEAL,false,1.0)
-	var name: String = str(_body_visual.get("name",_layout.body_id))
-	draw_string(ThemeDB.fallback_font,Vector2(16,22),name+" Orbit",HORIZONTAL_ALIGNMENT_LEFT,-1,UiTokens.FONT_16,UiTokens.TEXT_MUTED)
+	draw_string(ThemeDB.fallback_font,Vector2(16,22),get_orbit_caption(),HORIZONTAL_ALIGNMENT_LEFT,-1,UiTokens.FONT_16,UiTokens.TEXT_MUTED)
 	if size.y > 60.0:
 		# O9 Korrektur 3: Fusszeile mit Tastenkappen (Kappe: Rand LINE, Text TEXT; Erklaerung TEXT_MUTED, beides FONT_14).
 		var x := 16.0

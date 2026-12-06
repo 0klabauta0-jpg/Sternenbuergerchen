@@ -32,7 +32,11 @@ func _run() -> void:
 	var start_plane := GRID.HEX.axial_to_plane(Vector2(start))
 	var actor := {"craft_id":"s", "model_id":"cutlass", "flight":{"craft_id":"s", "coordinate_frame":"local", "space_area_id":AREA, "motion_mode":"tactical", "position_plane":start_plane, "heading_rad":-0.6, "velocity_plane":Vector2.ZERO}}
 	canvas.ship_names = {"s":"Pallasch"}
-	canvas.set_projection({"ok":true, "space_area_id":AREA, "actors":[actor], "dock_targets":[]}, "s")
+	# Wie die Sternkarte: Anzeigename und Farbe des Ortes aus dem V4-System.
+	var v4: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/singleplayer/star_system_v4.json"))
+	var body: Dictionary = v4.bodies.get("truemmerguertel", {})
+	var visual := {"name":load("res://scripts/mission/campaign_display_catalog.gd").body_name("truemmerguertel", body), "color":Color.from_string(String(body.get("color", "866349")), Color.GRAY)}
+	canvas.set_projection({"ok":true, "space_area_id":AREA, "actors":[actor], "dock_targets":[]}, "s", visual)
 	canvas.call("_set_field", {})
 	canvas.reset_camera()
 	await _shot("vorher_gesamt")
