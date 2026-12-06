@@ -12975,9 +12975,10 @@ Task `docs/tasks/HAUPTMENUE_LESBARKEIT_GEFECHT_FELD_2026_12_05.md`, Zweig `claud
 - Neue Porträtbögen `crew_m`, `crew_n` und `crew_o` (IDs 049–060) im Stil von `crew_a`, Uniform und Hintergrund variieren nach Rolle. Anja Voss trägt jetzt 049 (rothaarig wie im Startbild), Tomas Ibarra 050 (hagerer Pilot). Rekruten wählen zuerst aus 051–060.
 - Entfernt sind `Assets/Char/` (99 PNG), der gezeichnete Bogen `crew_l_drawn` (IDs 045–048) sowie alle Altpfad-Umleitungen und Exportausschlüsse dazu. Stammfiguren in `unit_roster_presets.gd` haben feste IDs; fünf davon zeigten zuvor ein falsches oder ein Altbild.
 - Prüfung:
-  - `portrait_unified_style_verifier` 16/0
+  - `portrait_unified_style_verifier` 17/0
   - `review_completion_graphics_fixes` 501/0
   - `personnel_preview_start_figures_verifier` 14/0
   - `polisa_recruit_offer`, `polisa_recruit_view`, `polisa_recruit_integration` und `polisa_recruit_controller` grün
   - Vorbestehend rot, auf `main` gleich: `character_identity_consistency_verifier` 149/3 (Profilsignatur) und `side_jobs_campaign_flow_verifier` 64/1 (`checkpoint_changed`)
 - Bildbeleg 1280×720 mit `portrait_unified_capture_probe.gd` für „Leute und Material“ und die Rekrutierung. Task: `docs/tasks/PORTRAETS_EINHEITLICH_2026_12_06.md`.
+- Anja Voss trägt den Rufnamen „RotWolf“ (Wahl des Nutzers) statt `ROOK`. `character_sheet_compact_verifier` 25/0.
