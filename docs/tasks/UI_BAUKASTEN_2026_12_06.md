@@ -39,7 +39,7 @@ Es gibt Farben (`UiTokens`) und Stilhelfer (`TacticalUITheme`, `UiShellStyle`), 
 
 ## Ausbau in Paketen (Nutzer 06.12.: „durchgängig … Sternkarte, überall“)
 Jedes Paket wird vor Beginn auf main neu aufgesetzt, liefert Vorher/Nachher-Bilder, hält Größen und Lagen gleich und wird einzeln pushbereit gemeldet.
-1. **Basis-Streifenfenster:** Werkstatt, Bauen, RRR-Service, Flugdeck, Datenterminal, Aufbau & Einkauf (`KIT_WINDOW_IDS`). Leute & Material (`people`) folgt, sobald die laufenden Änderungen der Personalfenster-Sitzung auf main sind.
+1. **Basis-Streifenfenster:** Werkstatt, Bauen, RRR-Service, Flugdeck, Datenterminal, Aufbau & Einkauf (`KIT_WINDOW_IDS`). Nachtrag: Leute & Material (`people`) nach Abschluss der Personalfenster-Arbeit; Hinweiskarte am Pfeil und Rucksack-Ziehfläche unverändert (`hint_card_at_arrow_verifier`, `personnel_badges_storage_bar_verifier`).
 2. **Sternkarte und Polisa:** Sternkarten-Streifen (Hilfe, Treibstoff) und ihre Tafeln, Polisa-Screens, Dialoge.
 3. **Einsatz-HUD:** Truppkarten, Befehlskacheln, Knopfreihen Haltung/Feuer, Band unten. Entwurf geparkt auf dem lokalen Zweig `wip/ui-kit-hud-entwurf`: Die HUD-Stilquelle fragt `UiKitHud` (kein nachträglicher Tausch, weil die HUD-Stile Dirty-Metas prüfen). Offen dort: gewählte Knöpfe im Zustand pressed brauchen die Ockerplatte, die Bandkante muss kräftiger werden. Vor Paket 3 auf die Befehlsleisten-Änderungen in `mission_a5_hud_layout.gd` aufsetzen; Icon-Form „Silhouette“ (Nutzerwahl) mit der Befehlsleiste abstimmen.
 

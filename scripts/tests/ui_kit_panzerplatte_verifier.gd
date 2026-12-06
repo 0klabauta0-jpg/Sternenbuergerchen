@@ -1,6 +1,6 @@
 extends SceneTree
 ## UI_BAUKASTEN_2026_12_06: Panzerplatte-Theme laedt vollstaendig; Werkstatt und Bauen (Paket 1) tragen das Kit, ohne dass sich
-## Groessen oder Lagen ihrer Bedienelemente aendern; Leute & Material bleibt bis zu seinem Paket im Bestandsstil; Lämpchen sind eigene Knoten.
+## Groessen oder Lagen ihrer Bedienelemente aendern (auch Leute & Material, Nachtrag Paket 1); Lämpchen sind eigene Knoten.
 ## Echter Kampagnenstand, kopflos; Werkstatt ueber den Leisteneintrag geoeffnet (wie werkstatt_bilder_verifier).
 var passed := 0
 var failed := 0
@@ -46,6 +46,10 @@ func _texture_file(box: StyleBox) -> String:
 func _measure(nodes: Dictionary) -> Dictionary:
 	var result: Dictionary = {}
 	for key: String in nodes:
+		# Vom Besitzer zwischendurch neu gebaute Knoten sind freigegeben: als "neu gebaut" markieren statt zu vergleichen.
+		if not is_instance_valid(nodes[key]):
+			result[key] = "neu gebaut"
+			continue
 		var control: Control = nodes[key]
 		result[key] = [control.get_global_rect(), control.get_combined_minimum_size()]
 	return result
@@ -172,12 +176,35 @@ func _run() -> void:
 	kit.call("apply", panel, true)
 	await _frames(2)
 
-	# --- Leute & Material bleibt bis zu seinem Paket im Bestandsstil (laufende Aenderungen einer anderen Sitzung) ---
+	# --- Nachtrag Paket 1: Leute & Material traegt das Kit; jedes sichtbare Element im Inhalt bleibt an Lage und Groesse ---
 	screen.call("request_operation", "navigate", {"mode": "personnel"})
 	await _frames(8)
 	_check(String(drawer.call("current_id")) == "people", "Leute & Material ist offen")
-	_check(panel.get_theme_stylebox("panel") is StyleBoxFlat, "Leute & Material: Bestandsrahmen")
-	_check(panel.find_child("KitLampen", true, false) == null, "Leute & Material: keine Lämpchen")
+	_check(_texture_file(panel.get_theme_stylebox("panel")) == "fenster.svg", "Leute & Material: Panzerplatte")
+	_check(panel.find_child("KitLampen", true, false) != null, "Leute & Material: Lämpchen")
+	var people_nodes: Dictionary = {}
+	var holder: Control = drawer.get("_holder")
+	var index := 0
+	for node: Node in holder.find_children("*", "Control", true, false):
+		var control := node as Control
+		if control.is_visible_in_tree():
+			people_nodes["%03d %s" % [index, control.name]] = control
+			index += 1
+	var people_kit: Dictionary = _measure(people_nodes)
+	kit.call("apply", panel, false)
+	await _frames(3)
+	var people_plain: Dictionary = _measure(people_nodes)
+	var people_moved: Array = []
+	var people_rebuilt: Array = []
+	for key: String in people_nodes:
+		if people_plain[key] is String:
+			people_rebuilt.append(key)
+		elif people_kit[key] != people_plain[key]:
+			people_moved.append("%s %s -> %s" % [key, people_plain[key], people_kit[key]])
+	print("INFO: Leute & Material, zwischendurch neu gebaut: %s" % [people_rebuilt])
+	_check(index > 20 and people_moved.is_empty(), "Leute & Material: %d Elemente gleich mit und ohne Kit (abweichend: %s)" % [index, people_moved.slice(0, 6)])
+	kit.call("apply", panel, true)
+	await _frames(2)
 	var flat_cards := true
 	for key: String in buttons:
 		if not (buttons[key].card.get_theme_stylebox("panel") is StyleBoxFlat):

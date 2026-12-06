@@ -1,5 +1,5 @@
 extends SceneTree
-## Bildbeleg UI_BAUKASTEN_2026_12_06, Paket 1: Streifenfenster der Basis (Bauen, RRR-Service, Flugdeck) je mit Kit (nachher)
+## Bildbeleg UI_BAUKASTEN_2026_12_06, Paket 1: Streifenfenster der Basis (Bauen, RRR-Service, Flugdeck, Leute & Material) je mit Kit (nachher)
 ## und gleich danach ohne Kit (vorher), gleicher Spielstand. Werkstatt hat ihren eigenen Beleg (ui_kit_vorher_nachher_capture_probe).
 ## Ohne --headless mit fester Aufloesung starten: --resolution 1920x1080 -- <ausgabeordner>
 ## Dateien: paket1_<fenster>_vorher.png / paket1_<fenster>_nachher.png
@@ -7,6 +7,7 @@ const WINDOWS: Array = [
 	["bauen", "build", "BaseAction_build", ""],
 	["rrr_service", "service", "OpenBaseServices", ""],
 	["flugdeck", "mission", "", "mission"],
+	["leute_material", "people", "", "personnel"],
 ]
 
 

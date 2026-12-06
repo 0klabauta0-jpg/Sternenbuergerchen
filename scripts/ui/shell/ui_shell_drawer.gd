@@ -33,10 +33,10 @@ const DEVICE_PAD_SIDE: int = 10
 const DEVICE_PAD_BOTTOM: int = 14
 const DEVICE_CLOSE: int = UiTokens.H_COMPACT
 ## UI-Baukasten (UI_BAUKASTEN_2026_12_06): Streifenfenster mit diesen Kennungen tragen die Panzerplatte.
-## Paket 1: alle Streifenfenster der Basis (Werkstatt, Bauen, RRR-Service, Flugdeck, Datenterminal, Aufbau & Einkauf).
-## "people" (Leute & Material) folgt, sobald die laufenden Aenderungen daran auf main sind; Sternkarte/Polisa in Paket 2.
+## Paket 1: alle Streifenfenster der Basis (Werkstatt, Bauen, RRR-Service, Flugdeck, Datenterminal, Aufbau & Einkauf,
+## Nachtrag Leute & Material "people"); Sternkarte/Polisa in Paket 2.
 ## Innenabstaende und Groessen bleiben gleich (UiKit uebernimmt die Content-Margins).
-const KIT_WINDOW_IDS: PackedStringArray = ["workshop", "build", "service", "mission", "data", "shop"]
+const KIT_WINDOW_IDS: PackedStringArray = ["workshop", "build", "service", "mission", "data", "shop", "people"]
 ## Lämpchen im Kopf der Kit-Fenster: Geraet an (gruen), Bereitschaft (ocker), dritte Leuchte aus. Reine Anzeige, kein Spielzustand.
 const KIT_LAMPS: Array = ["gruen", "ocker", "aus"]
 
