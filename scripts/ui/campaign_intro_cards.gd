@@ -43,7 +43,7 @@ static func build_cards(people: Array) -> Array:
 	var pilot_name: String = String(pilot.get("name", "Dein Pilot"))
 	return [
 		{"id": "commander", "title": "Du bist Commander",
-			"body": "Du führst eine kleine freie Einsatzgruppe. Du nimmst Aufträge an, rüstest deine Leute aus und gibst im Einsatz die Befehle: Bewegen, Nehmen, Halten. Schießen, fliegen und bergen tun deine Leute selbst."},
+			"body": "Du führst eine kleine freie Einsatzgruppe. Du nimmst Aufträge an, rüstest deine Leute aus und gibst im Einsatz die Befehle. Du versuchst zu wachsen, größer zu werden, bessere Aufträge anzunehmen und dir einen Namen im Universum zu erarbeiten."},
 		{"id": "world", "title": "Eure Heimatbasis",
 			"body": "Eure Basis liegt auf einem Mond am Rand des besiedelten Raums. Von hier startet euer Dropship, ein Entermesser, zu jedem Auftrag. Polisa, eine freie Raumstation im Orbit von Eldaron, kauft Daten und Waren.\nDie Welt läuft weiter, solange du nicht pausierst."},
 		{"id": "people", "title": "Deine Leute", "people": people.slice(0, 2),
