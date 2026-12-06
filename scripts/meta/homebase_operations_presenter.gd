@@ -602,6 +602,10 @@ func _on_rail_entry(id: String) -> void:
 	if not window_id.is_empty() and _shell_drawer != null and String(_shell_drawer.call("current_id")) == window_id:
 		_shell_drawer.call("close")
 		return
+	# Die Sternkarte ist kein Fenster, sondern eine eigene Ansicht: ein zweiter Klick fuehrt ebenso zurueck aufs Basisbild.
+	if id == "map" and _mode == "map":
+		_act("navigate", {"mode": "base"})
+		return
 	match id:
 		"einsatz":
 			_return_to_mission()
