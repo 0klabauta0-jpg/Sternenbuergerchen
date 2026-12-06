@@ -13237,6 +13237,7 @@ Zwei Läufe in entgegengesetzter Reihenfolge (`karten_zoom_flecken_probe`, `SB_Z
 - `task_224_fog_of_war_tile_visibility_height_cover_runtime` 25/0
 - `karten_ansicht_einsatz_verifier` 36/0: Punkt 1 prüft das Halten des alten Overlays jetzt im MultiMesh-Weg `unexplored_blackout`.
 - `gm01_frontier_map_edge_verifier` 58/0
+- Nach dem Aufsetzen auf main d5418d0e2 (Overlay halten, Zoomgrenze, HUD-Spitzen, Laufweg, Tastenbelegung) erneut gelaufen: `nebel_decal_verifier` 36/0, `review7_fow_view_verifier` 30/0, `review7_fow_moving_view_verifier` 38/0, `task_224_…` 25/0, `gm01_frontier_hex_fow_verifier` 47/1 (nur die vorbestehende Hex-Kanten-Prüfung), `karten_ansicht_einsatz_verifier` 36/0, `hud_spitzen_einsatz_verifier` 8/0. Bildlauf an derselben Felsstelle wiederholt, gleiches Ergebnis. Die zwei Fehlerzeilen je Lauf (`knopf_gesperrt.svg` des UI-Baukastens) kommen aus dem geteilten Import-Cache, nicht aus dieser Änderung.
 - `gm01_frontier_hex_fow_verifier` 47/1 (vorher 51/1): Der Durchlauf `known_terrain` prüft jetzt das Decal. Rot ist nur „Actual Hex edges are visible by default“; das war vorher schon so.
 - `grafikpass_r123_surface_verifier` 76/46 (vorher 80/68): Die Phase `known` prüft jetzt das Decal (3 neue Prüfungen grün). Die übrigen Fehlschläge bestanden schon vorher.
 
