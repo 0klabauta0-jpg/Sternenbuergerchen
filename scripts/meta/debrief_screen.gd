@@ -544,7 +544,7 @@ func _render_result() -> void:
 		{"id": "winner", "text": "WIN %s" % winner_text.to_upper()},
 		{"id": "duration", "text": "TIME %ss" % _format_debrief_seconds(duration_seconds)},
 		{"id": "condition", "text": "COND %s" % _format_compact_token(win_condition_type, "unknown")},
-		{"id": "objective", "text": "OBJ %s" % ("TAKEN" if objective_captured else "OPEN")},
+		{"id": "objective", "text": "Ziel eingenommen" if objective_captured else "Ziel offen"},
 	])
 	result_label.text = "Mission %s | %s | Winner %s | %s" % [
 		mission_outcome,
