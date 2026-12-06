@@ -473,12 +473,24 @@ func _setup_kit() -> void:
 	_orbit_left.set_meta(UiKit.META_ROLE, "column")
 	_details.set_meta(UiKit.META_ROLE, "column")
 	_apply_kit()
+	# Nachkleiden nur, solange die Karte sichtbar ist (verborgen, z. B. im Einsatz: kein Verteiler an node_added).
+	visibility_changed.connect(_on_kit_visibility)
 
 ## Kit an allen Wurzeln (erneut) anlegen; bereits umgekleidete Knoten bleiben unberuehrt. Neu gebaute Knoten kleidet UiKit.watch nach.
 func _apply_kit() -> void:
 	for root: Control in _kit_roots():
 		UiKit.apply(root, true)
-		UiKit.watch(root)
+		if is_visible_in_tree(): UiKit.watch(root)
+
+func _on_kit_visibility() -> void:
+	if is_visible_in_tree():
+		_apply_kit()
+	else:
+		for root: Control in _kit_roots(): UiKit.unwatch(root)
+
+func _exit_tree() -> void:
+	if KIT_ENABLED and _built:
+		for root: Control in _kit_roots(): UiKit.unwatch(root)
 
 func _add_detail_column(column_name: String) -> VBoxContainer:
 	var column := VBoxContainer.new()

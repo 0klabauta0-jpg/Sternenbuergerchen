@@ -69,7 +69,7 @@ func _run() -> void:
 	screen.call("request_operation", "navigate", {"mode": "personnel"})
 	await _frames(8)
 	_check(String(drawer.call("current_id")) == "people", "Leute & Material ist offen")
-	_check(panel.has_meta(UiKit.META_WATCH), "Fenster-Root beobachtet neue Knoten (UiKit.watch)")
+	_check(UiKit.is_watching(panel) and UiKit.dispatcher_connected(), "Fenster-Root beobachtet neue Knoten (UiKit.watch, Verteiler verbunden)")
 	# Personalliste: der Besitzer baut fehlende Personenzeilen (Karte mit Knopf) beim naechsten Stand neu (_update_roster).
 	var rows: Dictionary = presenter.get("_rows")
 	var roster: Control = presenter.get("_roster_list")
@@ -140,6 +140,19 @@ func _run() -> void:
 	plain_button.queue_free()
 	drawer.call("_apply_kit")
 	await _frames(1)
+
+	# --- 4. Fenster zu: Verteiler an node_added getrennt (kostet ausserhalb offener Kitfenster nichts) ---
+	drawer.call("close")
+	await _frames(2)
+	_check(not UiKit.is_watching(panel), "Geschlossenes Fenster wird nicht mehr beobachtet")
+	_check(not UiKit.dispatcher_connected(), "Kein Kitfenster offen: kein Verteiler an SceneTree.node_added")
+	(presenter.find_child("BaseAction_workshop", true, false) as Button).pressed.emit()
+	await _frames(6)
+	_check(UiKit.dispatcher_connected(), "Wieder geoeffnet: Verteiler wieder verbunden")
+	drawer.visible = false
+	await _frames(1)
+	_check(not UiKit.dispatcher_connected(), "Fenster verborgen (z. B. Einsatzstart): Verteiler getrennt")
+	drawer.visible = true
 	_finish()
 
 

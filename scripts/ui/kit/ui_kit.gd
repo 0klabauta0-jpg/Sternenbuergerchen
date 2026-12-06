@@ -19,7 +19,6 @@ const META_ACTIVE: StringName = &"ui_kit_active"
 const META_ROLE: StringName = &"ui_kit_role"
 const META_ORIG: StringName = &"ui_kit_orig"
 const META_APPLIED: StringName = &"ui_kit_applied"
-const META_WATCH: StringName = &"ui_kit_watch"
 const META_PENDING: StringName = &"ui_kit_pending"
 const LAMPS_NAME: String = "KitLampen"
 ## Hoechstens so viele Ahnen prueft refresh_if_active (kein Baumscan).
@@ -217,35 +216,71 @@ static func refresh_if_active(node: Control) -> void:
 		_walk(node, true)
 
 
-## Neu gebaute Knoten unter root ebenfalls umkleiden: SceneTree.node_added meldet jeden neuen Knoten; liegt er unter root und
-## traegt root das Kit, wird root einmal gesammelt (deferred, also hoechstens einmal pro Frame) nachgekleidet. Kein Abfragen pro Frame.
+## Neu gebaute Knoten unter root ebenfalls umkleiden. Ein einziger Verteiler haengt an SceneTree.node_added, und zwar nur,
+## solange mindestens ein Kit-Root beobachtet wird (offenes Kitfenster, sichtbare Sternkarte); sonst kostet es nichts.
+## Erste Pruefung O(1): Nicht-Controls (Kartenstuecke, Figuren, Effekte einer Mission) fallen sofort heraus. Fuer Controls
+## folgt ein Ahnen-Test gegen die kleine Root-Menge; ein Treffer kleidet root einmal gesammelt (deferred) nach.
 ## Theme-Vererbung reicht hier nicht, weil die Besitzer eigene Stil-Overrides setzen, die jedes Theme schlagen.
+static var _watched: Dictionary = {}  # instance_id -> WeakRef auf den Root
+static var _dispatcher: Callable = Callable()
+## Messwerte (Task-Datei, Abschnitt Kosten): Aufrufe, davon Controls, Nachkleidungen, Zeit im Verteiler in Mikrosekunden.
+static var stats: Dictionary = {"calls": 0, "controls": 0, "rewalks": 0, "usec": 0}
+
+
 static func watch(root: Control) -> void:
-	if root == null or not root.is_inside_tree() or root.has_meta(META_WATCH):
+	if root == null or not root.is_inside_tree():
 		return
-	var host_ref: WeakRef = weakref(root)
-	var callback := func(node: Node) -> void:
-		var host := host_ref.get_ref() as Control
-		# Spielweit gemeldet: alles ausserhalb von root sofort verwerfen.
-		if host == null or not (node is Control) or bool(host.get_meta(META_PENDING, false)) or not host.is_ancestor_of(node):
-			return
-		if not is_active(host):
-			return
-		host.set_meta(META_PENDING, true)
-		_rewalk.call_deferred(host_ref)
-	root.get_tree().node_added.connect(callback)
-	root.set_meta(META_WATCH, callback)
+	_watched[root.get_instance_id()] = weakref(root)
+	var tree: SceneTree = root.get_tree()
+	if not _dispatcher.is_valid():
+		_dispatcher = _on_node_added
+	if not tree.node_added.is_connected(_dispatcher):
+		tree.node_added.connect(_dispatcher)
 
 
-## Nachkleiden beenden (Kit abgelegt oder root verlaesst den Baum).
+## Nachkleiden beenden (Fenster geschlossen, Karte verborgen). Der letzte Root trennt den Verteiler vom Baum.
 static func unwatch(root: Control) -> void:
-	if root == null or not root.has_meta(META_WATCH):
+	if root == null:
 		return
-	var callback: Callable = root.get_meta(META_WATCH)
-	var tree: SceneTree = root.get_tree() if root.is_inside_tree() else Engine.get_main_loop() as SceneTree
-	if tree != null and tree.node_added.is_connected(callback):
-		tree.node_added.disconnect(callback)
-	root.remove_meta(META_WATCH)
+	_watched.erase(root.get_instance_id())
+	if root.has_meta(META_PENDING):
+		root.remove_meta(META_PENDING)
+	if _watched.is_empty():
+		_disconnect_dispatcher()
+
+
+static func is_watching(root: Control) -> bool:
+	return root != null and _watched.has(root.get_instance_id())
+
+
+static func dispatcher_connected() -> bool:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree != null and _dispatcher.is_valid() and tree.node_added.is_connected(_dispatcher)
+
+
+static func _disconnect_dispatcher() -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree != null and _dispatcher.is_valid() and tree.node_added.is_connected(_dispatcher):
+		tree.node_added.disconnect(_dispatcher)
+
+
+static func _on_node_added(node: Node) -> void:
+	var started: int = Time.get_ticks_usec()
+	stats.calls += 1
+	if node is Control:
+		stats.controls += 1
+		for id: int in _watched.keys():
+			var host := (_watched[id] as WeakRef).get_ref() as Control
+			if host == null:
+				_watched.erase(id)
+				continue
+			if bool(host.get_meta(META_PENDING, false)) or not host.is_ancestor_of(node) or not is_active(host):
+				continue
+			host.set_meta(META_PENDING, true)
+			_rewalk.call_deferred(_watched[id])
+		if _watched.is_empty():
+			_disconnect_dispatcher()
+	stats.usec += Time.get_ticks_usec() - started
 
 
 static func _rewalk(host_ref: WeakRef) -> void:
@@ -253,6 +288,7 @@ static func _rewalk(host_ref: WeakRef) -> void:
 	if host == null:
 		return
 	host.remove_meta(META_PENDING)
+	stats.rewalks += 1
 	if is_active(host):
 		_walk(host, true)
 

@@ -223,6 +223,8 @@ func close() -> void:
 	var old_panel: PanelContainer = active_panel()
 	var released: Control = _content
 	_release_content()
+	# Geschlossenes Fenster: kein Nachkleiden mehr (der Verteiler an node_added faellt mit dem letzten Root weg).
+	UiKit.unwatch(_panel)
 	_id = ""
 	_kind = KIND_NONE
 	old_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -361,10 +363,22 @@ func _apply_kit() -> void:
 	if on:
 		UiKit.add_lamps(head, _close_button, KIT_LAMPS)
 		# Vom Besitzer neu gebaute Inhaltsknoten (Karten, Zeilen, Raster) gleich im Kit zeigen, nicht erst beim naechsten Oeffnen.
-		UiKit.watch(_panel)
+		if is_visible_in_tree():
+			UiKit.watch(_panel)
 	else:
 		UiKit.remove_lamps(head)
 		UiKit.unwatch(_panel)
+
+
+## Verborgen (Bildschirm gewechselt, Einsatz startet) oder aus dem Baum: kein Nachkleiden; wieder sichtbar und offen: wieder an.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_EXIT_TREE:
+		UiKit.unwatch(_panel)
+	elif what == NOTIFICATION_VISIBILITY_CHANGED and _panel != null:
+		if is_visible_in_tree() and _kind == KIND_STRIP and KIT_WINDOW_IDS.has(_id):
+			UiKit.watch(_panel)
+		else:
+			UiKit.unwatch(_panel)
 
 
 func _release_content() -> void:
