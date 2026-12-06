@@ -38,6 +38,12 @@ const KEY_SHOW_BLOOD: String = "show_blood"
 const KEY_REDUCE_MOTION: String = "reduce_motion"
 ## Kartenansicht 06.12.2026, Punkt 6: Bildrate und Spieldaten einblenden (Vorgabe aus, Taste F3 schaltet für die Sitzung um).
 const KEY_SHOW_PERFORMANCE_OVERLAY: String = "show_performance_overlay"
+## Kartenansicht 06.12.2026 (Nutzerwunsch): Zoomgrenze im Einsatz, wie weit die Kamera höchstens herausfährt (Kameragröße).
+## Einstellung, nicht Spielstand (Abschnitt "gameplay"). Standard 120 (bisheriger fester Wert). Höhere Stufen zeigen mehr Karte
+## und kosten mehr Kartenstücke im Bild. Kleine Karten begrenzen weiter auf "ganze Karte im Bild".
+const KEY_MISSION_ZOOM_LIMIT: String = "mission_zoom_limit"
+const DEFAULT_MISSION_ZOOM_LIMIT: int = 120
+const MISSION_ZOOM_LIMIT_CHOICES: Array[int] = [80, 100, 120, 160, 200, 260]
 ## RF-M2b (30.11.2026): zeitgesteuerter Autosave im Kampagneneinsatz. Einstellung, kein Spielstand (Abschnitt "gameplay").
 ## Standard: an, alle 5 Minuten (heutiges Verhalten). Erlaubte Abstaende in Minuten; ungueltige Werte werden auf den naechsten erlaubten gesetzt.
 const KEY_AUTOSAVE_ENABLED: String = "autosave_enabled"
@@ -81,6 +87,7 @@ static func get_default_settings() -> Dictionary:
 		KEY_SHOW_BLOOD: true,
 		KEY_REDUCE_MOTION: false,
 		KEY_SHOW_PERFORMANCE_OVERLAY: false,
+		KEY_MISSION_ZOOM_LIMIT: DEFAULT_MISSION_ZOOM_LIMIT,
 		KEY_AUTOSAVE_ENABLED: DEFAULT_AUTOSAVE_ENABLED,
 		KEY_AUTOSAVE_INTERVAL_MINUTES: DEFAULT_AUTOSAVE_INTERVAL_MINUTES,
 	}
@@ -110,6 +117,7 @@ static func normalize_settings(raw_settings: Dictionary = {}) -> Dictionary:
 	result[KEY_SHOW_BLOOD] = normalize_show_blood(result.get(KEY_SHOW_BLOOD, true))
 	result[KEY_REDUCE_MOTION] = normalize_reduce_motion(result.get(KEY_REDUCE_MOTION, false))
 	result[KEY_SHOW_PERFORMANCE_OVERLAY] = normalize_reduce_motion(result.get(KEY_SHOW_PERFORMANCE_OVERLAY, false))
+	result[KEY_MISSION_ZOOM_LIMIT] = normalize_mission_zoom_limit(result.get(KEY_MISSION_ZOOM_LIMIT, DEFAULT_MISSION_ZOOM_LIMIT))
 	result[KEY_AUTOSAVE_ENABLED] = normalize_autosave_enabled(result.get(KEY_AUTOSAVE_ENABLED, DEFAULT_AUTOSAVE_ENABLED))
 	result[KEY_AUTOSAVE_INTERVAL_MINUTES] = normalize_autosave_interval_minutes(result.get(KEY_AUTOSAVE_INTERVAL_MINUTES, DEFAULT_AUTOSAVE_INTERVAL_MINUTES))
 	result["fog_of_war_enabled"] = String(result.get(KEY_FOG_OF_WAR_MODE, FOW_CONTRACT_SCRIPT.DEFAULT_MODE)) != FOW_CONTRACT_SCRIPT.MODE_OFF
@@ -170,6 +178,30 @@ static func load_reduce_motion(config_path: String = CONFIG_PATH) -> bool:
 
 
 ## Punkt 6: Bildrate/Spieldaten-Anzeige aus der Einstellungsdatei (aus bei fehlender Datei, fehlendem Schlüssel oder kaputtem Wert).
+## Nächste erlaubte Stufe; Unsinn (Text, null, NaN) gibt den Standard 120.
+static func normalize_mission_zoom_limit(value: Variant) -> int:
+	if not (value is int or value is float) or not is_finite(float(value)):
+		return DEFAULT_MISSION_ZOOM_LIMIT
+	var best: int = DEFAULT_MISSION_ZOOM_LIMIT
+	for choice in MISSION_ZOOM_LIMIT_CHOICES:
+		if absf(float(choice) - float(value)) < absf(float(best) - float(value)):
+			best = choice
+	return best
+
+
+## Anzeigetext einer Stufe für Haupt- und Spielmenü.
+static func mission_zoom_limit_label(limit: int) -> String:
+	match limit:
+		80: return "80 – nah"
+		DEFAULT_MISSION_ZOOM_LIMIT: return "%d – Standard" % limit
+		260: return "260 – weit (mehr Last)"
+	return str(limit)
+
+
+static func load_mission_zoom_limit(config_path: String = CONFIG_PATH) -> int:
+	return normalize_mission_zoom_limit(load_settings(config_path).get(KEY_MISSION_ZOOM_LIMIT, DEFAULT_MISSION_ZOOM_LIMIT))
+
+
 static func load_show_performance_overlay(config_path: String = CONFIG_PATH) -> bool:
 	return normalize_reduce_motion(load_settings(config_path).get(KEY_SHOW_PERFORMANCE_OVERLAY, false))
 
@@ -270,6 +302,7 @@ static func build_snapshot(settings: Dictionary = {}) -> Dictionary:
 		KEY_SHOW_BLOOD: bool(normalized_settings.get(KEY_SHOW_BLOOD, true)),
 		KEY_REDUCE_MOTION: bool(normalized_settings.get(KEY_REDUCE_MOTION, false)),
 		KEY_SHOW_PERFORMANCE_OVERLAY: bool(normalized_settings.get(KEY_SHOW_PERFORMANCE_OVERLAY, false)),
+		KEY_MISSION_ZOOM_LIMIT: int(normalized_settings.get(KEY_MISSION_ZOOM_LIMIT, DEFAULT_MISSION_ZOOM_LIMIT)),
 		KEY_AUTOSAVE_ENABLED: bool(normalized_settings.get(KEY_AUTOSAVE_ENABLED, DEFAULT_AUTOSAVE_ENABLED)),
 		KEY_AUTOSAVE_INTERVAL_MINUTES: int(normalized_settings.get(KEY_AUTOSAVE_INTERVAL_MINUTES, DEFAULT_AUTOSAVE_INTERVAL_MINUTES)),
 		"fog_of_war_enabled": bool(normalized_settings.get("fog_of_war_enabled", true)),
@@ -307,6 +340,8 @@ static func build_snapshot(settings: Dictionary = {}) -> Dictionary:
 			"default_contextual_help_mode": CONTEXTUAL_HELP_MODE_COMPACT,
 			KEY_CAMPAIGN_RESPAWN_LIMIT: int(normalized_settings.get(KEY_CAMPAIGN_RESPAWN_LIMIT, DEFAULT_CAMPAIGN_RESPAWN_LIMIT)),
 			KEY_SHOW_BLOOD: bool(normalized_settings.get(KEY_SHOW_BLOOD, true)),
+			KEY_MISSION_ZOOM_LIMIT: int(normalized_settings.get(KEY_MISSION_ZOOM_LIMIT, DEFAULT_MISSION_ZOOM_LIMIT)),
+			"mission_zoom_limit_choices": MISSION_ZOOM_LIMIT_CHOICES,
 			KEY_AUTOSAVE_ENABLED: bool(normalized_settings.get(KEY_AUTOSAVE_ENABLED, DEFAULT_AUTOSAVE_ENABLED)),
 			KEY_AUTOSAVE_INTERVAL_MINUTES: int(normalized_settings.get(KEY_AUTOSAVE_INTERVAL_MINUTES, DEFAULT_AUTOSAVE_INTERVAL_MINUTES)),
 			"autosave_interval_choices": AUTOSAVE_INTERVAL_CHOICES,

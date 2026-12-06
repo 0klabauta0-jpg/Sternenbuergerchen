@@ -3173,8 +3173,41 @@ func rotate_camera(delta_degrees: float) -> void:
 	_request_viewport_redraw(true)
 
 
+## Kartenansicht 06.12.2026 (Nutzerwunsch): Zoomgrenze im Einsatz aus den Spieleinstellungen (Standard 120 = CAMERA_MAX_SIZE).
+## Gelesen beim Anlegen der Ansicht; das Spielmenü setzt sie beim Anwenden in allen offenen Ansichten (ohne Neustart).
+var _mission_zoom_limit_setting: float = CAMERA_MAX_SIZE
+var _mission_zoom_limit_loaded := false
+
+
+func set_mission_zoom_limit(limit: float) -> void:
+	_mission_zoom_limit_loaded = true
+	if not is_finite(limit) or limit <= 0.0:
+		return
+	_mission_zoom_limit_setting = clampf(limit, CAMERA_DEFAULT_SIZE, REGIONAL_OVERVIEW_MAX_SIZE)
+	if _mission_atmosphere_requested and _camera_size > get_camera_zoom_limit():
+		_camera_size = get_camera_zoom_limit()
+		_update_camera_transform()
+
+
+func get_mission_zoom_limit_setting() -> float:
+	_ensure_mission_zoom_limit_loaded()
+	return _mission_zoom_limit_setting
+
+
+func _ensure_mission_zoom_limit_loaded() -> void:
+	if _mission_zoom_limit_loaded:
+		return
+	_mission_zoom_limit_loaded = true
+	var contract: GDScript = load("res://scripts/ui/game_settings_contract.gd") as GDScript
+	if contract != null:
+		_mission_zoom_limit_setting = clampf(float(contract.call("load_mission_zoom_limit")), CAMERA_DEFAULT_SIZE, REGIONAL_OVERVIEW_MAX_SIZE)
+
+
 func get_camera_zoom_limit() -> float:
 	var limit := REGIONAL_OVERVIEW_MAX_SIZE if not _regional_tiles_by_chunk.is_empty() and not _is_fog_of_war_visual_filter_active() else CAMERA_MAX_SIZE
+	if _mission_atmosphere_requested and not _orbital_station_view:
+		# Einsatz: die eingestellte Zoomgrenze gilt mit und ohne Nebel (vorher mit Nebel fest 120, ohne bis ganze Karte).
+		limit = get_mission_zoom_limit_setting()
 	if _orbital_station_view:
 		var station_limit := 280.0
 		if _terrain_map_data != null and _terrain_map_data.has_method("get_place_presentation"):

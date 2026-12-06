@@ -7,6 +7,7 @@ const GAME_SETTINGS_CONTRACT_SCRIPT: GDScript = preload("res://scripts/ui/game_s
 const HELP_SERVICE_SCRIPT: GDScript = preload("res://scripts/ui/contextual_help_service.gd")
 const SETTINGS_SCREEN_SCRIPT: GDScript = preload("res://scripts/ui/settings_screen.gd")
 const PERFORMANCE_OVERLAY_SCRIPT: GDScript = preload("res://scripts/ui/performance_overlay.gd")
+const PERFORMANCE_OVERLAY_ACTION: StringName = &"toggle_performance_overlay"
 
 const MAIN_MENU_SCENE_PATH: String = "res://scenes/ui/main_menu.tscn"
 const DEFAULT_SAVE_PATH: String = "user://sternenbuergerchen_mission_shell_slot.cfg"
@@ -39,6 +40,7 @@ var _performance_overlay_check: CheckBox = null
 var _performance_overlay: Control = null
 var _autosave_check: CheckBox = null
 var _autosave_interval_option: OptionButton = null
+var _mission_zoom_limit_option: OptionButton = null
 var _test_mode: bool = false
 var _quit_requested_for_tests: bool = false
 var _last_loaded_scene_path: String = ""
@@ -197,7 +199,11 @@ func is_performance_overlay_visible() -> bool:
 
 func _handle_performance_overlay_key(event: InputEvent) -> bool:
 	var key_event := event as InputEventKey
-	if key_event == null or not key_event.pressed or key_event.echo or key_event.keycode != KEY_F3:
+	if key_event == null or not key_event.pressed or key_event.echo:
+		return false
+	# Aktion "toggle_performance_overlay" (Vorgabe F3, project.godot); ohne Aktion (ältere Projektdatei) gilt F3.
+	var matches: bool = event.is_action_pressed(PERFORMANCE_OVERLAY_ACTION) if InputMap.has_action(PERFORMANCE_OVERLAY_ACTION) else key_event.keycode == KEY_F3
+	if not matches:
 		return false
 	set_performance_overlay_visible(not is_performance_overlay_visible())
 	var viewport := get_viewport()
@@ -854,6 +860,21 @@ func _build_settings_panel() -> PanelContainer:
 	vbox.add_child(_autosave_interval_option)
 	if not _autosave_interval_option.item_selected.is_connected(_on_autosave_interval_selected):
 		_autosave_interval_option.item_selected.connect(_on_autosave_interval_selected)
+	# Kartenansicht 06.12.2026: Zoomgrenze im Einsatz; wirkt beim Anwenden sofort in der offenen Karte.
+	var zoom_label := Label.new()
+	zoom_label.name = "MissionZoomLimitLabel"
+	zoom_label.text = "Zoomgrenze im Einsatz"
+	vbox.add_child(zoom_label)
+	_mission_zoom_limit_option = OptionButton.new()
+	_mission_zoom_limit_option.name = "MissionZoomLimitOption"
+	_mission_zoom_limit_option.custom_minimum_size = Vector2(360.0, 32.0)
+	_mission_zoom_limit_option.tooltip_text = "Wie weit die Kamera im Einsatz höchstens herausfährt. Weiter heraus zeigt mehr Karte, kostet aber mehr Rechenzeit."
+	for limit: int in GAME_SETTINGS_CONTRACT_SCRIPT.MISSION_ZOOM_LIMIT_CHOICES:
+		_mission_zoom_limit_option.add_item(String(GAME_SETTINGS_CONTRACT_SCRIPT.call("mission_zoom_limit_label", limit)))
+		_mission_zoom_limit_option.set_item_metadata(_mission_zoom_limit_option.item_count - 1, limit)
+	vbox.add_child(_mission_zoom_limit_option)
+	if not _mission_zoom_limit_option.item_selected.is_connected(_on_mission_zoom_limit_selected):
+		_mission_zoom_limit_option.item_selected.connect(_on_mission_zoom_limit_selected)
 
 	var row := HBoxContainer.new()
 	row.name = "SettingsActionRow"
@@ -1046,6 +1067,10 @@ func _refresh_settings_controls() -> void:
 		_performance_overlay_check.set_pressed_no_signal(bool(_draft_settings.get(GAME_SETTINGS_CONTRACT_SCRIPT.KEY_SHOW_PERFORMANCE_OVERLAY, false)))
 	if _autosave_check != null:
 		_autosave_check.set_pressed_no_signal(bool(GAME_SETTINGS_CONTRACT_SCRIPT.call("get_autosave_enabled", _draft_settings)))
+	if _mission_zoom_limit_option != null:
+		var zoom_limit: int = int(GAME_SETTINGS_CONTRACT_SCRIPT.call("normalize_mission_zoom_limit", _draft_settings.get(GAME_SETTINGS_CONTRACT_SCRIPT.KEY_MISSION_ZOOM_LIMIT, GAME_SETTINGS_CONTRACT_SCRIPT.DEFAULT_MISSION_ZOOM_LIMIT)))
+		for index in _mission_zoom_limit_option.item_count:
+			if int(_mission_zoom_limit_option.get_item_metadata(index)) == zoom_limit: _mission_zoom_limit_option.select(index)
 	if _autosave_interval_option != null:
 		var minutes: int = int(GAME_SETTINGS_CONTRACT_SCRIPT.call("get_autosave_interval_minutes", _draft_settings))
 		for index in _autosave_interval_option.item_count:
@@ -1079,6 +1104,12 @@ func _on_autosave_toggled(pressed: bool) -> void:
 	_ensure_settings_draft()
 	_draft_settings[GAME_SETTINGS_CONTRACT_SCRIPT.KEY_AUTOSAVE_ENABLED] = pressed
 	if _autosave_interval_option != null: _autosave_interval_option.disabled = not pressed
+	_set_status("Settings changed")
+
+
+func _on_mission_zoom_limit_selected(index: int) -> void:
+	_ensure_settings_draft()
+	_draft_settings[GAME_SETTINGS_CONTRACT_SCRIPT.KEY_MISSION_ZOOM_LIMIT] = int(GAME_SETTINGS_CONTRACT_SCRIPT.call("normalize_mission_zoom_limit", _mission_zoom_limit_option.get_item_metadata(index)))
 	_set_status("Settings changed")
 
 
@@ -1201,6 +1232,8 @@ func _apply_runtime_settings(settings: Dictionary) -> void:
 	var tree := get_tree()
 	if tree != null:
 		tree.call_group("terrain_map_3d_views", "refresh_landscape_mode")
+		# Zoomgrenze im Einsatz: sofort in allen offenen Kartenansichten (neue Ansichten lesen sie beim Anlegen).
+		tree.call_group("terrain_map_3d_views", "set_mission_zoom_limit", float(normalized_settings.get(GAME_SETTINGS_CONTRACT_SCRIPT.KEY_MISSION_ZOOM_LIMIT, GAME_SETTINGS_CONTRACT_SCRIPT.DEFAULT_MISSION_ZOOM_LIMIT)))
 		# RF-M2b: Einsatz-Autosave (Schalter, Abstand) an die laufende Kampagne weitergeben.
 		tree.call_group("autosave_settings_listeners", "apply_autosave_settings", normalized_settings)
 	if DisplayServer.get_name() == "headless":

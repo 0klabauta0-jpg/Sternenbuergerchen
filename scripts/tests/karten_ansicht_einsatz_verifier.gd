@@ -64,7 +64,9 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	await _case_fow(view)
+	view.call("set_mission_zoom_limit", float(SETTINGS.DEFAULT_MISSION_ZOOM_LIMIT))
 	_case_zoom(view)
+	_case_zoom_setting(view)
 	await _case_minimap(view, holder)
 	_case_target_corners(view)
 	await _case_overlay()
@@ -112,6 +114,29 @@ func _case_zoom(view: Node) -> void:
 	_check(is_finite(limit) and limit <= float(VIEW_SCRIPT.CAMERA_MAX_SIZE) + 0.01, "2: Zoomgrenze im Einsatz endlich und höchstens %.0f (%.1f)" % [VIEW_SCRIPT.CAMERA_MAX_SIZE, limit])
 	view.call("zoom_camera_by_factor_steps", -60.0)
 	_check(is_equal_approx(float(view.call("get_camera_size")), limit), "2: 60 Rasten heraus enden genau an der Grenze")
+	view.call("zoom_camera_by_factor_steps", 3.0)
+
+
+func _case_zoom_setting(view: Node) -> void:
+	_check(int(SETTINGS.get_default_settings().get(SETTINGS.KEY_MISSION_ZOOM_LIMIT, 0)) == 120, "2: Zoomgrenze-Einstellung hat den Standard 120")
+	_check(int(SETTINGS.normalize_mission_zoom_limit(150)) == 160 and int(SETTINGS.normalize_mission_zoom_limit(10)) == 80 and int(SETTINGS.normalize_mission_zoom_limit(9999)) == 260, "2: Zoomgrenze rastet auf die nächste Stufe (80 bis 260)")
+	_check(int(SETTINGS.normalize_mission_zoom_limit("weit")) == 120 and int(SETTINGS.normalize_mission_zoom_limit(NAN)) == 120, "2: kaputter Wert gibt den Standard 120")
+	_check(int(SETTINGS.load_mission_zoom_limit(OS.get_user_data_dir().path_join("karten_ansicht_zoom.cfg.fehlt"))) == 120, "2: ohne Einstellungsdatei 120")
+	var saved_path := OS.get_user_data_dir().path_join("karten_ansicht_zoom_verifier.cfg")
+	SETTINGS.save_settings({SETTINGS.KEY_MISSION_ZOOM_LIMIT: 200}, saved_path)
+	_check(int(SETTINGS.load_mission_zoom_limit(saved_path)) == 200, "2: Zoomgrenze wird in den Einstellungen gespeichert und gelesen")
+	DirAccess.remove_absolute(saved_path)
+	_check(SETTINGS.build_snapshot({}).get("gameplay", {}).has("mission_zoom_limit_choices"), "2: Einstellungs-Snapshot nennt die Stufen")
+	var fit_limit := float(view.call("get_camera_zoom_limit"))
+	view.call("zoom_camera_by_factor_steps", -60.0)
+	view.call("set_mission_zoom_limit", 80.0)
+	var low := float(view.call("get_camera_zoom_limit"))
+	_check(low <= 80.01 and float(view.call("get_camera_size")) <= low + 0.01, "2: niedrigere Grenze greift sofort und zieht die Kamera heran (%.1f)" % float(view.call("get_camera_size")))
+	view.call("set_mission_zoom_limit", 260.0)
+	var high := float(view.call("get_camera_zoom_limit"))
+	_check(high >= fit_limit - 0.01 and high <= 260.01, "2: höhere Grenze erlaubt weiter heraus, höchstens Kartengröße (%.1f)" % high)
+	view.call("set_mission_zoom_limit", float(SETTINGS.DEFAULT_MISSION_ZOOM_LIMIT))
+	_check(is_equal_approx(float(view.call("get_camera_zoom_limit")), fit_limit), "2: zurück auf 120 gibt die alte Grenze")
 	view.call("zoom_camera_by_factor_steps", 3.0)
 
 
@@ -198,12 +223,21 @@ func _case_overlay() -> void:
 	root.add_child(menu)
 	await process_frame
 	_check(not bool(menu.call("is_performance_overlay_visible")), "6: im Spielmenü-Autoload standardmäßig verborgen")
+	_check(InputMap.has_action("toggle_performance_overlay"), "6: F3 ist als Aktion toggle_performance_overlay eingetragen (Tastentabelle)")
 	var f3 := InputEventKey.new()
 	f3.keycode = KEY_F3
+	f3.physical_keycode = KEY_F3
 	f3.pressed = true
 	menu.call("_input", f3)
 	_check(bool(menu.call("is_performance_overlay_visible")), "6: F3 blendet die Anzeige ein")
 	menu.call("_input", f3)
 	_check(not bool(menu.call("is_performance_overlay_visible")), "6: zweites F3 blendet sie aus")
+	var views := root.get_tree().get_nodes_in_group("terrain_map_3d_views")
+	menu.call("_apply_runtime_settings", {SETTINGS.KEY_MISSION_ZOOM_LIMIT: 80})
+	var applied_ok := not views.is_empty()
+	for v: Node in views:
+		applied_ok = applied_ok and is_equal_approx(float(v.call("get_mission_zoom_limit_setting")), 80.0)
+	_check(applied_ok, "2: Anwenden im Spielmenü setzt die Zoomgrenze der laufenden Karte ohne Neustart")
+	menu.call("_apply_runtime_settings", {})
 	menu.queue_free()
 	await process_frame
