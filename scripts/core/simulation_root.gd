@@ -1801,7 +1801,11 @@ func get_space_area_snapshot(area_id: String, actor_id: String) -> Dictionary:
 		if flight == null: continue
 		var pose: Dictionary = flight.get_snapshot()
 		var meta: Dictionary = _space_combat_state.get_metadata(contact_id)
-		actors.append({"craft_id":contact_id, "flight":pose, "metadata":{"faction_id":meta.get("faction_id", ""), "control_domain":meta.get("control_domain", "")}, "footprint_cells":_space_combat_state.get_indexed_actor_cells(contact_id), "radar_contact":true})
+		var contact_entry := {"craft_id":contact_id, "flight":pose, "metadata":{"faction_id":meta.get("faction_id", ""), "control_domain":meta.get("control_domain", "")}, "footprint_cells":_space_combat_state.get_indexed_actor_cells(contact_id), "radar_contact":true}
+		# Weltraum P2: Typ des Kontakts aus seinen Schiffssystemen (Sprite und Piratenlackierung auf der Orbitkarte).
+		var contact_systems: Dictionary = _space_combat_state.get_ship_systems(contact_id)
+		if not contact_systems.is_empty() and typeof(contact_systems.stats.get("model_id")) == TYPE_STRING: contact_entry["model_id"] = contact_systems.stats.model_id
+		actors.append(contact_entry)
 	return {"ok":true, "space_area_id":area_id, "area_revision":_space_combat_state.get_area_revision(area_id), "actors":actors, "dock_targets":SPACE_AREA_GRID.dock_targets(area_id)}
 
 func preview_station_dock(craft_id: String, target_id: String, layout_revision: String, expected_flight_revision: int, expected_travel_revision: int, expected_area_revision: int, expected_wing_revision: int, authority_context: Dictionary, require_dock_gate: bool = true) -> Dictionary:
@@ -2166,7 +2170,7 @@ func _advance_space_flights(delta: float, tick: int) -> void:
 		var flight: RefCounted = _space_combat_state.get_actor(craft_id)
 		var control: Dictionary = controls[craft_id]
 		if flight == null or flight.get_snapshot().motion_mode != "tactical":
-			if control.get("singleplayer_move", false) or control.get("air_support_move", false) or control.get("air_hostile_move", false): _space_combat_state.clear_flight_control(craft_id)
+			if control.get("singleplayer_move", false) or control.get("air_support_move", false) or control.get("air_hostile_move", false) or control.get("encounter_hostile_move", false): _space_combat_state.clear_flight_control(craft_id)
 			continue
 		# A synchronous area admission can publish at this same root tick just
 		# before the flight phase. Keep the command for the next newer tick.
@@ -2189,6 +2193,15 @@ func _advance_space_flights(delta: float, tick: int) -> void:
 				_space_combat_state.clear_flight_control(craft_id)
 				_space_combat_state.set_flight_status(craft_id, {"ok":false, "reason":"movement_context_changed"})
 				continue
+		if control.get("encounter_hostile_move", false):
+			# Weltraum P2: Piratenkurs der Raumbegegnung; Ziel setzt _advance_campaign_hostile_ai laufend neu (kein "arrived").
+			var hostile_pose: Dictionary = flight.get_snapshot()
+			if not _campaign_hostile_motion_valid(craft_id, control, hostile_pose):
+				_space_combat_state.clear_flight_control(craft_id)
+				_space_combat_state.set_flight_status(craft_id, {"ok":false, "reason":"movement_context_changed"})
+				continue
+			_campaign_hostile_lookahead(craft_id, control, hostile_pose)
+			control = _space_combat_state.get_flight_controls().get(craft_id, control)
 		if control.get("singleplayer_move", false):
 			var pose: Dictionary = flight.get_snapshot()
 			var live_equipment: Dictionary = _ship_equipment_owner.get_snapshot(craft_id) if _ship_equipment_owner != null else {}
@@ -2238,14 +2251,14 @@ func _advance_space_flights(delta: float, tick: int) -> void:
 		var result: Dictionary = commit_space_fleet_motion(proposals, tick, group.world, {"runtime_authorized":true, "fixture":true, "internal_flight_tick":self})
 		if not result.get("ok", false):
 			for proposal in proposals:
-				if Dictionary(controls.get(proposal.craft_id, {})).get("singleplayer_move", false) or Dictionary(controls.get(proposal.craft_id, {})).get("air_support_move", false) or Dictionary(controls.get(proposal.craft_id, {})).get("air_hostile_move", false): _space_combat_state.clear_flight_control(proposal.craft_id)
+				if Dictionary(controls.get(proposal.craft_id, {})).get("singleplayer_move", false) or Dictionary(controls.get(proposal.craft_id, {})).get("air_support_move", false) or Dictionary(controls.get(proposal.craft_id, {})).get("air_hostile_move", false) or Dictionary(controls.get(proposal.craft_id, {})).get("encounter_hostile_move", false): _space_combat_state.clear_flight_control(proposal.craft_id)
 				_space_combat_state.set_flight_status(proposal.craft_id, result)
 			continue
 		for craft_id in result.accepted:
 			_space_combat_state.set_flight_status(craft_id, {"ok":true, "reason":""})
 		for craft_id in result.rejected:
 			if result.rejected[craft_id] == "map_edge" and Dictionary(controls.get(craft_id, {})).get("air_support_move", false): _air_emergency_stop(craft_id, tick)
-			if Dictionary(controls.get(craft_id, {})).get("singleplayer_move", false) or Dictionary(controls.get(craft_id, {})).get("air_support_move", false) or Dictionary(controls.get(craft_id, {})).get("air_hostile_move", false): _space_combat_state.clear_flight_control(craft_id)
+			if Dictionary(controls.get(craft_id, {})).get("singleplayer_move", false) or Dictionary(controls.get(craft_id, {})).get("air_support_move", false) or Dictionary(controls.get(craft_id, {})).get("air_hostile_move", false) or Dictionary(controls.get(craft_id, {})).get("encounter_hostile_move", false): _space_combat_state.clear_flight_control(craft_id)
 			_space_combat_state.set_flight_status(craft_id, {"ok":false, "reason":result.rejected[craft_id]})
 
 # --- Weltraum P1: Asteroidenfeld (Kollision, Streufeld, Deckung) ---------------------------------------------------
@@ -2422,7 +2435,7 @@ func commit_space_fleet_motion(proposals: Array[Dictionary], tick: int, world: D
 		if String(snapshot.space_area_id).begins_with("atmosphere:") and proposal.get("assist_mode", snapshot.assist_mode) != "coupled": return {"ok":false, "reason":"atmosphere_requires_coupled"}
 		if area.coordinate_frame == "local" and (authority_context.get("fixture") != true or not String(id).begins_with("space_fixture_")):
 			var own_control: Dictionary = _space_combat_state.get_flight_controls().get(id, {})
-			if authority_context.get("internal_flight_tick") != self or not (own_control.get("singleplayer_move", false) or own_control.get("air_support_move", false) or own_control.get("air_hostile_move", false)): return {"ok":false, "reason":"local_area_not_ready"}
+			if authority_context.get("internal_flight_tick") != self or not (own_control.get("singleplayer_move", false) or own_control.get("air_support_move", false) or own_control.get("air_hostile_move", false) or own_control.get("encounter_hostile_move", false)): return {"ok":false, "reason":"local_area_not_ready"}
 		if proposal.get("motion_mode", "tactical") != "tactical":
 			return {"ok": false, "reason": "invalid_motion_mode"}
 		var valid: Dictionary = flight.validate_motion(proposal, tick)
@@ -10922,9 +10935,11 @@ func bind_campaign_space_combat(ids: Dictionary, authority_context: Dictionary) 
 	if _should_skip_local_tick_processing(): return {"ok":false, "reason":"not_authority"}
 	if authority_context.get("runtime_authorized") != true: return {"ok":false, "reason":"runtime_authority_required"}
 	if _space_encounter_owner == null or _singleplayer_space_travel_owner == null or typeof(ids.get("player")) != TYPE_STRING: return {"ok":false, "reason":"encounter_unavailable"}
-	if ids.get("hostile") != "hostile_cutlass" or ids.get("neutral") != "neutral_buccaneer": return {"ok":false, "reason":"invalid_encounter_actors"}
+	# Weltraum P2: genau die Kontaktkennungen der Stufe (Mission 5: hostile_cutlass/neutral_buccaneer), keine fremden.
+	var normalized: Dictionary = _space_encounter_owner.normalize_ids(ids)
+	if normalized.is_empty() or normalized.hostile != _space_encounter_owner.get_contact_ids("hostile") or normalized.neutral != _space_encounter_owner.get_contact_ids("neutral"): return {"ok":false, "reason":"invalid_encounter_actors"}
 	if _singleplayer_space_travel_owner.get_flight_state(ids.player) != _space_combat_state.get_actor(ids.player): return {"ok":false, "reason":"not_owned"}
-	return _space_encounter_owner.bind_combat_owner(_space_combat_state, ids)
+	return _space_encounter_owner.bind_combat_owner(_space_combat_state, normalized)
 
 func commit_campaign_space_return(adapter: Node, craft_id: String, request_id: String) -> Dictionary:
 	if _should_skip_local_tick_processing(): return {"ok":false, "reason":"not_authority"}
@@ -10940,7 +10955,8 @@ func commit_campaign_space_return(adapter: Node, craft_id: String, request_id: S
 	if _campaign_space_return_receipts.size() >= 1024: return {"ok":false, "reason":"receipt_capacity"}
 	var encounter: Dictionary = _space_encounter_owner.get_snapshot()
 	if request_id.strip_edges().is_empty() or encounter.get("craft_id") != craft_id or _space_encounter_owner.peek_completed_result().is_empty() or _space_encounter_owner.get("_combat_owner") != _space_combat_state: return {"ok":false, "reason":"encounter_not_complete"}
-	if _space_encounter_owner.get("_combat_ids") != {"player":craft_id, "hostile":"hostile_cutlass", "neutral":"neutral_buccaneer"}: return {"ok":false, "reason":"encounter_actors_changed"}
+	var contact_ids: Array = _space_encounter_owner.get_contact_ids("hostile") + _space_encounter_owner.get_contact_ids("neutral")
+	if _space_encounter_owner.get("_combat_ids") != {"player":craft_id, "hostile":_space_encounter_owner.get_contact_ids("hostile"), "neutral":_space_encounter_owner.get_contact_ids("neutral")}: return {"ok":false, "reason":"encounter_actors_changed"}
 	var tokens: Variant = adapter.get("_departure_token_by_craft")
 	if typeof(tokens) != TYPE_DICTIONARY: return {"ok":false, "reason":"departure_unavailable"}
 	var departure_id := String(tokens.get(craft_id, ""))
@@ -10951,7 +10967,7 @@ func commit_campaign_space_return(adapter: Node, craft_id: String, request_id: S
 	if flight == null or _space_combat_state.get_actor(craft_id) != flight: return {"ok":false, "reason":"player_unavailable"}
 	var pose: Dictionary = flight.get_snapshot()
 	var travel: Dictionary = _singleplayer_space_travel_owner.get_craft_snapshot(craft_id)
-	for id in ["hostile_cutlass", "neutral_buccaneer"]:
+	for id in contact_ids:
 		var actor: RefCounted = _space_combat_state.get_actor(id)
 		if actor == null or actor.get_snapshot().get("space_area_id") != pose.get("space_area_id"): return {"ok":false, "reason":"contact_unavailable"}
 	var bound: Dictionary = _singleplayer_space_travel_owner.configure_space_area_transition_authority(self)
@@ -10976,8 +10992,11 @@ func commit_campaign_space_return(adapter: Node, craft_id: String, request_id: S
 		return {"ok":false, "reason":String(fuel_validation.get("reason", "fuel_validation_failed"))}
 	# Validation above establishes that both contacts exist; no callbacks occur
 	# before the authoritative travel state is published.
-	_space_combat_state.remove_actor("hostile_cutlass")
-	_space_combat_state.remove_actor("neutral_buccaneer")
+	for id in contact_ids:
+		_space_combat_state.clear_flight_control(id)
+		_space_combat_state.release_navigation_claim(id)
+		_space_combat_state.remove_actor(id)
+	_retire_campaign_hostile_wing()
 	var fuel_result: Dictionary = _singleplayer_supply_owner._publish_prepared_route_fuel(fuel_candidate, fuel_validation)
 	var result: Dictionary = _singleplayer_space_travel_owner._publish_prepared_space_area_transition(candidate, validation)
 	var completed := {"ok":true, "replayed":false, "travel_result":result, "fuel_result":fuel_result}
@@ -11075,6 +11094,7 @@ func cancel_campaign_space_entry(adapter: Node, craft_id: String) -> Dictionary:
 func admit_campaign_space_contacts(craft_id: String, authority_context: Dictionary) -> Dictionary:
 	# Only a live owned player flight can anchor this encounter. The player
 	# transition and the campaign start remain separate prerequisite actions.
+	# Weltraum P2: Kontakte aus der Stufe des Begegnungs-Owners (Mission 5 = notruf: ein Pallasch, ein Sturmvogel).
 	if _should_skip_local_tick_processing(): return {"ok":false, "reason":"not_authority"}
 	if authority_context.get("runtime_authorized") != true: return {"ok":false, "reason":"runtime_authority_required"}
 	if _space_encounter_owner == null or _singleplayer_space_travel_owner == null: return {"ok":false, "reason":"encounter_unavailable"}
@@ -11083,24 +11103,36 @@ func admit_campaign_space_contacts(craft_id: String, authority_context: Dictiona
 	var player: RefCounted = _space_combat_state.get_actor(craft_id)
 	if player == null or _singleplayer_space_travel_owner.get_flight_state(craft_id) != player or _space_combat_state.get_ship_systems(craft_id).is_empty(): return {"ok":false, "reason":"player_unavailable"}
 	var player_metadata: Dictionary = _space_combat_state.get_metadata(craft_id)
-	if player_metadata.get("control_domain") != "player" or player_metadata.get("faction_id") == "hostile" or not is_instance_valid(_base_personnel_owner) or not _base_personnel_owner.is_pilot_aboard(craft_id): return {"ok":false, "reason":"player_unavailable"}
-	for id in ["hostile_cutlass", "neutral_buccaneer"]:
-		if _space_combat_state.get_actor(id) != null or _space_combat_state.get_inactive_actor(id) != null or not _space_combat_state.get_ship_systems(id).is_empty(): return {"ok":false, "reason":"contact_already_exists"}
+	if player_metadata.get("control_domain") != "player" or player_metadata.get("faction_id") in ["hostile", CAMPAIGN_HOSTILE_ACTOR] or not is_instance_valid(_base_personnel_owner) or not _base_personnel_owner.is_pilot_aboard(craft_id): return {"ok":false, "reason":"player_unavailable"}
+	var specs: Array = _space_encounter_owner.get_contact_specs()
+	if specs.is_empty(): return {"ok":false, "reason":"invalid_encounter"}
+	var hostile_ids: Array = []
+	var neutral_ids: Array = []
+	for spec: Dictionary in specs:
+		var id := String(spec.id)
+		if _space_combat_state.get_actor(id) != null or _space_combat_state.get_inactive_actor(id) != null or not _space_combat_state.get_ship_systems(id).is_empty() or not _space_wing_state.get_craft_wing(id, CAMPAIGN_HOSTILE_ACTOR).is_empty(): return {"ok":false, "reason":"contact_already_exists"}
+		if spec.role == "hostile": hostile_ids.append(id)
+		else: neutral_ids.append(id)
 	var pose: Dictionary = player.get_snapshot()
 	if pose.get("coordinate_frame") != "local" or pose.get("motion_mode") != "tactical" or not String(pose.get("space_area_id", "")).begins_with("orbit_approach:"): return {"ok":false, "reason":"invalid_encounter_area"}
 	var layout: Dictionary = ORBIT_LAYOUT.build_cached(String(pose.space_area_id).trim_prefix("orbit_approach:").uri_decode())
 	if not layout.get("ok", false) or layout.body_map_id != pose.space_area_id: return {"ok":false, "reason":"invalid_encounter_area"}
+	var field: Dictionary = ASTEROID_FIELD.build_cached_for_area(String(pose.space_area_id))
+	var blocked: Dictionary = field.get("blocked", {}) if field.get("ok", false) else {}
 	var center: Vector2i = SPACE_GRID.HEX.round_axial(SPACE_GRID.HEX.plane_to_axial(pose.position_plane))
 	var candidates: Array[Vector2i] = []
-	for ring in range(3, 9):
+	# Mission 5 (zwei Kontakte) behaelt den Ring 3–8; groessere Verbaende brauchen mehr Platz.
+	var max_ring := 8 if specs.size() <= 2 else 12
+	for ring in range(3, max_ring + 1):
 		for q in range(-ring, ring + 1):
 			for r in range(-ring, ring + 1):
 				var cell := center + Vector2i(q, r)
 				if SPACE_GRID.HEX.distance(center, cell) != ring or not SPACE_AREA_GRID.contains(cell, pose) or layout.body_cells.has(SPACE_GRID.to_offset(cell)): continue
+				if not blocked.is_empty() and not ENCOUNTER_AI.passable(cell, {"blocked":blocked, "body":{}, "scatter":{}, "area":pose}): continue
 				var query: Array[Vector2i] = [cell]
 				if not _space_combat_state.query_cells(query, pose.space_area_id).is_empty() or not _space_combat_state.query_navigation_claims(query, pose.space_area_id).is_empty(): continue
 				candidates.append(cell)
-	if candidates.size() < 2: return {"ok":false, "reason":"no_encounter_space"}
+	if candidates.size() < specs.size(): return {"ok":false, "reason":"no_encounter_space"}
 	# Prefer a visible approach in front of the player; the repeater's real arc
 	# still decides whether an individual shot can be fired.
 	var forward := Vector2.from_angle(float(pose.heading_rad))
@@ -11108,15 +11140,35 @@ func admit_campaign_space_contacts(craft_id: String, authority_context: Dictiona
 		var da: Vector2 = SPACE_GRID.HEX.axial_to_plane(Vector2(a)) - pose.position_plane
 		var db: Vector2 = SPACE_GRID.HEX.axial_to_plane(Vector2(b)) - pose.position_plane
 		return da.normalized().dot(forward) > db.normalized().dot(forward))
+	# Feindverband: Fuehrer auf der besten Zelle, Glieder auf den naechsten freien Zellen mit mindestens 2 Feldern Abstand.
+	# Neutrale nehmen danach die erste freie Zelle der Reihenfolge (Mission 5: Pallasch Zelle 0, Sturmvogel Zelle 1).
+	var cells_by_id := {}
+	var taken: Array[Vector2i] = []
+	for id in hostile_ids:
+		var chosen := Vector2i(-100000, -100000)
+		if taken.is_empty(): chosen = candidates[0]
+		else:
+			var best_distance := 1 << 30
+			for cell: Vector2i in candidates:
+				if taken.has(cell): continue
+				var spaced := true
+				for other: Vector2i in taken:
+					if SPACE_GRID.HEX.distance(cell, other) < 2: spaced = false; break
+				var distance := SPACE_GRID.HEX.distance(cell, taken[0])
+				if spaced and distance < best_distance: best_distance = distance; chosen = cell
+		if chosen.x == -100000: return {"ok":false, "reason":"no_encounter_space"}
+		taken.append(chosen); cells_by_id[id] = chosen
+	for id in neutral_ids:
+		for cell: Vector2i in candidates:
+			if not taken.has(cell): taken.append(cell); cells_by_id[id] = cell; break
+		if not cells_by_id.has(id): return {"ok":false, "reason":"no_encounter_space"}
 	var prepared: Array[Dictionary] = []
-	var specs := [{"id":"hostile_cutlass", "model":"cutlass", "domain":"enemy", "faction":"hostile"}, {"id":"neutral_buccaneer", "model":"buccaneer", "domain":"neutral", "faction":"neutral"}]
-	for i in range(specs.size()):
-		var spec: Dictionary = specs[i]
+	for spec: Dictionary in specs:
 		var stats: Dictionary = SPACE_COMPONENTS.effective_stats(spec.model, SPACE_COMPONENTS.default_loadout(spec.model))
 		if not stats.get("ok", false) or not SPACE_COMPONENT_SYSTEMS.initial(stats, float(stats.get("hull_capacity", 0.0))).get("ok", false): return {"ok":false, "reason":"invalid_ship_components"}
 		var flight: RefCounted = SPACE_FLIGHT_STATE.new()
 		if not flight.configure(spec.id, {"position_plane":Vector2.ZERO}).get("ok", false): return {"ok":false, "reason":"invalid_ship"}
-		var target: Vector2 = SPACE_GRID.HEX.axial_to_plane(Vector2(candidates[i]))
+		var target: Vector2 = SPACE_GRID.HEX.axial_to_plane(Vector2(cells_by_id[spec.id]))
 		var proposal := {"expected_revision":0, "coordinate_frame":"local", "space_area_id":pose.space_area_id, "position_plane":target, "motion_mode":"tactical", "heading_rad":(pose.position_plane-target).angle(), "mass":stats.mass}
 		var transition: Dictionary = flight.validate_area_transition(proposal, tick_counter + 1)
 		var admission: Dictionary = _space_combat_state.validate_new_local_admission({"craft_id":spec.id, "faction_id":spec.faction, "control_domain":spec.domain, "footprint_hexes":[Vector2i.ZERO]}, flight, proposal, tick_counter + 1)
@@ -11127,9 +11179,52 @@ func admit_campaign_space_contacts(craft_id: String, authority_context: Dictiona
 		_space_combat_state._publish_new_local_admission(entry.admission)
 		var installed: Dictionary = _space_combat_state.bind_ship_systems(entry.id, entry.stats, float(entry.stats.hull_capacity))
 		assert(installed.get("ok", false))
-	var binding: Dictionary = bind_campaign_space_combat({"player":craft_id, "hostile":"hostile_cutlass", "neutral":"neutral_buccaneer"}, authority_context)
+	var binding: Dictionary = bind_campaign_space_combat({"player":craft_id, "hostile":hostile_ids, "neutral":neutral_ids}, authority_context)
 	assert(binding.get("ok", false))
-	return {"ok":true, "hostile":"hostile_cutlass", "neutral":"neutral_buccaneer"}
+	var wing: Dictionary = _space_wing_state.ensure_ai_wing(CAMPAIGN_HOSTILE_ACTOR, CAMPAIGN_HOSTILE_ACTOR + ":" + String(hostile_ids[0]), hostile_ids)
+	assert(wing.get("ok", false))
+	_campaign_hostile_ai = {"wing_id":String(wing.get("wing_id", "")), "area_id":String(pose.space_area_id), "pursuing":false, "order_key":"", "last_plan":{}, "dropped":{}}
+	# Verfolgende Stufen hoeren den Sprungaustritt: die Eintrittslage ist ihre erste bekannte Spielerlage.
+	if encounter.get("ai") == "verfolgen": _campaign_hostile_ai["last_known"] = center
+	return {"ok":true, "hostile":String(hostile_ids[0]), "neutral":String(neutral_ids[0]) if not neutral_ids.is_empty() else "", "hostiles":hostile_ids.duplicate(), "neutrals":neutral_ids.duplicate(), "wing_id":String(wing.get("wing_id", ""))}
+
+## Sichtbare lebende Feinde aus Sicht des Spielers (Planetenbogen und Brocken verdecken), nach Entfernung sortiert.
+func _campaign_visible_hostiles(craft_id: String) -> Dictionary:
+	var player: RefCounted = _space_combat_state.get_actor(craft_id)
+	if player == null: return {"ok":false, "reason":"player_unavailable"}
+	var pose: Dictionary = player.get_snapshot()
+	var opaque: Variant = _campaign_opaque_cells(String(pose.get("space_area_id", "")), pose.position_plane)
+	if opaque == null: return {"ok":false, "reason":"invalid_encounter_area"}
+	var own_faction := String(_space_combat_state.get_metadata(craft_id).get("faction_id", ""))
+	var actors := {craft_id:{"id":craft_id, "position":pose.position_plane, "heading_rad":pose.heading_rad, "faction_id":own_faction, "area_id":pose.space_area_id, "sensor_range":12.0}}
+	for id: String in _space_encounter_owner.get_contact_ids("hostile"):
+		var actor: RefCounted = _space_combat_state.get_actor(id)
+		var systems: Dictionary = _space_combat_state.get_ship_systems(id)
+		if actor == null or systems.is_empty() or float(systems.state.hull) <= 0.0: continue
+		var target: Dictionary = actor.get_snapshot()
+		if target.space_area_id != pose.space_area_id or target.coordinate_frame != "local": continue
+		actors[id] = {"id":id, "position":target.position_plane, "heading_rad":target.heading_rad, "faction_id":String(_space_combat_state.get_metadata(id).get("faction_id", "")), "area_id":target.space_area_id}
+	var contacts: Dictionary = SPACE_TARGETING.collect_contacts({"actors":actors, "opaque_cells":opaque}, own_faction)
+	if not contacts.get("ok", false): return contacts
+	var visible: Array = []
+	for id in actors:
+		if id != craft_id and contacts.contacts.has(id): visible.append(id)
+	visible.sort_custom(func(a: String, b: String) -> bool: return Vector2(actors[a].position).distance_squared_to(pose.position_plane) < Vector2(actors[b].position).distance_squared_to(pose.position_plane))
+	return {"ok":true, "visible":visible, "contacts":contacts.contacts, "pose":pose}
+
+## Planetenbogen plus Brocken im Sichtradius um einen Punkt; null bei ungueltigem Bereich.
+## Der Planetenbogen wird je Bereich einmal in Achsialzellen umgerechnet (mehrere Schuetzen je Takt).
+func _campaign_opaque_cells(area_id: String, center_plane: Vector2) -> Variant:
+	if not area_id.begins_with("orbit_approach:"): return null
+	if not _campaign_body_opaque.has(area_id):
+		var layout: Dictionary = ORBIT_LAYOUT.build_cached(area_id.trim_prefix("orbit_approach:").uri_decode())
+		if not layout.get("ok", false) or layout.body_map_id != area_id: return null
+		var body: Array = []
+		for cell in layout.body_cells: body.append(SPACE_GRID.from_offset(cell))
+		_campaign_body_opaque[area_id] = body
+	var opaque: Array = Array(_campaign_body_opaque[area_id]).duplicate()
+	opaque.append_array(_asteroid_opaque_cells(area_id, center_plane))
+	return opaque
 
 func request_campaign_space_engage(craft_id: String, authority_context: Dictionary) -> Dictionary:
 	if _should_skip_local_tick_processing(): return {"ok":false, "reason":"not_authority"}
@@ -11138,76 +11233,240 @@ func request_campaign_space_engage(craft_id: String, authority_context: Dictiona
 	var encounter: Dictionary = _space_encounter_owner.get_snapshot()
 	if encounter.get("phase") != "combat" or encounter.get("craft_id") != craft_id: return {"ok":false, "reason":"invalid_encounter"}
 	var player: RefCounted = _space_combat_state.get_actor(craft_id)
-	var enemy: RefCounted = _space_combat_state.get_actor("hostile_cutlass")
-	if player == null or enemy == null or _singleplayer_space_travel_owner == null or _singleplayer_space_travel_owner.get_flight_state(craft_id) != player or not is_instance_valid(_base_personnel_owner) or not _base_personnel_owner.is_pilot_aboard(craft_id): return {"ok":false, "reason":"player_unavailable"}
-	var pose: Dictionary = player.get_snapshot(); var target: Dictionary = enemy.get_snapshot()
-	if pose.space_area_id != target.space_area_id or pose.coordinate_frame != "local": return {"ok":false, "reason":"different_area"}
-	var layout: Dictionary = ORBIT_LAYOUT.build_cached(String(pose.space_area_id).trim_prefix("orbit_approach:").uri_decode())
-	if not layout.get("ok", false) or layout.body_map_id != pose.space_area_id: return {"ok":false, "reason":"invalid_encounter_area"}
-	var opaque: Array = []
-	for cell in layout.body_cells: opaque.append(SPACE_GRID.from_offset(cell))
-	var own_faction := String(_space_combat_state.get_metadata(craft_id).get("faction_id", ""))
-	var enemy_faction := String(_space_combat_state.get_metadata("hostile_cutlass").get("faction_id", ""))
-	var actors := {craft_id:{"id":craft_id, "position":pose.position_plane, "heading_rad":pose.heading_rad, "faction_id":own_faction, "area_id":pose.space_area_id, "sensor_range":12.0}, "hostile_cutlass":{"id":"hostile_cutlass", "position":target.position_plane, "heading_rad":target.heading_rad, "faction_id":enemy_faction, "area_id":target.space_area_id}}
-	var contacts: Dictionary = SPACE_TARGETING.collect_contacts({"actors":actors, "opaque_cells":opaque}, own_faction)
-	if not contacts.get("ok", false) or not contacts.contacts.has("hostile_cutlass"): return {"ok":false, "reason":"unknown_target"}
+	if player == null or _singleplayer_space_travel_owner == null or _singleplayer_space_travel_owner.get_flight_state(craft_id) != player or not is_instance_valid(_base_personnel_owner) or not _base_personnel_owner.is_pilot_aboard(craft_id): return {"ok":false, "reason":"player_unavailable"}
+	var seen: Dictionary = _campaign_visible_hostiles(craft_id)
+	if not seen.get("ok", false): return seen
+	if Array(seen.visible).is_empty(): return {"ok":false, "reason":"unknown_target"}
+	# Ziel: das gewaehlte, wenn es sichtbar ist, sonst der naechste sichtbare Feind.
+	var target_id := String(encounter.get("target_id", ""))
+	if not Array(seen.visible).has(target_id): target_id = String(seen.visible[0])
 	var wing_id: String = _space_wing_state.get_craft_wing(craft_id, "singleplayer")
 	if wing_id.is_empty(): return {"ok":false, "reason":"wing_required"}
 	var rev: int = _space_wing_state.get_snapshot().revision
-	var command := {"contract_category":"space_combat", "operation":"order_issue", "request_id":"campaign-attack:%s:%d" % [craft_id, rev], "expected_revision":rev, "payload":{"wing_ids":[wing_id], "verb":"attack_target", "target_id":"hostile_cutlass", "fire_rule":"free"}}
-	return _space_wing_state.apply_command(command, {"authorized":true, "actor_id":"singleplayer", "phase":"tactical", "known_targets":contacts.contacts, "coordinate_frame":"local", "space_area_id":pose.space_area_id})
+	var command := {"contract_category":"space_combat", "operation":"order_issue", "request_id":"campaign-attack:%s:%d" % [craft_id, rev], "expected_revision":rev, "payload":{"wing_ids":[wing_id], "verb":"attack_target", "target_id":target_id, "fire_rule":"free"}}
+	var ordered: Dictionary = _space_wing_state.apply_command(command, {"authorized":true, "actor_id":"singleplayer", "phase":"tactical", "known_targets":seen.contacts, "coordinate_frame":"local", "space_area_id":seen.pose.space_area_id})
+	if ordered.get("ok", false): _space_encounter_owner.select_target(target_id)
+	return ordered
 
 func advance_campaign_space_fire(authority_context: Dictionary) -> void:
 	if _should_skip_local_tick_processing() or authority_context.get("runtime_authorized") != true or _space_encounter_owner == null or _space_encounter_owner.get("_combat_owner") != _space_combat_state: return
 	var encounter: Dictionary = _space_encounter_owner.get_snapshot()
-	if encounter.get("phase") != "combat" or encounter.get("engaging") != true: return
+	if encounter.get("phase") != "combat": return
 	var craft_id := String(encounter.get("craft_id", ""))
+	var hunting: bool = encounter.get("ai") == "verfolgen"
+	if hunting: _advance_campaign_hostile_ai(craft_id)
+	# Mission 5 (statisch): wie bisher erst nach dem Angriffsbefehl. Verfolgende Piraten schiessen, sobald sie sehen.
+	if encounter.get("engaging") != true:
+		if hunting: _advance_campaign_hostile_fire(craft_id)
+		return
 	var systems: Dictionary = _space_combat_state.get_ship_systems(craft_id)
 	if systems.is_empty(): return
+	var target_id := String(encounter.get("target_id", ""))
 	for weapon: Dictionary in systems.stats.weapons:
 		var slot := String(weapon.slot_id)
 		if float(systems.cooldowns.get(slot, 0.0)) > 0.0: continue
-		request_singleplayer_space_fire({"request_id":"campaign-shot:%s:%d:%s" % [craft_id, tick_counter, slot], "craft_id":craft_id, "target_id":"hostile_cutlass", "weapon_slot":slot}, {"runtime_authorized":true, "actor_id":"singleplayer"})
+		request_singleplayer_space_fire({"request_id":"campaign-shot:%s:%d:%s" % [craft_id, tick_counter, slot], "craft_id":craft_id, "target_id":target_id, "weapon_slot":slot}, {"runtime_authorized":true, "actor_id":"singleplayer"})
 	_advance_campaign_hostile_fire(craft_id)
 
 func _advance_campaign_hostile_fire(craft_id: String) -> void:
 	# This is called only from the bound encounter tick, never from a UI payload.
-	var hostile: RefCounted = _space_combat_state.get_actor("hostile_cutlass")
+	# Weltraum P2: jeder lebende Feind schiesst fuer sich; Brocken und Planetenbogen decken (opaque_cells).
 	var player: RefCounted = _space_combat_state.get_actor(craft_id)
-	var source: Dictionary = _space_combat_state.get_ship_systems("hostile_cutlass")
 	var target_systems: Dictionary = _space_combat_state.get_ship_systems(craft_id)
-	if hostile == null or player == null or source.is_empty() or target_systems.is_empty() or float(source.state.hull) <= 0.0 or float(target_systems.state.hull) <= 0.0: return
-	var a: Dictionary = hostile.get_snapshot(); var b: Dictionary = player.get_snapshot()
-	if a.coordinate_frame != "local" or a.space_area_id != b.space_area_id: return
-	var layout: Dictionary = ORBIT_LAYOUT.build_cached(String(a.space_area_id).trim_prefix("orbit_approach:").uri_decode())
-	if not layout.get("ok", false) or layout.body_map_id != a.space_area_id: return
-	var opaque: Array = []
-	for cell in layout.body_cells: opaque.append(SPACE_GRID.from_offset(cell))
-	var hostile_faction := String(_space_combat_state.get_metadata("hostile_cutlass").get("faction_id", ""))
+	if player == null or target_systems.is_empty() or float(target_systems.state.hull) <= 0.0: return
+	var b: Dictionary = player.get_snapshot()
 	var player_faction := String(_space_combat_state.get_metadata(craft_id).get("faction_id", ""))
-	if hostile_faction.is_empty() or player_faction.is_empty() or hostile_faction == player_faction: return
-	var shooter := {"id":"hostile_cutlass", "position":a.position_plane, "heading_rad":a.heading_rad, "faction_id":hostile_faction, "area_id":a.space_area_id, "sensor_range":12.0}
-	var target := {"id":craft_id, "position":b.position_plane, "heading_rad":b.heading_rad, "faction_id":player_faction, "area_id":b.space_area_id}
-	var contacts: Dictionary = SPACE_TARGETING.collect_contacts({"actors":{"hostile_cutlass":shooter, craft_id:target}, "opaque_cells":opaque}, hostile_faction)
-	if not contacts.get("ok", false) or not contacts.contacts.has(craft_id): return
-	var start := SPACE_GRID.HEX.round_axial(SPACE_GRID.HEX.plane_to_axial(a.position_plane))
-	var end := SPACE_GRID.HEX.round_axial(SPACE_GRID.HEX.plane_to_axial(b.position_plane))
-	var occupied := {}
-	for cell: Vector2i in SPACE_GRID.HEX.line(start, end):
-		if not SPACE_AREA_GRID.contains(cell, a): return
-		var query: Array[Vector2i] = [cell]
-		occupied[cell] = _space_combat_state.query_cells(query, a.space_area_id)
-	var world := {"known_targets":contacts.contacts, "hostile_factions":[player_faction], "opaque_cells":opaque, "occupants_by_cell":occupied}
-	for item: Dictionary in source.stats.weapons:
-		if float(_space_combat_state.get_ship_systems(craft_id).state.hull) <= 0.0: break
-		var slot := String(item.slot_id)
-		if float(source.cooldowns.get(slot, 0.0)) > 0.0: continue
-		var weapon: Dictionary = item.duplicate(true); weapon["accuracy"] = 1.0
-		var event_id := "campaign-hostile:%d:%s" % [tick_counter, slot]
-		var proposal: Dictionary = SPACE_WEAPON.resolve_shot(shooter, target, weapon, {"fire_rule":"free"}, world, event_id, _space_fire_rng)
-		if not proposal.get("ok", false): continue
-		var committed: Dictionary = _space_combat_state._commit_ship_impact(proposal.event)
-		if committed.get("ok", false) and not committed.get("replayed", false): _space_fire_rng = int(proposal.rng_state)
+	var hostiles: Array = _space_encounter_owner.get_contact_ids("hostile")
+	for index in range(hostiles.size()):
+		var shooter_id := String(hostiles[index])
+		var hostile: RefCounted = _space_combat_state.get_actor(shooter_id)
+		var source: Dictionary = _space_combat_state.get_ship_systems(shooter_id)
+		if hostile == null or source.is_empty() or float(source.state.hull) <= 0.0: continue
+		if float(_space_combat_state.get_ship_systems(craft_id).state.hull) <= 0.0: return
+		var a: Dictionary = hostile.get_snapshot()
+		if a.coordinate_frame != "local" or a.space_area_id != b.space_area_id: continue
+		# Billige Vorpruefung vor Sicht und Deckung: ohne feuerbereite Waffe oder ausser Radarreichweite gibt es keinen Schuss.
+		var ready := false
+		for item: Dictionary in source.stats.weapons:
+			if float(source.cooldowns.get(String(item.slot_id), 0.0)) <= 0.0: ready = true; break
+		if not ready or Vector2(a.position_plane).distance_to(b.position_plane) > 12.0: continue
+		var opaque: Variant = _campaign_opaque_cells(String(a.space_area_id), a.position_plane)
+		if opaque == null: return
+		var hostile_faction := String(_space_combat_state.get_metadata(shooter_id).get("faction_id", ""))
+		if hostile_faction.is_empty() or player_faction.is_empty() or hostile_faction == player_faction: continue
+		var shooter := {"id":shooter_id, "position":a.position_plane, "heading_rad":a.heading_rad, "faction_id":hostile_faction, "area_id":a.space_area_id, "sensor_range":12.0}
+		var target := {"id":craft_id, "position":b.position_plane, "heading_rad":b.heading_rad, "faction_id":player_faction, "area_id":b.space_area_id}
+		var contacts: Dictionary = SPACE_TARGETING.collect_contacts({"actors":{shooter_id:shooter, craft_id:target}, "opaque_cells":opaque}, hostile_faction)
+		if not contacts.get("ok", false) or not contacts.contacts.has(craft_id): continue
+		var start := SPACE_GRID.HEX.round_axial(SPACE_GRID.HEX.plane_to_axial(a.position_plane))
+		var end := SPACE_GRID.HEX.round_axial(SPACE_GRID.HEX.plane_to_axial(b.position_plane))
+		var occupied := {}
+		var inside := true
+		for cell: Vector2i in SPACE_GRID.HEX.line(start, end):
+			if not SPACE_AREA_GRID.contains(cell, a): inside = false; break
+			var query: Array[Vector2i] = [cell]
+			occupied[cell] = _space_combat_state.query_cells(query, a.space_area_id)
+		if not inside: continue
+		var world := {"known_targets":contacts.contacts, "hostile_factions":[player_faction], "opaque_cells":opaque, "occupants_by_cell":occupied}
+		for item: Dictionary in source.stats.weapons:
+			if float(_space_combat_state.get_ship_systems(craft_id).state.hull) <= 0.0: break
+			var slot := String(item.slot_id)
+			if float(source.cooldowns.get(slot, 0.0)) > 0.0: continue
+			var weapon: Dictionary = item.duplicate(true); weapon["accuracy"] = 1.0
+			# Mission 5 behaelt die bisherige Belegkennung des ersten Feindes.
+			var event_id := "campaign-hostile:%d:%s" % [tick_counter, slot] if index == 0 else "campaign-hostile:%d:%s:%s" % [tick_counter, shooter_id, slot]
+			var proposal: Dictionary = SPACE_WEAPON.resolve_shot(shooter, target, weapon, {"fire_rule":"free"}, world, event_id, _space_fire_rng)
+			if not proposal.get("ok", false): continue
+			var committed: Dictionary = _space_combat_state._commit_ship_impact(proposal.event)
+			if committed.get("ok", false) and not committed.get("replayed", false): _space_fire_rng = int(proposal.rng_state)
+
+# --- Weltraum P2: Gegner-KI der Raumbegegnung ------------------------------------------------------------------------
+# Der Piratenverband (Akteur "pirates") verfolgt den Spieler, sobald ein Glied ihn sieht (Radar 12, Brocken decken), und
+# fliegt sonst zur letzten bekannten Lage. Kurse plant space_encounter_ai_resolver um Brocken herum; ohne Verfolgung meidet
+# er das Streufeld. Geplant wird gestaffelt (je Flieger alle 30 Takte), die Flugsteuerung traegt encounter_hostile_move.
+const CAMPAIGN_HOSTILE_ACTOR := "pirates"
+const ENCOUNTER_AI = preload("res://scripts/tactical/space_encounter_ai_resolver.gd")
+const CAMPAIGN_AI_PLAN_TICKS := 30
+const CAMPAIGN_AI_RETRY_TICKS := 6
+const CAMPAIGN_AI_LOOKAHEAD_SECONDS := 0.8
+var _campaign_hostile_ai: Dictionary = {}
+var _campaign_body_opaque: Dictionary = {}
+const CAMPAIGN_AI_SIGHT_TICKS := 10
+
+func get_campaign_hostile_ai_snapshot() -> Dictionary:
+	var snapshot: Dictionary = _campaign_hostile_ai.duplicate(true)
+	snapshot.erase("body")
+	return snapshot
+
+func _retire_campaign_hostile_wing() -> void:
+	var wing_id := String(_campaign_hostile_ai.get("wing_id", ""))
+	if not wing_id.is_empty(): _space_wing_state.retire_ai_wing(CAMPAIGN_HOSTILE_ACTOR, wing_id)
+	_campaign_hostile_ai.clear()
+
+func _advance_campaign_hostile_ai(craft_id: String) -> void:
+	if _campaign_hostile_ai.is_empty(): return
+	var player: RefCounted = _space_combat_state.get_actor(craft_id)
+	if player == null: return
+	var pose: Dictionary = player.get_snapshot()
+	var area_id := String(pose.get("space_area_id", ""))
+	if area_id != String(_campaign_hostile_ai.area_id): return
+	var alive: Array = []
+	for id: String in _space_encounter_owner.get_contact_ids("hostile"):
+		var systems: Dictionary = _space_combat_state.get_ship_systems(id)
+		if _space_combat_state.get_actor(id) == null or systems.is_empty(): continue
+		if float(systems.state.hull) <= 0.0:
+			if not Dictionary(_campaign_hostile_ai.dropped).has(id):
+				_campaign_hostile_ai.dropped[id] = true
+				_space_combat_state.clear_flight_control(id)
+				_space_wing_state.drop_ai_craft(CAMPAIGN_HOSTILE_ACTOR, id)
+			continue
+		alive.append(id)
+	if alive.is_empty(): return
+	# Sicht: sieht irgendein Glied den Spieler, verfolgt der ganze Verband. Gesehen wird alle CAMPAIGN_AI_SIGHT_TICKS Takte.
+	if tick_counter % CAMPAIGN_AI_SIGHT_TICKS != 0 and _campaign_hostile_ai.has("sight_tick"):
+		_plan_campaign_hostiles(alive, pose, area_id, bool(_campaign_hostile_ai.pursuing))
+		return
+	_campaign_hostile_ai["sight_tick"] = tick_counter
+	var player_faction := String(_space_combat_state.get_metadata(craft_id).get("faction_id", ""))
+	var seen_contacts: Array = []
+	for id: String in alive:
+		var hostile_pose: Dictionary = _space_combat_state.get_actor(id).get_snapshot()
+		var opaque: Variant = _campaign_opaque_cells(area_id, hostile_pose.position_plane)
+		if opaque == null: return
+		var faction := String(_space_combat_state.get_metadata(id).get("faction_id", ""))
+		var contacts: Dictionary = SPACE_TARGETING.collect_contacts({"actors":{id:{"id":id, "position":hostile_pose.position_plane, "heading_rad":hostile_pose.heading_rad, "faction_id":faction, "area_id":area_id, "sensor_range":12.0}, craft_id:{"id":craft_id, "position":pose.position_plane, "faction_id":player_faction, "area_id":area_id}}, "opaque_cells":opaque}, faction)
+		if contacts.get("ok", false) and Array(contacts.contacts).has(craft_id): seen_contacts = Array(contacts.contacts); break
+	var pursuing := not seen_contacts.is_empty()
+	var player_cell := ENCOUNTER_AI.cell_of(pose.position_plane)
+	if pursuing: _campaign_hostile_ai["last_known"] = player_cell
+	_campaign_hostile_ai.pursuing = pursuing
+	_issue_campaign_hostile_order(craft_id, pursuing, seen_contacts, area_id)
+	_plan_campaign_hostiles(alive, pose, area_id, pursuing)
+
+func _plan_campaign_hostiles(alive: Array, pose: Dictionary, area_id: String, pursuing: bool) -> void:
+	var ctx := _campaign_ai_context(area_id, not pursuing)
+	if ctx.is_empty(): return
+	var controls: Dictionary = _space_combat_state.get_flight_controls()
+	var leader_plane: Vector2 = _space_combat_state.get_actor(alive[0]).get_snapshot().position_plane
+	for index in range(alive.size()):
+		var id: String = alive[index]
+		var last := int(Dictionary(_campaign_hostile_ai.last_plan).get(id, -100000))
+		var due := (tick_counter + index * 5) % CAMPAIGN_AI_PLAN_TICKS == 0
+		var missing: bool = not Dictionary(controls.get(id, {})).get("encounter_hostile_move", false) and tick_counter - last >= CAMPAIGN_AI_RETRY_TICKS
+		if not due and not missing: continue
+		if float(_asteroid_recovery.get(id, 0.0)) > 0.0: continue
+		_campaign_hostile_ai.last_plan[id] = tick_counter
+		_plan_campaign_hostile_course(id, index, alive.size(), pursuing, pose.position_plane, leader_plane, ctx)
+
+func _campaign_ai_context(area_id: String, avoid_scatter: bool) -> Dictionary:
+	if not _campaign_hostile_ai.has("body"):
+		var layout: Dictionary = ORBIT_LAYOUT.build_cached(area_id.trim_prefix("orbit_approach:").uri_decode())
+		if not layout.get("ok", false): return {}
+		var body := {}
+		for cell in layout.body_cells: body[cell] = true
+		_campaign_hostile_ai["body"] = body
+	var field: Dictionary = ASTEROID_FIELD.build_cached_for_area(area_id)
+	var has_field: bool = field.get("ok", false) and not field.get("empty", true)
+	return {"blocked":field.blocked if has_field else {}, "scatter":field.scatter if has_field else {}, "body":_campaign_hostile_ai.body, "area":{"coordinate_frame":"local", "space_area_id":area_id}, "avoid_scatter":avoid_scatter}
+
+## Verbandsbefehl ueber den Vertrag: attack_target bei Sicht, move zur letzten bekannten Lage sonst. Nur bei Wechsel.
+func _issue_campaign_hostile_order(craft_id: String, pursuing: bool, contacts: Array, area_id: String) -> void:
+	var wing_id := String(_campaign_hostile_ai.get("wing_id", ""))
+	if wing_id.is_empty() or not _space_wing_state.get_snapshot().wings.has(wing_id): return
+	var payload := {}
+	if pursuing: payload = {"wing_ids":[wing_id], "verb":"attack_target", "target_id":craft_id, "fire_rule":"free", "contact_response":"engage", "stance":"aggressive"}
+	elif _campaign_hostile_ai.has("last_known"): payload = {"wing_ids":[wing_id], "verb":"move", "target_hex":_campaign_hostile_ai.last_known, "fire_rule":"free", "contact_response":"engage"}
+	else: return
+	var key := var_to_str([payload.verb, payload.get("target_id", ""), payload.get("target_hex", Vector2i.ZERO)])
+	if key == String(_campaign_hostile_ai.order_key): return
+	var rev: int = _space_wing_state.get_snapshot().revision
+	var command := {"contract_category":"space_combat", "operation":"order_issue", "request_id":"pirates-order:%d:%d" % [tick_counter, rev], "expected_revision":rev, "payload":payload}
+	var result: Dictionary = _space_wing_state.apply_command(command, {"authorized":true, "actor_id":CAMPAIGN_HOSTILE_ACTOR, "phase":"tactical", "known_targets":contacts, "coordinate_frame":"local", "space_area_id":area_id})
+	if result.get("ok", false): _campaign_hostile_ai.order_key = key
+
+func _plan_campaign_hostile_course(id: String, index: int, count: int, pursuing: bool, player_plane: Vector2, leader_plane: Vector2, ctx: Dictionary) -> void:
+	var flight: RefCounted = _space_combat_state.get_actor(id)
+	var hostile_pose: Dictionary = flight.get_snapshot()
+	var start := ENCOUNTER_AI.cell_of(hostile_pose.position_plane)
+	var goal_plane: Vector2
+	if pursuing: goal_plane = ENCOUNTER_AI.formation_goal(player_plane, leader_plane, index, count)
+	elif _campaign_hostile_ai.has("last_known"):
+		var known_plane := ENCOUNTER_AI.plane_of(_campaign_hostile_ai.last_known)
+		goal_plane = ENCOUNTER_AI.formation_goal(known_plane, leader_plane, index, count) if leader_plane.distance_to(known_plane) > 0.001 else known_plane
+	else: return
+	var goal := ENCOUNTER_AI.free_cell_near(ENCOUNTER_AI.cell_of(goal_plane), ctx)
+	var path: Array[Vector2i] = ENCOUNTER_AI.plan_path(start, goal, ctx)
+	var waypoint := ENCOUNTER_AI.waypoint(start, path, ctx)
+	var model := String(Dictionary(_space_combat_state.get_ship_systems(id).get("stats", {})).get("model_id", "buccaneer"))
+	var inputs: Dictionary = SPACE_COMPONENTS.flight_inputs(model, SPACE_COMPONENTS.default_loadout(model))
+	if not inputs.get("ok", false): return
+	var target_plane := ENCOUNTER_AI.plane_of(waypoint) if waypoint != start else Vector2(hostile_pose.position_plane)
+	var face: Vector2 = player_plane if pursuing else (target_plane if target_plane.distance_to(hostile_pose.position_plane) > 0.01 else player_plane)
+	_space_combat_state.set_flight_control(id, {"goal":{"target_plane":target_plane, "face_plane":face}, "hull":inputs.hull, "power":inputs.power, "encounter_hostile_move":true, "area_id":String(_campaign_hostile_ai.area_id), "waypoint":waypoint, "path_length":path.size(), "avoid_scatter":bool(ctx.avoid_scatter)})
+
+## Takt-Pruefung fuer Piratenkurse: gueltig nur bei gebundener laufender Begegnung. Vorausschau: liegt in 0,8 s ein Brocken
+## (mit Rand) auf der Bahn, bremst der Flieger auf der Stelle; der naechste Plan fuehrt um den Brocken.
+func _campaign_hostile_motion_valid(craft_id: String, control: Dictionary, pose: Dictionary) -> bool:
+	if _space_encounter_owner == null or _space_encounter_owner.get("_combat_owner") != _space_combat_state or _campaign_hostile_ai.is_empty(): return false
+	if String(_space_encounter_owner.get_snapshot().get("phase", "")) != "combat" or not _space_encounter_owner.get_contact_ids("hostile").has(craft_id): return false
+	var systems: Dictionary = _space_combat_state.get_ship_systems(craft_id)
+	return not systems.is_empty() and float(systems.state.hull) > 0.0 and String(pose.get("space_area_id", "")) == String(control.get("area_id", ""))
+
+func _campaign_hostile_lookahead(craft_id: String, control: Dictionary, pose: Dictionary) -> void:
+	var velocity: Vector2 = pose.velocity_plane
+	if velocity.length() < 0.05: return
+	var ctx := _campaign_ai_context(String(control.area_id), false)
+	if Dictionary(ctx.get("blocked", {})).is_empty(): return
+	var start := ENCOUNTER_AI.cell_of(pose.position_plane)
+	var ahead := ENCOUNTER_AI.cell_of(Vector2(pose.position_plane) + velocity * CAMPAIGN_AI_LOOKAHEAD_SECONDS)
+	for cell: Vector2i in SPACE_GRID.HEX.line(start, ahead):
+		if cell == start: continue
+		if Dictionary(ctx.blocked).has(cell) or not ENCOUNTER_AI.passable(cell, ctx):
+			control["goal"] = {"target_plane":pose.position_plane, "face_plane":Dictionary(control.goal).get("face_plane", pose.position_plane)}
+			control["braking"] = true
+			_space_combat_state.set_flight_control(craft_id, control)
+			_campaign_hostile_ai.last_plan[craft_id] = tick_counter - CAMPAIGN_AI_PLAN_TICKS + CAMPAIGN_AI_RETRY_TICKS
+			return
 
 func _commit_piloted_air_ground_impact(event: Dictionary) -> Dictionary:
 	# Root-private tail. The future flight coordinator must validate that this

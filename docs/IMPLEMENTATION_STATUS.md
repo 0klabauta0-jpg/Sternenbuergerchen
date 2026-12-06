@@ -1,5 +1,46 @@
 # IMPLEMENTATION_STATUS
 
+## 2026-12-06 – Weltraum P2: Raumbegegnung aus Daten, Piratenlackierung
+
+[Task](tasks/WELTRAUM_P2_RAUMKAMPF_DATEN_2026_12_06.md), Entwurf [Weltraum-Einsätze](dev/weltraum_einsaetze_entwurf.md) Abschnitte 1.2, 4, 7.
+
+Raumbegegnungen kommen jetzt aus Stufendaten statt aus drei festen Rollen. Mission 5 (`buccaneer_rescue`) ist die Stufe `notruf` und läuft unverändert.
+
+Umsetzung:
+
+- `data/space/space_tiers.json` mit den Stufen `notruf`, `leicht`, `mittel` und `schwer`. Jede Stufe hat `flieger`, `besatzung`, `empfohlen` und `reward`. Der Katalog `space_tier_catalog.gd` prüft beim Laden; ein kaputter Eintrag macht die ganze Datei ungültig.
+- `campaign_space_encounter.gd` führt eine Kontaktliste mit festen Kennungen (`hostile_buccaneer`, `hostile_buccaneer_2` …). Ohne Neutralen endet die Begegnung bei „alle Feinde zerstört“ mit einem Sieg.
+- `SimulationRoot` lässt alle Kontakte zu, bindet sie und stellt die Feinde als Piratenverband auf (`space_wing_state.ensure_ai_wing`). Dieser Verband kommt nicht in den Spielstand.
+- Gegner-KI für die Stufen ab `leicht` (`space_encounter_ai_resolver.gd`):
+  - Sieht ein Pirat den Spieler, verfolgt der ganze Verband (Radar 12, Brocken decken). Sonst fliegt er zur letzten bekannten Lage.
+  - Befehle gehen über den Vertrag `order_issue`.
+  - Kurse führen um Brocken herum. Ohne Verfolgung meiden sie das Streufeld.
+  - Kurse werden gestaffelt geplant. Eine Vorausschau von 0,8 s bremst vor Brocken.
+- Feindfeuer: Jeder Pirat schießt für sich. Brocken und Planetenbogen decken den Spieler.
+- Piratenlackierung (`ship_livery_catalog.gd`, `shaders/pirate_livery.gdshader`): Materialüberzug für Sturmvogel und Pallasch mit `faction_id` „pirates“ in Graphit und Rostrot, mit übermalter Kennung und Warnstreifen am Bug. Es gibt kein zweites Modell. Gleiche Schiffe teilen sich die Materialien.
+- Die Piratenfarbe ist gleich im Begegnungsfenster, in der Orbitkarte (Marke und Sprite) und in der Sternkarte. Die Sternkarte hat dafür einen Zeichenweg, aber noch keine Datenquelle (P3).
+- Das Begegnungsfenster listet jeden Kontakt mit farbigem Rumpfbalken und zeigt bis zu sieben Modelle im Raster.
+
+Prüfung:
+
+- `weltraum_p2_raumkampf_daten_verifier` 80/0. Vorher rot: 4/4 und Abbruch, weil `start_encounter` keine Stufe kannte.
+- `campaign_space_encounter_verifier` failures=0, `campaign_space_owner_bridge_verifier` und `space_radar_owner_verifier` bestanden, `space_targeting_weapon_verifier` bestanden, `space_wing_checkpoint_verifier` PASS.
+- `astra_encounter_return_fixes_20261113` 238/0. Die 4 SCRIPT ERRORs im Adapter (`_project_ground_cargo_lifts`) bestanden schon vorher.
+- `entermesser_anzeigename_verifier` 12/0, `weltraum_p1_asteroidenfeld_verifier` 53/0, `campaign_five_missions_chain_test` 64/0, `campaign_five_missions_state_test` 15/0, `performance_encounter_read_20261113` PASS.
+- `campaign_five_actual_sorties_verifier` 252/1: Zeitüberschreitung im Bodengefecht „outpost guards“ (Einsatz 3). Das ist vorbestehend; der Lauf auf dem Ausgangsstand ergibt dasselbe 252/1. Mission 5 erreicht dieser Lauf nicht. Ihre Gleichheit belegen der P2-Prüfer (gleiche Kennungen, Startzellen, Zahlen, Schritte und Belohnung) und die Kettenprüfer.
+- Vorbestehend rot wie im Ausgangsstand: `orbit_quantum_flow` 25/5, `orbit_quantum_entry` 6/8.
+- Bilder ohne `--headless` (1280×720 und 1920×1080) mit `weltraum_p2_lackierung_bild_probe.gd`.
+
+Leistung (Stufe `schwer`, 6 Piraten, headless): Die P2-Anteile kosten rund 0,6 ms je Takt (KI 0,33 ms, Feindfeuer 0,1 ms, Vorausschau, Lenkung und Feldprüfung zusammen 0,17 ms). Der vorbestehende gemeinsame Bewegungsschritt `commit_space_fleet_motion` kostet im Trümmergürtel rund 1,4 ms je Takt, weil `space_navigation_resolver` die Körperzellen in jedem Takt neu einliest.
+
+Offen:
+
+- Die Testbegegnungen `leicht`/`mittel`/`schwer` sind nur über Prüfer und Bildprobe erreichbar. Der Auftragseinstieg folgt mit P5. `_finish_space_encounter_result` und die Rückkehr im Adapter sind noch an Mission 5 und `distress_orbit` gebunden.
+- Fremde Schiffe auf der Sternkarte bekommen ihre Daten erst mit P3.
+- Der Spieler fliegt während der Begegnung nicht selbst; der Kampf läuft über das Begegnungsfenster.
+- Balance ist ungeprüft: Sechs Piraten zerstören ein einzelnes Schiff in rund 10 s.
+- Eigener Leistungs-Task für den Bewegungsschritt (Körperzellen zwischenspeichern).
+
 ## 2026-12-06 – Weltraum P4: Wrackstation als Karte
 
 [Task](tasks/WELTRAUM_P4_WRACKSTATION_2026_12_06.md), Paket P4 aus [Weltraum-Einsätze](dev/weltraum_einsaetze_entwurf.md).

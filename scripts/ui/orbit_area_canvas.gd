@@ -6,6 +6,7 @@ const AREA = preload("res://scripts/core/space_area_grid.gd")
 const LAYOUT = preload("res://scripts/mission/orbit_approach_layout.gd")
 const DOCK = preload("res://scripts/mission/polisa_station_dock_layout.gd")
 const SPRITES = preload("res://scripts/ui/orbit_ship_sprites.gd")
+const LIVERY = preload("res://scripts/mission/ship_livery_catalog.gd")
 const ASTEROIDS = preload("res://scripts/mission/asteroid_field_layout.gd")
 ## Weltraum P1: vorgerenderte, entsaettigte Brocken (ein Atlas, ROCK_VARIANTS Bilder nebeneinander) aus Assets/curated/felsen_20261129.
 const ROCK_ATLAS_PATH := "res://art/orbit_asteroids/brocken_atlas.png"
@@ -528,7 +529,9 @@ func _draw() -> void:
 	for id: String in _actors:
 		var actor: Dictionary = _actors[id]
 		var selected := id == _selected
-		var color := UiTokens.AMBER if selected else (UiTokens.RED if actor.get("radar_contact", false) else UiTokens.TEAL)
+		var faction := str(Dictionary(actor.get("metadata",{})).get("faction_id",""))
+		# Weltraum P2: Piratenkontakte tragen die gemeinsame Piratenfarbe (gleich wie Sternkarte und Begegnungsfenster).
+		var color := UiTokens.AMBER if selected else (LIVERY.marker_color(faction, UiTokens.RED) if actor.get("radar_contact", false) else UiTokens.TEAL)
 		for cell in actor.get("footprint_cells",[]):
 			if cell is Vector2i:
 				draw_colored_polygon(_polygon(cell),Color(color,0.2))
@@ -541,7 +544,7 @@ func _draw() -> void:
 		var drawn_sprite := false
 		var model_id := str(actor.get("model_id",""))
 		if _sprites != null and SPRITES.fields_for(model_id) > 0:
-			var sprite: Texture2D = _sprites.get_sprite(model_id)
+			var sprite: Texture2D = _sprites.get_sprite(model_id, LIVERY.livery_for(faction, model_id) if actor.get("radar_contact", false) else "")
 			var length_px := _scale() * SPRITES.length_units(model_id) / SPRITES.HEX_LENGTH_UNITS
 			if sprite != null and length_px >= 12.0:
 				# Textur: Nase nach oben, ORTHO_SIZE Modelleinheiten auf TEXTURE_SIZE Pixel.

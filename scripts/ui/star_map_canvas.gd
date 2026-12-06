@@ -2,6 +2,7 @@ extends Control
 ## Interactive projection of the strategic hex field and authoritative routes.
 const DISPLAY = preload("res://scripts/mission/campaign_display_catalog.gd")
 const GRID = preload("res://scripts/core/strategic_hex_grid.gd")
+const LIVERY = preload("res://scripts/mission/ship_livery_catalog.gd")
 const WORLD = preload("res://scripts/ui/star_map_world_view.gd")
 const SYSTEM = preload("res://scripts/core/singleplayer_space_travel_state.gd")
 signal body_selected(body_id: String)
@@ -1045,6 +1046,28 @@ func ship_display_point(craft_id: String, reported: Vector2) -> Vector2:
 func ship_icon_color() -> Color:
 	return UiTokens.TEXT
 
+## Weltraum P2: fremde Schiffe (z. B. Piraten auf der Reise, P3) als Lesedaten [{id, plane: Vector2, faction_id, name}].
+## Die Marke traegt dieselbe Fraktionsfarbe wie Orbitkarte und Begegnungsfenster (ship_livery_catalog).
+var _hostile_marks: Array = []
+func set_hostile_marks(marks: Array) -> void:
+	if marks == _hostile_marks: return
+	_hostile_marks = marks.duplicate(true)
+	queue_redraw()
+
+static func hostile_mark_color(faction_id: String) -> Color:
+	return LIVERY.marker_color(faction_id, UiTokens.RED)
+
+func _draw_hostile_marks() -> void:
+	for mark: Dictionary in _hostile_marks:
+		if typeof(mark.get("plane")) != TYPE_VECTOR2: continue
+		var center := map_to_screen(display_point(mark.plane))
+		var ring := hostile_mark_color(String(mark.get("faction_id", "")))
+		draw_circle(center, 14.0, LIVERY.PIRATE_MARKER_FILL if String(mark.get("faction_id", "")) == LIVERY.PIRATE_FACTION else UiTokens.SURFACE_1, true, -1.0, true)
+		draw_arc(center, 14.0, 0.0, TAU, 28, ring, 2.0, true)
+		_draw_icon("schiff", Rect2(center - Vector2(9, 9), Vector2(18, 18)), ring)
+		var label := String(mark.get("name", ""))
+		if not label.is_empty(): draw_string(ThemeDB.fallback_font, center + Vector2(18, 5), label, HORIZONTAL_ALIGNMENT_LEFT, -1, UiTokens.FONT_14, ring)
+
 func _draw_ship_marks() -> void:
 	for mark: Dictionary in get_ship_marks():
 		var center: Vector2 = mark.point
@@ -1347,6 +1370,7 @@ func _draw() -> void:
 	_draw_presence_marks()
 	_draw_home_marker()
 	_draw_ship_marks()
+	_draw_hostile_marks()
 	if _selection_active and _selection_start.distance_to(_selection_end) >= 6.0:
 		var box := Rect2(_selection_start, _selection_end - _selection_start).abs()
 		draw_rect(box, Color(UiTokens.TEAL, 0.18), true)

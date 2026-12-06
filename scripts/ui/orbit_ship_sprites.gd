@@ -3,6 +3,7 @@ extends Node
 ## Textur und merkt sie sich. Kopflos (kein Bildschirmbild) oder bei fehlendem Modell gibt es keine Textur; die
 ## Orbit-Karte zeichnet dann das alte Zeichen.
 const SHIP_VISUALS = preload("res://scripts/terrain/frontier_ship_visuals.gd")
+const LIVERY = preload("res://scripts/mission/ship_livery_catalog.gd")
 const TEXTURE_SIZE := 256
 ## Sichtbare Kantenlaenge der Aufnahme in Modelleinheiten (Meter laut Katalog-Maessen); die Nase zeigt im Bild nach oben.
 const ORTHO_SIZE := 20.0
@@ -25,18 +26,21 @@ static func fields_for(model_id: String) -> int:
 	var length := length_units(model_id)
 	return 0 if length <= 0.0 else maxi(1, roundi(length / HEX_LENGTH_UNITS))
 
-func get_sprite(model_id: String) -> Texture2D:
-	if _textures.has(model_id): return _textures[model_id]
-	if not _failed.has(model_id) and not _pending.has(model_id) and MODEL_ASSETS.has(model_id): _render(model_id)
+## livery: "" = Werkslack, "pirate" = Piratenlackierung (Weltraum P2). Je Typ und Lack eine eigene Aufnahme.
+func get_sprite(model_id: String, livery: String = "") -> Texture2D:
+	var key := model_id if livery.is_empty() else model_id + ":" + livery
+	if _textures.has(key): return _textures[key]
+	if not _failed.has(key) and not _pending.has(key) and MODEL_ASSETS.has(model_id): _render(model_id, livery)
 	return null
 
-func _render(model_id: String) -> void:
-	if DisplayServer.get_name() == "headless" or not is_inside_tree(): _failed[model_id] = true; return
+func _render(model_id: String, livery: String = "") -> void:
+	var key := model_id if livery.is_empty() else model_id + ":" + livery
+	if DisplayServer.get_name() == "headless" or not is_inside_tree(): _failed[key] = true; return
 	var path := String(SHIP_VISUALS.get_ship(String(MODEL_ASSETS[model_id])).get("model_path", ""))
-	if path.is_empty() or not ResourceLoader.exists(path): _failed[model_id] = true; return
+	if path.is_empty() or not ResourceLoader.exists(path): _failed[key] = true; return
 	var scene := load(path) as PackedScene
-	if scene == null: _failed[model_id] = true; return
-	_pending[model_id] = true
+	if scene == null: _failed[key] = true; return
+	_pending[key] = true
 	var viewport := SubViewport.new()
 	viewport.size = Vector2i(TEXTURE_SIZE, TEXTURE_SIZE)
 	viewport.transparent_bg = true
@@ -58,8 +62,11 @@ func _render(model_id: String) -> void:
 	environment.ambient_light_energy = 0.8
 	camera.environment = environment
 	var model := scene.instantiate() as Node3D
-	if model == null: viewport.free(); _pending.erase(model_id); _failed[model_id] = true; return
+	if model == null: viewport.free(); _pending.erase(key); _failed[key] = true; return
 	viewport.add_child(model)
+	if not livery.is_empty():
+		var catalog_entry: Dictionary = SHIP_VISUALS.get_ship(String(MODEL_ASSETS[model_id]))
+		LIVERY.apply(model, livery, catalog_entry.get("bounds_min"), catalog_entry.get("bounds_size"))
 	# Modellmitte auf den Bildmittelpunkt (Grundflaeche laut Katalog).
 	var bounds: Variant = SHIP_VISUALS.get_ship(String(MODEL_ASSETS[model_id]))
 	var bmin: Variant = bounds.get("bounds_min"); var bsize: Variant = bounds.get("bounds_size")
@@ -70,7 +77,7 @@ func _render(model_id: String) -> void:
 	await RenderingServer.frame_post_draw
 	var image := viewport.get_texture().get_image()
 	viewport.queue_free()
-	_pending.erase(model_id)
-	if image == null or image.is_empty(): _failed[model_id] = true; return
-	_textures[model_id] = ImageTexture.create_from_image(image)
-	sprite_ready.emit(model_id)
+	_pending.erase(key)
+	if image == null or image.is_empty(): _failed[key] = true; return
+	_textures[key] = ImageTexture.create_from_image(image)
+	sprite_ready.emit(key)

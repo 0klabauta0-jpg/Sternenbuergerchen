@@ -1,0 +1,39 @@
+{
+  "schema": "space_tiers.v1",
+  "note": "Gegnerstufen der Raumbegegnungen (Entwurf Weltraum-Einsätze, Abschnitt 4). Zahlen sind Startannahmen, keine geprüfte Balance. notruf = Mission 5 buccaneer_rescue; ihr reward spiegelt jobs.json, gebucht wird weiter über den Auftrag.",
+  "space_tiers": {
+    "notruf": {
+      "stufe": "notruf",
+      "titel": "Notruf im Orbit",
+      "flieger": [{"typ": "cutlass", "anzahl": 1}],
+      "neutral": [{"typ": "buccaneer", "anzahl": 1}],
+      "steps": ["enemy_cutlass_destroyed", "rescue_buccaneer"],
+      "empfohlen": {"schiffe": 1, "leute": 0},
+      "reward": {"credits": 300}
+    },
+    "leicht": {
+      "stufe": "leicht",
+      "titel": "Piraten im Trümmergürtel",
+      "flieger": [{"typ": "buccaneer", "anzahl": 1}],
+      "besatzung": {"anzahl": 2, "garnison": "pirat_wrack_klein"},
+      "empfohlen": {"schiffe": 1, "leute": 2},
+      "reward": {"credits": 150, "blueprint_id": "", "items": [{"item_id": "salvage", "quantity": 4}], "recruits": 0, "reputation": {"verwaltung": 3}}
+    },
+    "mittel": {
+      "stufe": "mittel",
+      "titel": "Piraten im Trümmergürtel",
+      "flieger": [{"typ": "buccaneer", "anzahl": 2}, {"typ": "cutlass", "anzahl": 1}],
+      "besatzung": {"anzahl": 4, "garnison": "pirat_wrack_mittel"},
+      "empfohlen": {"schiffe": 2, "leute": 4},
+      "reward": {"credits": 350, "blueprint_id": "", "items": [{"item_id": "salvage", "quantity": 8}, {"item_id": "ammo_rocket", "quantity": 2}], "recruits": 0, "reputation": {"verwaltung": 6}}
+    },
+    "schwer": {
+      "stufe": "schwer",
+      "titel": "Piratennest",
+      "flieger": [{"typ": "buccaneer", "anzahl": 6}],
+      "besatzung": {"anzahl": 8, "garnison": "pirat_wrack_gross"},
+      "empfohlen": {"schiffe": 2, "leute": 4},
+      "reward": {"credits": 800, "blueprint_id": "", "items": [{"item_id": "salvage", "quantity": 12}, {"item_id": "rocket_launcher", "quantity": 1}], "recruits": 0, "reputation": {"verwaltung": 10, "templer": 3}}
+    }
+  }
+}

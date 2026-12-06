@@ -6,6 +6,8 @@ var _wings: Dictionary = {}
 var _craft_wings: Dictionary = {}
 var _receipts: Dictionary = {}
 var _revision := 0
+## Akteure mit KI-Verbaenden (ensure_ai_wing); nur fuer den Ausschluss aus dem Spielstand.
+var _ai_actors: Dictionary = {}
 
 func get_snapshot() -> Dictionary:
 	var wings: Dictionary = _wings.duplicate(true)
@@ -97,6 +99,46 @@ func ensure_flying_wings(actor_id: String, flying_crafts: Array, owned_crafts: A
 	var wing_by_craft := {}
 	for craft in ids: wing_by_craft[craft] = _craft_wings[craft]
 	return {"ok":true, "changed":changed, "revision":_revision, "wing_by_craft":wing_by_craft}
+
+## Weltraum P2: Verband eines KI-Akteurs (z. B. "pirates") in einem Schritt anlegen. Nur der SimulationRoot ruft das fuer
+## Begegnungskontakte, die er selbst zugelassen hat; Befehle an den Verband laufen danach ueber apply_command/order_issue.
+func ensure_ai_wing(actor_id: String, wing_id: String, craft_ids: Array) -> Dictionary:
+	if actor_id.strip_edges().is_empty() or actor_id == "singleplayer" or wing_id.strip_edges().is_empty(): return _reject("invalid_actor")
+	if craft_ids.is_empty() or craft_ids.size() > MAX_MEMBERS: return _reject("invalid_craft")
+	var seen := {}
+	for craft in craft_ids:
+		if typeof(craft) != TYPE_STRING or String(craft).strip_edges().is_empty() or seen.has(craft): return _reject("invalid_craft")
+		seen[craft] = true
+	if _wings.has(wing_id):
+		if _wings[wing_id].owner_id == actor_id and Array(_wings[wing_id].craft_ids) == craft_ids: return {"ok":true, "changed":false, "revision":_revision, "wing_id":wing_id}
+		return _reject("wing_exists")
+	for craft in craft_ids:
+		if _craft_wings.has(craft): return _reject("craft_already_assigned")
+	_wings[wing_id] = {"wing_id":wing_id, "name":wing_id, "owner_id":actor_id, "craft_ids":craft_ids.duplicate(), "leader_craft_id":String(craft_ids[0])}
+	_ai_actors[actor_id] = true
+	for craft in craft_ids: _craft_wings[craft] = wing_id
+	_revision += 1
+	return {"ok":true, "changed":true, "revision":_revision, "wing_id":wing_id}
+
+## Verband eines KI-Akteurs aufloesen (Begegnungsende). Fremde oder Spielerverbaende bleiben unberuehrt.
+func retire_ai_wing(actor_id: String, wing_id: String) -> Dictionary:
+	if not _wings.has(wing_id) or _wings[wing_id].owner_id != actor_id or actor_id == "singleplayer": return _reject("unknown_wing_or_craft")
+	for craft in _wings[wing_id].craft_ids: _craft_wings.erase(craft)
+	_wings.erase(wing_id)
+	if _receipts.has(actor_id): _receipts.erase(actor_id)
+	_revision += 1
+	return {"ok":true, "revision":_revision}
+
+## Gefallenen Flieger aus seinem KI-Verband nehmen; der naechste lebende fuehrt.
+func drop_ai_craft(actor_id: String, craft_id: String) -> Dictionary:
+	var wing_id := String(_craft_wings.get(craft_id, ""))
+	if wing_id.is_empty() or _wings[wing_id].owner_id != actor_id or actor_id == "singleplayer": return _reject("unknown_wing_or_craft")
+	_wings[wing_id].craft_ids.erase(craft_id)
+	_craft_wings.erase(craft_id)
+	if _wings[wing_id].craft_ids.is_empty(): _wings.erase(wing_id)
+	elif _wings[wing_id].leader_craft_id == craft_id: _wings[wing_id].leader_craft_id = String(_wings[wing_id].craft_ids[0])
+	_revision += 1
+	return {"ok":true, "revision":_revision}
 
 func transfer_craft(actor_id: String, craft_id: String, destination_id: String, pilots: Dictionary) -> Dictionary:
 	# Internal owner operation; command authority and phase must be checked by caller.
@@ -286,7 +328,14 @@ var _wing_checkpoint_preparations: Dictionary = {}
 const CHECKPOINT_CODEC = preload("res://scripts/mission/checkpoint_value_codec.gd")
 
 func export_checkpoint_state() -> Dictionary:
-	var encoded := CHECKPOINT_CODEC.encode_value({"revision":_revision, "wings":_wings.duplicate(true), "receipts":_receipts.duplicate(true)})
+	# KI-Verbaende (Weltraum P2, Begegnungskontakte) gehoeren nicht in den Spielstand; sie entstehen mit der Begegnung neu.
+	var wings := {}
+	var receipts := {}
+	for id in _wings:
+		if _wings[id].owner_id == "singleplayer" or not _ai_actors.has(_wings[id].owner_id): wings[id] = _wings[id].duplicate(true)
+	for owner in _receipts:
+		if not _ai_actors.has(owner): receipts[owner] = _receipts[owner].duplicate(true)
+	var encoded := CHECKPOINT_CODEC.encode_value({"revision":_revision, "wings":wings, "receipts":receipts})
 	if not encoded.ok: return {"ok":false, "reason":"wing_checkpoint_not_portable"}
 	return {"schema":"space_wing_checkpoint.v1", "payload":encoded.value}
 
