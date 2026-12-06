@@ -13009,3 +13009,8 @@ Task `docs/tasks/HAUPTMENUE_LESBARKEIT_GEFECHT_FELD_2026_12_05.md`, Zweig `claud
 ## Nachtrag: Hinweiskarte verdeckt „Personal“ nicht mehr (06.12.2026)
 - Bei offenem Leute-und-Material-Fenster lag die Karte neben „Smart Mobile“ über der Überschrift „Personal“. Ursache: Die Ausweichflächen wurden gerechnet, während das Fenster noch hereinglitt; ihr Schlüssel änderte sich am Ende der Bewegung nicht. `campaign_tutorial_presenter.gd` nimmt jetzt „Fensterbewegung läuft“ in den Schlüssel auf und rechnet danach einmal neu, nicht in jedem Bild.
 - Prüfung: `campaign_hint_arrows_flow_verifier` 45/2 (neue Prüfung A0 grün; rot nur Teil C, umgebungsbedingt), `hint_card_at_arrow_verifier` 21/0, `campaign_hint_arrow_component_verifier` 89/0, `leistung_d6_hb4_20261205_verifier` 16/0, `review_hb_homebase_20261205_verifier` 11/0, `personnel_badges_storage_bar_verifier` 24/0. Headless tritt der Fehler nicht auf; Beleg ist das gerenderte Bild (Notizordner `leute_material_hinweis/hinweis_nachher2/`).
+
+## UI-Icons: .import-Dateien in git (06.12.2026)
+
+- Die 65 SVG-Zeichen unter `Assets/curated/ui_icons/` lagen ohne `.svg.import` in git; ein Build aus frischem Checkout hätte keine Rahmen- und Befehlszeichen (`UiShellIcons.get_icon` liefert null). Die Importe sind frisch in einer eigenen Projektkopie mit eigenem Cache erzeugt (nicht aus dem Hauptcheckout kopiert); Einstellungen gleich den bisherigen lokalen Importen, neue UIDs, kein Repo-Verweis auf die alten.
+- Prüfer: `ui_shell_icons_import_verifier` 4/4 (neu), in der isolierten Kopie (wie frischer Checkout) und im Worktree.
